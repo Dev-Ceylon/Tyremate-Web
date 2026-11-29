@@ -95,6 +95,20 @@ Admin → Database → *Copy data to remote database*. Any self-hosted
    The public cloud name is set in `.env.production` (or the `CLOUDINARY_CLOUD_NAME`
    repository variable).
 
+### Installing on phones (PWA)
+
+TyreMate can be installed as an app on Android, iPhone/iPad and desktop
+browsers: it then opens from its own icon, full screen, without the browser's
+address bar. Step-by-step instructions for users:
+[docs/Install-TyreMate-on-your-phone.pdf](docs/Install-TyreMate-on-your-phone.pdf).
+
+How it works: `public/manifest.webmanifest` (name, colours, icons),
+`public/icons/` (generated from `public/logo.svg` by
+`scripts/generate-pwa-icons.mjs`), the iPhone tags in `app/layout.tsx`, and
+`public/sw.js`. The service worker caches nothing, so every deployment is picked
+up immediately. It only shows an "offline" page when a screen is opened
+without a connection. Installing requires HTTPS, which GitHub Pages provides.
+
 ### Updating the user manual screenshots
 
 The manual (`docs/USER_MANUAL.md`, shown in-app at `/help`) uses screenshots of

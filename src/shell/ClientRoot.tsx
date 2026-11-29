@@ -15,6 +15,7 @@ import { useAppInitializer } from "../shared/state/useAppInitializer"
 import { useGlobalErrorHandlers } from "../shared/errors/useGlobalErrorHandlers"
 import { BackendGate } from "./web/BackendGate"
 import AuthGuardLayout from "./web/AuthGuardLayout"
+import { registerServiceWorker } from "./web/pwa"
 
 function AppInitializer() {
   useAppInitializer()
@@ -31,7 +32,10 @@ export default function ClientRoot({ children }: { children: ReactNode }) {
   const [mounted, setMounted] = useState(false)
   const pathname = normalize(usePathname())
 
-  useEffect(() => setMounted(true), [])
+  useEffect(() => {
+    setMounted(true)
+    registerServiceWorker()
+  }, [])
 
   if (!mounted) {
     return (

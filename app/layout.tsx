@@ -8,15 +8,28 @@ import "../src/shell/web/help.css"
 import ClientRoot from "../src/shell/ClientRoot"
 import { brandAsset } from "../src/shell/web/assets"
 
+const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? ""
+
 export const metadata: Metadata = {
   title: "TyreMate ERP",
   description: "Tyre sales, purchasing, DAG, inventory and invoicing for TyreMate.",
-  icons: { icon: brandAsset("favicon") },
+  applicationName: "TyreMate",
+  // Installable app (PWA): manifest, home-screen icons and iPhone/iPad settings.
+  manifest: `${basePath}/manifest.webmanifest`,
+  icons: {
+    icon: brandAsset("favicon"),
+    apple: `${basePath}/icons/apple-touch-icon.png`,
+  },
+  appleWebApp: { capable: true, title: "TyreMate", statusBarStyle: "default" },
+  formatDetection: { telephone: false },
+  // Older iPhones (before iOS 16.4) only read the apple- prefixed tag.
+  other: { "apple-mobile-web-app-capable": "yes" },
 }
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  themeColor: "#0f172a",
 }
 
 export default function RootLayout({ children }: { children: ReactNode }) {
