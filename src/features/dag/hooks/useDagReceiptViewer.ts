@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { receiptItemsFromPayment } from "../../../shared/payment/utils/receiptPreviewHelpers"
 import type { ReceiptManageConfig } from "../../../shared/payment/hooks/receipts/useReceiptManage"
 import type { DagPaymentDetail } from "../models/dag"
@@ -16,21 +16,31 @@ type UseDagReceiptViewerOptions = {
 export function useDagReceiptViewer({ payments, onReceiptsChanged }: UseDagReceiptViewerOptions) {
   const [openReceiptPaymentId, setOpenReceiptPaymentId] = useState<number | null>(null)
 
-  const openPayment =
-    payments.find((payment) => payment.PaymentID === openReceiptPaymentId) ?? null
-  const previewReceipts = openPayment ? receiptItemsFromPayment(openPayment as ReceiptSource) : []
+  const openPayment = useMemo(
+    () => payments.find((payment) => payment.PaymentID === openReceiptPaymentId) ?? null,
+    [payments, openReceiptPaymentId]
+  )
+
+  const previewReceipts = useMemo(
+    () => (openPayment ? receiptItemsFromPayment(openPayment as ReceiptSource) : []),
+    [openPayment]
+  )
+
   const previewTitle = openPayment
-    ? `${openPayment.PaymentTypeName} Receipt${previewReceipts.length > 1 ? "s" : ""}`
+    ? `${openPayment.PaymentTypeName || "Payment"} Receipt${previewReceipts.length > 1 ? "s" : ""}`
     : "Payment Receipts"
 
-  const manage: ReceiptManageConfig | undefined =
-    openPayment && openPayment.PaymentID != null && onReceiptsChanged
-      ? {
-          PaymentID: openPayment.PaymentID,
-          PaymentTypeCode: openPayment.PaymentTypeCode,
-          onAttached: onReceiptsChanged,
-        }
-      : undefined
+  const manage: ReceiptManageConfig | undefined = useMemo(
+    () =>
+      openPayment && openPayment.PaymentID != null && onReceiptsChanged
+        ? {
+            PaymentID: openPayment.PaymentID,
+            PaymentTypeCode: openPayment.PaymentTypeCode,
+            onAttached: onReceiptsChanged,
+          }
+        : undefined,
+    [openPayment, onReceiptsChanged]
+  )
 
   const openReceipt = (paymentId: number) => {
     setOpenReceiptPaymentId(paymentId)

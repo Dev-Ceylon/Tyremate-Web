@@ -38,7 +38,11 @@ function hasReceipts(payment: DagPaymentDetail): boolean {
       payment.ReceiptEncKey
   )
   // Check for multiple receipts (cheque)
-  const hasMultipleReceipts = Array.isArray(payment.Receipts) && payment.Receipts.length > 0
+  const hasMultipleReceipts =
+    Array.isArray(payment.Receipts) &&
+    payment.Receipts.some((r) =>
+      Boolean(r.ReceiptPath && r.ReceiptEncIV && r.ReceiptEncAuthTag && r.ReceiptEncKey)
+    )
   return hasSingleReceipt || hasMultipleReceipts
 }
 

@@ -1199,4 +1199,172 @@ describe("DAG Invoicing Engine & Payment Parity", () => {
       backend.invoke("invoice:createCreditNote", inv.InvoiceID, {}),
     ).rejects.toThrow(/do not have permission.*\(invoice\.create\)/)
   })
+
+  it("persists receipt metadata when taking tyres with cash/cheque payment, allows re-uploading receipts, and verifies cashier attach permissions", async () => {
+    const driver = await createSqlJsDriver()
+    const backend = await bootBackend(driver)
+    await backend.login()
+
+    // 1. Setup Branch & Storage Location
+    const branch = await backend.invoke("branches:create", {
+      BranchCode: "BR-DAG-REC",
+      BranchName: "Receipt Test Branch",
+    })
+    const locationTypes = await backend.invoke("storageLocationTypes:getAll")
+    const defaultType = locationTypes[0]
+    const location = await backend.invoke("storageLocations:create", {
+      LocationCode: "LOC-DAG-REC",
+      LocationName: "Receipt Test Rack",
+      BranchId: branch.Id,
+      LocationTypeId: defaultType.Id,
+      Capacity: 50,
+    })
+
+    // 2. Setup Contractor & Customer & Tyre
+    const contractor = await backend.invoke("contractors:create", {
+      ContractorCode: "CONT-REC",
+      Name: "Receipt Contractor",
+      Phone: "+94770002233",
+      Address: "Receipt Zone",
+    })
+    const customer = await backend.invoke("customers:create", {
+      CustomerCode: "CUST-DAG-REC",
+      Name: "Receipt Customer",
+      Phone: "+94773344999",
+      Address: "Receipt Road",
+    })
+    const tyre = await backend.invoke("tyres:create", {
+      Brand: "Bridgestone",
+      Pattern: "R150",
+      TyreSize: "295/80R22.5",
+      Cost: 35000,
+      SellingPrice: 50000,
+      DAGCost: 12000,
+    })
+
+    // 3. Create DAG with tyres
+    const createRes = await backend.invoke("dag:createWithTyres", {
+      CustomerID: customer.CustomerID,
+      ContractorID: contractor.ID,
+      Date: "2026-11-29",
+      Tyres: [
+        {
+          TyreID: tyre.Id,
+          StorageLocationID: location.Id,
+          Qty: 2,
+          Serials: [
+            { SerialNumber: "REC-SN-001", DAGCost: 12000 },
+            { SerialNumber: "REC-SN-002", DAGCost: 12000 },
+          ],
+        },
+      ],
+    })
+    const dag = createRes.dag || createRes
+    expect(dag.ID).toBeDefined()
+
+    // Retrieve created serial IDs
+    const createdDag = await backend.invoke("dag:getDetailedById", dag.ID)
+    const serial1 = createdDag.Tyres[0].Serials[0]
+    const serial2 = createdDag.Tyres[0].Serials[1]
+
+    // 4. Take first tyre with Cash payment INCLUDING uploaded receipt metadata
+    await backend.invoke("dag:sellTyres", dag.ID, {
+      SerialIds: [serial1.ID],
+      Payment: {
+        CashPayment: {
+          PaymentTypeCode: "csh",
+          AmountReceived: 12000,
+          BalanceToReturn: 0,
+          ReceiptPath: "receipts/csh-initial-slip.enc",
+          ReceiptEncIV: "iv-csh-1",
+          ReceiptEncAuthTag: "tag-csh-1",
+          ReceiptEncKey: "key-csh-1",
+        },
+      },
+    })
+
+    // 5. Verify the first payment retained receipt metadata on getDetailedById
+    let detailed = await backend.invoke("dag:getDetailedById", dag.ID)
+    expect(detailed.Payments).toHaveLength(1)
+    const firstPayment = detailed.Payments[0]
+    expect(firstPayment.PaymentTypeCode).toBe("csh")
+    expect(firstPayment.ReceiptPath).toBe("receipts/csh-initial-slip.enc")
+    expect(firstPayment.ReceiptEncIV).toBe("iv-csh-1")
+    expect(firstPayment.ReceiptEncAuthTag).toBe("tag-csh-1")
+    expect(firstPayment.ReceiptEncKey).toBe("key-csh-1")
+
+    // 6. Test re-uploading / replacing the receipt via paymentReceipt:attach
+    await backend.invoke("paymentReceipt:attach", {
+      PaymentID: firstPayment.PaymentID,
+      PaymentTypeCode: "csh",
+      receipts: [
+        {
+          ReceiptPath: "receipts/csh-replacement-slip.enc",
+          ReceiptEncIV: "iv-csh-replaced",
+          ReceiptEncAuthTag: "tag-csh-replaced",
+          ReceiptEncKey: "key-csh-replaced",
+        },
+      ],
+    })
+
+    detailed = await backend.invoke("dag:getDetailedById", dag.ID)
+    expect(detailed.Payments[0].ReceiptPath).toBe("receipts/csh-replacement-slip.enc")
+    expect(detailed.Payments[0].ReceiptEncIV).toBe("iv-csh-replaced")
+
+    // 7. Take second tyre with Cheque payment INCLUDING multi-receipt attachment
+    await backend.invoke("dag:sellTyres", dag.ID, {
+      SerialIds: [serial2.ID],
+      Payment: {
+        ChequePayment: {
+          PaymentTypeCode: "chq",
+          ChequeNumber: "CHQ-REC-999",
+          ChequeDate: "2026-12-15",
+          BankName: "Commercial Bank",
+          Amount: 12000,
+          Collected: 0,
+          Receipts: [
+            {
+              ReceiptPath: "receipts/chq-initial-slip.enc",
+              ReceiptEncIV: "iv-chq-1",
+              ReceiptEncAuthTag: "tag-chq-1",
+              ReceiptEncKey: "key-chq-1",
+              OriginalFileName: "chq_front.jpg",
+            },
+          ],
+        },
+      },
+    })
+
+    detailed = await backend.invoke("dag:getDetailedById", dag.ID)
+    expect(detailed.Payments).toHaveLength(2)
+    const chequePayment = detailed.Payments.find((p: any) => p.PaymentTypeCode === "chq")
+    expect(chequePayment).toBeDefined()
+    expect(chequePayment.Receipts).toHaveLength(1)
+    expect(chequePayment.Receipts[0].ReceiptPath).toBe("receipts/chq-initial-slip.enc")
+    expect(chequePayment.Receipts[0].OriginalFileName).toBe("chq_front.jpg")
+    expect(chequePayment.Receipts[0].ID).toBeDefined()
+
+    // 8. Verify Cashier can attach receipt via paymentReceipt:attach (has dag.create, not so.edit)
+    await backend.invoke("admin:createUser", {
+      username: "cashier_dag_test",
+      password: "password123",
+      roleIds: [3],
+    })
+    await backend.login("cashier_dag_test", "password123")
+    await backend.invoke("paymentReceipt:attach", {
+      PaymentID: firstPayment.PaymentID,
+      PaymentTypeCode: "csh",
+      receipts: [
+        {
+          ReceiptPath: "receipts/csh-cashier-upload.enc",
+          ReceiptEncIV: "iv-csh-cashier",
+          ReceiptEncAuthTag: "tag-csh-cashier",
+          ReceiptEncKey: "key-csh-cashier",
+        },
+      ],
+    })
+
+    detailed = await backend.invoke("dag:getDetailedById", dag.ID)
+    expect(detailed.Payments[0].ReceiptPath).toBe("receipts/csh-cashier-upload.enc")
+  })
 })

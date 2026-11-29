@@ -57,6 +57,9 @@ function buildClientError(error, { channel, silent, user }) {
 function checkPermission(user, permission) {
   if (!user || !user.permissions) return false
   if (user.permissions.includes("god")) return true
+  if (Array.isArray(permission)) {
+    return permission.some((p) => user.permissions.includes(p))
+  }
   return user.permissions.includes(permission)
 }
 
@@ -85,7 +88,8 @@ function registerIpcHandler(channel, options = {}, fn) {
     }
 
     if (permission && !checkPermission(user, permission)) {
-      throw buildClientError(new ForbiddenError(`You do not have permission to perform this action (${permission})`), {
+      const permLabel = Array.isArray(permission) ? permission.join(" or ") : permission
+      throw buildClientError(new ForbiddenError(`You do not have permission to perform this action (${permLabel})`), {
         channel,
         silent: true,
         user,

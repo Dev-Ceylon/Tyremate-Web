@@ -184,20 +184,53 @@ const normalizePaymentPayload = (rawPaymentPayload) => {
     CashPayment: rawPaymentPayload.CashPayment ? {
       PaymentTypeCode: String(rawPaymentPayload.CashPayment.PaymentTypeCode || PAYMENT_TYPE_CODES.CASH).trim(),
       AmountReceived: normalizeNumber(rawPaymentPayload.CashPayment.AmountReceived, "AmountReceived"),
-      BalanceToReturn: normalizeNumber(rawPaymentPayload.CashPayment.BalanceToReturn, "BalanceToReturn")
+      BalanceToReturn: normalizeNumber(rawPaymentPayload.CashPayment.BalanceToReturn, "BalanceToReturn"),
+      ReceiptPath: rawPaymentPayload.CashPayment.ReceiptPath
+        ? String(rawPaymentPayload.CashPayment.ReceiptPath).trim()
+        : null,
+      ReceiptEncIV: rawPaymentPayload.CashPayment.ReceiptEncIV
+        ? String(rawPaymentPayload.CashPayment.ReceiptEncIV).trim()
+        : null,
+      ReceiptEncAuthTag: rawPaymentPayload.CashPayment.ReceiptEncAuthTag
+        ? String(rawPaymentPayload.CashPayment.ReceiptEncAuthTag).trim()
+        : null,
+      ReceiptEncKey: rawPaymentPayload.CashPayment.ReceiptEncKey
+        ? String(rawPaymentPayload.CashPayment.ReceiptEncKey).trim()
+        : null,
     } : null,
     ChequePayment: rawPaymentPayload.ChequePayment ? {
-          PaymentTypeCode: String(rawPaymentPayload.ChequePayment.PaymentTypeCode || PAYMENT_TYPE_CODES.CHEQUE).trim(),
-          ChequeNumber: String(rawPaymentPayload.ChequePayment.ChequeNumber || "").trim(),
-          ChequeDate: normalizeRequiredDate(rawPaymentPayload.ChequePayment.ChequeDate, "ChequeDate"),
-          BankName: String(rawPaymentPayload.ChequePayment.BankName || "").trim(),
-          Amount: normalizeNumber(rawPaymentPayload.ChequePayment.Amount, "Amount"),
-          Collected: normalizeBooleanFlag(rawPaymentPayload.ChequePayment.Collected, "Collected"),
-        } : null,
+      PaymentTypeCode: String(rawPaymentPayload.ChequePayment.PaymentTypeCode || PAYMENT_TYPE_CODES.CHEQUE).trim(),
+      ChequeNumber: String(rawPaymentPayload.ChequePayment.ChequeNumber || "").trim(),
+      ChequeDate: normalizeRequiredDate(rawPaymentPayload.ChequePayment.ChequeDate, "ChequeDate"),
+      BankName: String(rawPaymentPayload.ChequePayment.BankName || "").trim(),
+      Amount: normalizeNumber(rawPaymentPayload.ChequePayment.Amount, "Amount"),
+      Collected: normalizeBooleanFlag(rawPaymentPayload.ChequePayment.Collected, "Collected"),
+      Receipts: Array.isArray(rawPaymentPayload.ChequePayment.Receipts)
+        ? rawPaymentPayload.ChequePayment.Receipts.map((receipt) => ({
+            ReceiptPath: receipt.ReceiptPath ? String(receipt.ReceiptPath).trim() : null,
+            ReceiptEncIV: receipt.ReceiptEncIV ? String(receipt.ReceiptEncIV).trim() : null,
+            ReceiptEncAuthTag: receipt.ReceiptEncAuthTag ? String(receipt.ReceiptEncAuthTag).trim() : null,
+            ReceiptEncKey: receipt.ReceiptEncKey ? String(receipt.ReceiptEncKey).trim() : null,
+            OriginalFileName: receipt.OriginalFileName ? String(receipt.OriginalFileName).trim() : null,
+          }))
+        : [],
+    } : null,
     BankTransferPayment: rawPaymentPayload.BankTransferPayment ? {
       PaymentTypeCode: String(rawPaymentPayload.BankTransferPayment.PaymentTypeCode || PAYMENT_TYPE_CODES.BANK_TRANSFER).trim(),
       BankDetailsID: normalizeId(rawPaymentPayload.BankTransferPayment.BankDetailsID, "BankDetailsID"),
-      Amount: normalizeNumber(rawPaymentPayload.BankTransferPayment.Amount, "Amount")
+      Amount: normalizeNumber(rawPaymentPayload.BankTransferPayment.Amount, "Amount"),
+      ReceiptPath: rawPaymentPayload.BankTransferPayment.ReceiptPath
+        ? String(rawPaymentPayload.BankTransferPayment.ReceiptPath).trim()
+        : null,
+      ReceiptEncIV: rawPaymentPayload.BankTransferPayment.ReceiptEncIV
+        ? String(rawPaymentPayload.BankTransferPayment.ReceiptEncIV).trim()
+        : null,
+      ReceiptEncAuthTag: rawPaymentPayload.BankTransferPayment.ReceiptEncAuthTag
+        ? String(rawPaymentPayload.BankTransferPayment.ReceiptEncAuthTag).trim()
+        : null,
+      ReceiptEncKey: rawPaymentPayload.BankTransferPayment.ReceiptEncKey
+        ? String(rawPaymentPayload.BankTransferPayment.ReceiptEncKey).trim()
+        : null,
     } : null
   };
 
@@ -371,6 +404,8 @@ const getDAGPaymentDetails = (paymentId) => {
       // Include receipts for cheque payments
       const chequeReceipts = chequePaymentReceiptRepo.getChequePaymentReceiptsByChequePaymentId(chequePayment.ID)
       paymentItem.Receipts = chequeReceipts.map((r) => ({
+        ID: r.ID,
+        SortOrder: r.SortOrder,
         ReceiptPath: r.ReceiptPath,
         ReceiptEncIV: r.ReceiptEncIV,
         ReceiptEncAuthTag: r.ReceiptEncAuthTag,
