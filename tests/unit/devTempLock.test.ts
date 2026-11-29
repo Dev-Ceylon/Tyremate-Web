@@ -1,0 +1,58 @@
+import { beforeEach, describe, expect, it } from "vitest"
+import { bootBackend, createSqlJsDriver, resetBackendModules } from "../helpers/backend"
+
+describe("devTempLock mechanism", () => {
+  beforeEach(() => {
+    resetBackendModules()
+  })
+
+  it("reports disabled when DEV_TEMP_LOCK_ENABLED is false", async () => {
+    const backend = await bootBackend(await createSqlJsDriver())
+    const status = await backend.invoke("devTempLock:getStatus")
+    expect(status).toEqual({
+      enabled: false,
+      locked: false,
+      firstStartedAtUtc: null,
+      expiresAtUtc: null,
+      lockedAtUtc: null,
+    })
+  })
+
+  it("initializes and enforces lock when expired in database", async () => {
+    const driver = await createSqlJsDriver()
+    const backend = await bootBackend(driver)
+    await backend.login()
+
+    // Verify DevTempLock table exists
+    const tableExists = backend.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='DevTempLock'").get()
+    expect(tableExists).toBeDefined()
+
+    // Insert an expired lock row directly into DevTempLock
+    const past = new Date(Date.now() - 1000 * 60 * 60 * 24 * 15).toISOString()
+    const expired = new Date(Date.now() - 1000 * 60 * 60 * 24).toISOString()
+    backend.db.prepare("INSERT OR REPLACE INTO DevTempLock (Id, FirstStartedAtUtc, ExpiresAtUtc, LockedAtUtc) VALUES (1, ?, ?, NULL)").run(past, expired)
+
+    const row = backend.db.prepare("SELECT * FROM DevTempLock WHERE Id = 1").get() as any
+    expect(row.ExpiresAtUtc).toBe(expired)
+
+    // Now test what devTempLockService does when DEV_TEMP_LOCK_ENABLED is true
+    const config = require("../../backend/packages/config/devTempLockConfig")
+    const service = require("../../backend/packages/services/devTempLockService")
+
+    // Temporarily mock DEV_TEMP_LOCK_ENABLED
+    config.DEV_TEMP_LOCK_ENABLED = true
+    try {
+      const lockStatus = service.getStatus()
+      expect(lockStatus.enabled).toBe(true)
+      expect(lockStatus.locked).toBe(true)
+      expect(lockStatus.lockedAtUtc).toBeDefined()
+
+      // And verify errorMiddleware blocks calls when locked
+      await expect(backend.invoke("so:getAll")).rejects.toThrow(
+        /This application is locked because its development access period has expired/
+      )
+    } finally {
+      config.DEV_TEMP_LOCK_ENABLED = false
+    }
+  })
+})

@@ -1,18 +1,15 @@
 const repository = require("../repositories/devTempLockRepository")
-const {
-  DEV_TEMP_LOCK_ENABLED,
-  DEV_TEMP_LOCK_DURATION_DAYS,
-} = require("../config/devTempLockConfig")
+const config = require("../config/devTempLockConfig")
 
 const initialize = () => {
-  if (!DEV_TEMP_LOCK_ENABLED) return null
+  if (!config.DEV_TEMP_LOCK_ENABLED) return null
 
   const current = repository.get()
   if (current) return current
 
   const firstStartedAt = new Date()
   const expiresAt = new Date(
-    firstStartedAt.getTime() + DEV_TEMP_LOCK_DURATION_DAYS * 24 * 60 * 60 * 1000,
+    firstStartedAt.getTime() + config.DEV_TEMP_LOCK_DURATION_DAYS * 24 * 60 * 60 * 1000,
   )
 
   return repository.initialize({
@@ -22,7 +19,7 @@ const initialize = () => {
 }
 
 const getStatus = () => {
-  if (!DEV_TEMP_LOCK_ENABLED) {
+  if (!config.DEV_TEMP_LOCK_ENABLED) {
     return {
       enabled: false,
       locked: false,
