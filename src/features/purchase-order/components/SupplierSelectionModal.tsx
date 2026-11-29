@@ -119,6 +119,9 @@ export function SupplierSelectionModal({
   const totalAllocated = Object.values(allocations).reduce((sum, q) => sum + q, 0)
   const remainder = lineQty - totalAllocated
   const isOverAllocated = totalAllocated > lineQty
+  const hasRejectedSuppliers = existingSuppliers.some(
+    (s) => s.IsApproved !== null && s.IsApproved !== undefined && s.IsApproved !== 1 && s.IsApproved !== true && s.Qty > 0
+  )
 
   const handleConfirm = () => {
     if (totalAllocated > lineQty) {
@@ -130,13 +133,16 @@ export function SupplierSelectionModal({
       .map(([idStr, qty]) => {
         const sId = Number(idStr)
         const sInfo = suppliers.find((s) => Number(s.SupplierID) === sId)
+        const existing = existingSuppliers.find((es) => es.SupplierID === sId)
+        const isApprovedStatus = existing ? (existing.Qty === qty ? existing.IsApproved ?? null : null) : null
         return {
-          id: uuidv4(),
+          id: existing?.id || uuidv4(),
           SupplierID: sId,
-          SupplierName: sInfo?.Name || `Supplier #${sId}`,
+          SupplierName: sInfo?.Name || existing?.SupplierName || `Supplier #${sId}`,
           Qty: qty,
           Price: prices[sId] || 0,
           Discount: discounts[sId] || 0,
+          IsApproved: isApprovedStatus,
         }
       })
 
@@ -186,6 +192,11 @@ export function SupplierSelectionModal({
               Total allocated ({totalAllocated}) exceeds line quantity ({lineQty}) by {totalAllocated - lineQty}. Reduce supplier quantities below to continue.
             </p>
           )}
+          {hasRejectedSuppliers && (
+            <div className="supplier-allocation-alert">
+              <span>⚠️ One or more assigned suppliers have rejected this order. Adjust allocations below to reassign.</span>
+            </div>
+          )}
         </div>
 
         <div className="supplier-list-container" style={{ maxHeight: '400px', overflowY: 'auto' }}>
@@ -201,6 +212,7 @@ export function SupplierSelectionModal({
                 <thead>
                   <tr>
                     <th>Supplier</th>
+                    <th>Supplier Status</th>
                     <th>Price</th>
                     <th>Discount (%)</th>
                     <th>Stock</th>
@@ -210,12 +222,33 @@ export function SupplierSelectionModal({
                 <tbody>
                   {suppliers.map((s) => {
                     const sId = Number(s.SupplierID)
+                    const existing = existingSuppliers.find((es) => es.SupplierID === sId)
+                    const isAllocated = Boolean(existing && existing.Qty > 0)
+                    const isApproved = existing?.IsApproved === 1 || existing?.IsApproved === true
+                    const isRejected = existing?.IsApproved !== null && existing?.IsApproved !== undefined && !isApproved
+                    const isPending = existing?.IsApproved === null
+                    const rowClass = isRejected ? "supplier-list-row-rejected" : isApproved ? "supplier-list-row-approved" : ""
                     return (
-                      <tr key={sId}>
+                      <tr key={sId} className={rowClass}>
                         <td>
                           <strong>{s.Name}</strong>
                           <br />
                           <small className="secondary-text">{s.Contact || '-'}</small>
+                        </td>
+                        <td>
+                          {isAllocated ? (
+                            isApproved ? (
+                              <span className="status-badge status-approved">Approved</span>
+                            ) : isRejected ? (
+                              <span className="status-badge status-rejected">Rejected</span>
+                            ) : isPending ? (
+                              <span className="status-badge status-pending">Pending</span>
+                            ) : (
+                              <span className="secondary-text">Allocated</span>
+                            )
+                          ) : (
+                            <span className="secondary-text">—</span>
+                          )}
                         </td>
                         <td>
                           <input

@@ -2696,6 +2696,28 @@
   background-color: #e3f2fd;
 }
 
+.supplier-list-table tbody tr.supplier-list-row-rejected {
+  background-color: rgba(170, 56, 43, 0.08);
+}
+
+.supplier-list-table tbody tr.supplier-list-row-approved {
+  background-color: rgba(70, 192, 143, 0.08);
+}
+
+.supplier-allocation-alert {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.825rem;
+  font-weight: 600;
+  color: var(--color-danger, #b91c1c);
+  background: color-mix(in srgb, var(--color-danger) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-danger) 30%, transparent);
+  border-radius: var(--radius-sm);
+  padding: 8px 12px;
+  margin: 8px 0 12px;
+}
+
 .supplier-list-table td {
   padding: 12px;
   color: #555;

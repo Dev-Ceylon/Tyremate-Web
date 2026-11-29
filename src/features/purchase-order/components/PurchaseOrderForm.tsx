@@ -249,6 +249,11 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
                               Select a {category === "battery" ? "battery" : "tyre"} to enable allocation
                             </small>
                           )}
+                          {line.Suppliers.some((s) => s.IsApproved !== null && s.IsApproved !== undefined && s.IsApproved !== 1 && s.IsApproved !== true && s.Qty > 0) && (
+                            <div className="supplier-allocation-alert">
+                              <span>⚠️ Assignment rejected by supplier. Click &quot;Manage Suppliers&quot; to reassign.</span>
+                            </div>
+                          )}
                         </div>
                         <button
                           className="secondary-action table-action"
@@ -268,17 +273,35 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
                                 <th className="text-center">Price</th>
                                 <th className="text-center">Discount</th>
                                 <th className="text-center">Qty</th>
+                                <th>Supplier Status</th>
                               </tr>
                             </thead>
                             <tbody>
-                              {line.Suppliers.map((s) => (
-                                <tr key={s.id}>
-                                  <td>{s.SupplierName || `ID: ${s.SupplierID}`}</td>
-                                  <td className="text-center">{s.Price > 0 ? `Rs ${s.Price.toFixed(2)}` : "-"}</td>
-                                  <td className="text-center">{s.Discount > 0 ? `${s.Discount}%` : "-"}</td>
-                                  <td className="text-center">{s.Qty}</td>
-                                </tr>
-                              ))}
+                              {line.Suppliers.map((s) => {
+                                const isApproved = s.IsApproved === 1 || s.IsApproved === true
+                                const isRejected = s.IsApproved !== null && s.IsApproved !== undefined && !isApproved
+                                return (
+                                  <tr key={s.id} className={isRejected ? "row-rejected" : isApproved ? "row-approved" : ""}>
+                                    <td>
+                                      <strong>{s.SupplierName || `ID: ${s.SupplierID}`}</strong>
+                                    </td>
+                                    <td className="text-center">{s.Price > 0 ? `Rs ${s.Price.toFixed(2)}` : "-"}</td>
+                                    <td className="text-center">{s.Discount > 0 ? `${s.Discount}%` : "-"}</td>
+                                    <td className="text-center font-bold">{s.Qty}</td>
+                                    <td>
+                                      {isApproved ? (
+                                        <span className="status-badge status-approved">Approved</span>
+                                      ) : isRejected ? (
+                                        <span className="status-badge status-rejected">Rejected</span>
+                                      ) : s.IsApproved === null ? (
+                                        <span className="status-badge status-pending">Pending</span>
+                                      ) : (
+                                        <span className="secondary-text">—</span>
+                                      )}
+                                    </td>
+                                  </tr>
+                                )
+                              })}
                             </tbody>
                           </table>
                         </div>

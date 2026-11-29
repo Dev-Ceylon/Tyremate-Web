@@ -15,6 +15,7 @@ export interface PurchaseOrderLineSupplier {
   Qty: number
   Price: number
   Discount: number
+  IsApproved?: number | boolean | null
 }
 
 export interface PurchaseOrderLine {
@@ -88,6 +89,7 @@ export function usePurchaseOrderForm({ poId, inquiryId, initialCategory = "tyre"
               Qty: s.Qty,
               Price: s.Price ?? 0,
               Discount: s.Discount ?? 0,
+              IsApproved: s.IsApproved,
             })),
           }))
           setLines(mappedLines.length > 0 ? mappedLines : [{ id: uuidv4(), BatteryID: 0, Price: 0, Discount: 0, Qty: 1, Suppliers: [] }])
@@ -106,6 +108,7 @@ export function usePurchaseOrderForm({ poId, inquiryId, initialCategory = "tyre"
               Qty: s.Qty,
               Price: s.Price ?? 0,
               Discount: s.Discount ?? 0,
+              IsApproved: s.IsApproved,
             })),
           }))
           setLines(mappedLines.length > 0 ? mappedLines : [{ id: uuidv4(), TyreID: 0, Price: 0, Discount: 0, Qty: 1, Suppliers: [] }])
@@ -256,7 +259,7 @@ export function usePurchaseOrderForm({ poId, inquiryId, initialCategory = "tyre"
             Qty: s.Qty,
             Price: s.Price,
             Discount: s.Discount,
-            IsApproved: null,
+            IsApproved: s.IsApproved !== undefined ? s.IsApproved : null,
           })),
         })),
       }
