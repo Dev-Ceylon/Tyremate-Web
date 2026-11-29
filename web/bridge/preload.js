@@ -108,6 +108,7 @@ ipcRenderer.invoke = invokeWithAuthGuard
 const api = {
   devTempLock: {
     getStatus: () => ipcRenderer.invoke("devTempLock:getStatus"),
+    configure: (payload) => ipcRenderer.invoke("devTempLock:configure", payload),
   },
   products: {
     getProducts: () => ipcRenderer.invoke("get-products")

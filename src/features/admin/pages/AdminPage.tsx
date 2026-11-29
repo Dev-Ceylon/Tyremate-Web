@@ -8,11 +8,18 @@ import { DatabaseMaintenanceCard } from "../components/DatabaseMaintenanceCard"
 import { SchemaStatusCard } from "../components/SchemaStatusCard"
 import { CloudinarySettingsCard } from "../components/CloudinarySettingsCard"
 import { UsersCard } from "../components/UsersCard"
+import { SystemLockCard } from "../components/SystemLockCard"
+import { isSuperAdmin as checkIsSuperAdmin } from "../../../shared/auth/permissions"
 
-const TABS = [
+type TabDefinition =
+  | { id: "database" | "storage" | "users"; label: string; permission: string }
+  | { id: "system-lock"; label: string; superAdminOnly: true }
+
+const TABS: readonly TabDefinition[] = [
   { id: "database", label: "Database", permission: "settings.manage" },
   { id: "storage", label: "File storage", permission: "settings.manage" },
   { id: "users", label: "Users", permission: "user.manage" },
+  { id: "system-lock", label: "System lock", superAdminOnly: true },
 ] as const
 
 type TabId = (typeof TABS)[number]["id"]
@@ -21,10 +28,15 @@ type TabId = (typeof TABS)[number]["id"]
 export default function AdminPage() {
   const { hasPermission } = useAuthorization()
   const { user } = useAuthContext()
-  const isSuperAdmin = Boolean(user?.roles?.some((r) => Number(r.roleId) === 0))
+  const isSuperAdmin = checkIsSuperAdmin(user)
   const isSettingsManager = hasPermission("settings.manage")
   const [searchParams, setSearchParams] = useSearchParams()
-  const visible = TABS.filter((t) => hasPermission(t.permission))
+  const visible = TABS.filter((t) => {
+    if ("superAdminOnly" in t && t.superAdminOnly) {
+      return isSuperAdmin
+    }
+    return "permission" in t ? hasPermission(t.permission) : false
+  })
   const requested = searchParams.get("tab") as TabId | null
   const [active, setActive] = useState<TabId | undefined>(
     visible.find((t) => t.id === requested)?.id ?? visible[0]?.id,
@@ -84,6 +96,7 @@ export default function AdminPage() {
         ) : null}
         {activeTab === "storage" ? <CloudinarySettingsCard /> : null}
         {activeTab === "users" ? <UsersCard /> : null}
+        {activeTab === "system-lock" && isSuperAdmin ? <SystemLockCard /> : null}
       </div>
     </main>
   )

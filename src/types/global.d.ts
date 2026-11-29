@@ -121,7 +121,7 @@ import type { PoPendingCount } from "../features/purchase-order/models/purchaseO
 import type { CountRecord } from "../shared/models/common/count"
 import type { SalesTrendPoint } from "../shared/models/salesTrend"
 import type { StatusRecord } from "../shared/model/status"
-import type { DevTempLockStatus } from "../features/dev-temp-lock/models/devTempLock"
+import type { DevTempLockStatus, DevTempLockConfigPayload } from "../features/dev-temp-lock/models/devTempLock"
 import type { PrinterInfo } from "../shared/models/printer"
 import type {
   NotificationCrudPayload,
@@ -216,6 +216,7 @@ declare global {
     api: {
       devTempLock: {
         getStatus: () => Promise<DevTempLockStatus>
+        configure: (payload: DevTempLockConfigPayload) => Promise<DevTempLockStatus>
       }
       //products
       products: {

@@ -12,6 +12,7 @@ describe("devTempLock mechanism", () => {
     expect(status).toEqual({
       enabled: false,
       locked: false,
+      durationDays: 14,
       firstStartedAtUtc: null,
       expiresAtUtc: null,
       lockedAtUtc: null,
@@ -76,5 +77,39 @@ describe("devTempLock mechanism", () => {
     } finally {
       config.DEV_TEMP_LOCK_ENABLED = false
     }
+  })
+
+  it("allows superadmin to configure and enable/disable lock and update period", async () => {
+    const driver = await createSqlJsDriver()
+    const backend = await bootBackend(driver)
+
+    // Regular admin tries to configure lock -> rejected
+    await backend.login("admin", "1234")
+    await expect(
+      backend.invoke("devTempLock:configure", { enabled: true, durationDays: 7 }),
+    ).rejects.toThrow(/Only a Super Admin can configure temporary system lock settings/)
+
+    // Super Admin configures lock -> accepted
+    await backend.login("superadmin", "1234")
+    const configured = await backend.invoke("devTempLock:configure", {
+      enabled: true,
+      durationDays: 30,
+      restartPeriod: true,
+    })
+    expect(configured.enabled).toBe(true)
+    expect(configured.durationDays).toBe(30)
+    expect(configured.locked).toBe(false)
+    expect(configured.expiresAtUtc).toBeDefined()
+
+    // Regular admin logs in and can access system because 30-day period is in the future
+    await backend.login("admin", "1234")
+    const soList = await backend.invoke("so:getAll")
+    expect(Array.isArray(soList)).toBe(true)
+
+    // Now superadmin disables lock
+    await backend.login("superadmin", "1234")
+    const disabled = await backend.invoke("devTempLock:configure", { enabled: false })
+    expect(disabled.enabled).toBe(false)
+    expect(disabled.locked).toBe(false)
   })
 })

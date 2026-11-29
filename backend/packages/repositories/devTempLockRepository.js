@@ -18,3 +18,21 @@ exports.markLocked = (lockedAtUtc) => {
   `).run(lockedAtUtc)
   return exports.get()
 }
+
+exports.setLockPeriod = ({ expiresAtUtc, lockedAtUtc = null }) => {
+  const current = exports.get()
+  const firstStartedAtUtc = current ? current.FirstStartedAtUtc : new Date().toISOString()
+  db.prepare(`
+    INSERT INTO DevTempLock (Id, FirstStartedAtUtc, ExpiresAtUtc, LockedAtUtc)
+    VALUES (1, ?, ?, ?)
+    ON CONFLICT(Id) DO UPDATE SET
+      ExpiresAtUtc = excluded.ExpiresAtUtc,
+      LockedAtUtc = excluded.LockedAtUtc
+  `).run(firstStartedAtUtc, expiresAtUtc, lockedAtUtc)
+  return exports.get()
+}
+
+exports.clearLocked = () => {
+  db.prepare("UPDATE DevTempLock SET LockedAtUtc = NULL WHERE Id = 1").run()
+  return exports.get()
+}
