@@ -74,59 +74,149 @@ export function ViolationDetailPage() {
 
   return (
     <main className="app-shell">
-      {/* Page Header */}
-      <section className="page-header panel">
-        <div>
-          <p className="eyebrow">Governance &amp; Policy Audit</p>
-          <div className="violation-detail-header-identity">
-            <h1>Violation #{violation.Id}</h1>
-            <div className="violation-header-badge-group">
-              <span className={`badge badge-violation ${violation.ViolationTypeCode}`}>
-                {violationTypeLabel}
-              </span>
-              <StatusBadge label={statusLabel} tone={getBadgeTone(statusLabel)} />
+      {/* Unified Executive Header & Stat Strip */}
+      <section className="page-header panel violation-hero-panel">
+        <div className="violation-hero-top">
+          <div>
+            <p className="eyebrow">Governance &amp; Policy Audit</p>
+            <div className="violation-detail-header-identity">
+              <h1 className="violation-hero-title">Violation #{violation.Id}</h1>
+              <div className="violation-header-badge-group">
+                <span className={`badge badge-violation ${violation.ViolationTypeCode}`}>
+                  {isOVMAX ? "Exceeds Max Discount" : isFSFO ? "Skipped Old Stock" : violationTypeLabel}
+                </span>
+                <StatusBadge label={statusLabel} tone={getBadgeTone(statusLabel)} />
+              </div>
+            </div>
+            <p className="hero-text">
+              {violationTypeName} &bull; Sales Order #{violation.SoID} &bull; Recorded on {formatDate(violation.CreatedDateTime)}
+            </p>
+          </div>
+
+          <div className="header-actions violation-header-actions">
+            {isPending && (
+              <div className="violation-action-btn-group">
+                <button
+                  type="button"
+                  className="primary-action violation-btn-approve"
+                  onClick={handleApprove}
+                  disabled={submitting}
+                >
+                  <span className="violation-btn-icon" aria-hidden="true">✓</span>
+                  <span>{submitting ? "Processing..." : "Approve Violation"}</span>
+                </button>
+                <button
+                  type="button"
+                  className="secondary-action danger violation-btn-reject"
+                  onClick={() => setShowRejectModal(true)}
+                  disabled={submitting}
+                >
+                  <span className="violation-btn-icon" aria-hidden="true">✕</span>
+                  <span>Reject Violation</span>
+                </button>
+              </div>
+            )}
+            <div className="violation-nav-btn-group">
+              <button
+                type="button"
+                className="secondary-action violation-btn-nav"
+                onClick={() => navigate(`/sales-orders/${violation.SoID}`)}
+                title={`Open Sales Order #${violation.SoID}`}
+              >
+                <span>Open Order #{violation.SoID}</span>
+                <span className="violation-arrow-icon" aria-hidden="true">↗</span>
+              </button>
+              <button
+                type="button"
+                className="secondary-action violation-btn-nav"
+                onClick={() => navigate("/violations")}
+              >
+                Back to List
+              </button>
             </div>
           </div>
-          <p className="hero-text">
-            {violationTypeName} &bull; Sales Order #{violation.SoID} &bull; Logged on {formatDate(violation.CreatedDateTime)}
-          </p>
         </div>
 
-        <div className="header-actions">
-          {isPending && (
-            <div className="flex-row-gap-8">
+        {/* Integrated Stat Ribbon */}
+        <div className="violation-stat-ribbon">
+          <div className="violation-stat-tile">
+            <div className="violation-tile-header">
+              <span className="violation-tile-icon" aria-hidden="true">📋</span>
+              <span className="violation-tile-label">Sales Order</span>
+            </div>
+            <div className="violation-tile-value">
               <button
                 type="button"
-                className="primary-action"
-                onClick={handleApprove}
-                disabled={submitting}
+                className="violation-pill-link"
+                onClick={() => navigate(`/sales-orders/${violation.SoID}`)}
+                title={`Open Sales Order #${violation.SoID}`}
               >
-                {submitting ? "Processing..." : "Approve Violation"}
-              </button>
-              <button
-                type="button"
-                className="secondary-action danger"
-                onClick={() => setShowRejectModal(true)}
-                disabled={submitting}
-              >
-                Reject Violation
+                <span>SO-#{violation.SoID}</span>
+                <span className="violation-arrow-icon" aria-hidden="true">↗</span>
               </button>
             </div>
-          )}
-          <button
-            type="button"
-            className="secondary-action"
-            onClick={() => navigate(`/sales-orders/${violation.SoID}`)}
-          >
-            Open Order #{violation.SoID}
-          </button>
-          <button
-            type="button"
-            className="secondary-action"
-            onClick={() => navigate("/violations")}
-          >
-            Back to List
-          </button>
+            <span className="violation-tile-hint">Order #{violation.SoID}</span>
+          </div>
+
+          <div className="violation-stat-tile">
+            <div className="violation-tile-header">
+              <span className="violation-tile-icon" aria-hidden="true">🛞</span>
+              <span className="violation-tile-label">Affected Item</span>
+            </div>
+            <div className="violation-tile-value" title={tyreDesc || undefined}>
+              Tyre #{violation.TyreID}
+            </div>
+            <span className="violation-tile-hint">{tyreDesc || "Tyre Record"}</span>
+          </div>
+
+          <div className="violation-stat-tile">
+            <div className="violation-tile-header">
+              <span className="violation-tile-icon" aria-hidden="true">🏷️</span>
+              <span className="violation-tile-label">Unit Price</span>
+            </div>
+            <div className="violation-tile-value">
+              {formatMoney(violation.Price)}
+            </div>
+            <span className="violation-tile-hint">MRP with VAT</span>
+          </div>
+
+          <div className="violation-stat-tile">
+            <div className="violation-tile-header">
+              <span className="violation-tile-icon" aria-hidden="true">📦</span>
+              <span className="violation-tile-label">Order Quantity</span>
+            </div>
+            <div className="violation-tile-value">
+              {violation.Qty} {violation.Qty === 1 ? "unit" : "units"}
+            </div>
+            <span className="violation-tile-hint">Allocated to order</span>
+          </div>
+
+          <div className="violation-stat-tile">
+            <div className="violation-tile-header">
+              <span className="violation-tile-icon" aria-hidden="true">💰</span>
+              <span className="violation-tile-label">Total Line Value</span>
+            </div>
+            <div className="violation-tile-value violation-tile-value-highlight">
+              {formatMoney(totalValue)}
+            </div>
+            <span className="violation-tile-hint">{violation.Qty} × {formatMoney(violation.Price)}</span>
+          </div>
+
+          <div className="violation-stat-tile">
+            <div className="violation-tile-header">
+              <span className="violation-tile-icon" aria-hidden="true">👤</span>
+              <span className="violation-tile-label">Sales Rep</span>
+            </div>
+            <div className="violation-tile-value">
+              <div className="violation-rep-chip">
+                <span className="violation-rep-avatar">
+                  {(violation.ResponsibleUser || "U").charAt(0).toUpperCase()}
+                </span>
+                <span>{violation.ResponsibleUser || "—"}</span>
+              </div>
+            </div>
+            <span className="violation-tile-hint">Responsible User</span>
+          </div>
         </div>
       </section>
 
@@ -173,57 +263,6 @@ export function ViolationDetailPage() {
           </div>
         </div>
       )}
-
-      {/* Executive Stat Bar */}
-      <section className="violation-stat-bar">
-        <div className="violation-stat-card">
-          <span className="violation-stat-label">Sales Order</span>
-          <div className="violation-stat-value">
-            <button
-              type="button"
-              className="violation-stat-so-link"
-              onClick={() => navigate(`/sales-orders/${violation.SoID}`)}
-            >
-              SO-#{violation.SoID}
-            </button>
-          </div>
-        </div>
-
-        <div className="violation-stat-card">
-          <span className="violation-stat-label">Affected Item</span>
-          <div className="violation-stat-value" title={tyreDesc || undefined}>
-            Tyre #{violation.TyreID}
-          </div>
-        </div>
-
-        <div className="violation-stat-card">
-          <span className="violation-stat-label">Unit Price</span>
-          <div className="violation-stat-value">
-            {formatMoney(violation.Price)}
-          </div>
-        </div>
-
-        <div className="violation-stat-card">
-          <span className="violation-stat-label">Order Quantity</span>
-          <div className="violation-stat-value">
-            {violation.Qty} units
-          </div>
-        </div>
-
-        <div className="violation-stat-card">
-          <span className="violation-stat-label">Total Line Value</span>
-          <div className="violation-stat-value">
-            {formatMoney(totalValue)}
-          </div>
-        </div>
-
-        <div className="violation-stat-card">
-          <span className="violation-stat-label">Sales Representative</span>
-          <div className="violation-stat-value">
-            {violation.ResponsibleUser || "—"}
-          </div>
-        </div>
-      </section>
 
       {/* Main Content Grid */}
       <section className="content-grid">

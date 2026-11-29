@@ -162,11 +162,14 @@ export function useViolationDetailPage(violationId?: number): UseViolationDetail
   }, [navigate, showToast]);
 
   const formatMoney = (amount: number) => {
-    return new Intl.NumberFormat("en-LK", {
-      style: "currency",
-      currency: "LKR",
-      minimumFractionDigits: 2,
-    }).format(amount);
+    const val = Number(amount || 0);
+    return (
+      "Rs. " +
+      val.toLocaleString("en-US", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })
+    );
   };
 
   const formatDate = (dateString: string | null | undefined) => {
