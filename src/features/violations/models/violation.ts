@@ -31,6 +31,8 @@ export interface PolicyViolationRecord {
   ApprovedDateTime?: string | null;
   ResponsibleUser?: string | null;
   CreatedDateTime: string;
+  TyreSize?: string | null;
+  TyrePattern?: string | null;
   DOTs?: PolicyViolationDOTRecord[];
 }
 
@@ -53,6 +55,8 @@ export interface ViolationListItem {
   ApprovedDateTime?: string | null;
   ResponsibleUser?: string | null;
   CreatedDateTime: string;
+  TyreSize?: string | null;
+  TyrePattern?: string | null;
   DOTs?: PolicyViolationDOTRecord[];
 }
 
@@ -75,6 +79,8 @@ export interface ViolationGroup {
   ApprovedDateTime?: string | null;
   ResponsibleUser?: string | null;
   CreatedDateTime: string;
+  TyreSize?: string | null;
+  TyrePattern?: string | null;
   DOTs?: PolicyViolationDOTRecord[];
 }
 
