@@ -3,24 +3,30 @@ import { useNavigate } from "@/lib/router"
 import { useToast } from "../../../shared/ui/toast/ToastProvider"
 import { usePurchaseOrderForm, type PurchaseOrderLineSupplier } from "./usePurchaseOrderForm"
 import type { POCategory } from "@/shared/constants/poCategoryConstants"
+import type { PoRecord } from "../models/purchaseOrder"
 
 export function usePurchaseOrderCreate(inquiryId: number | null = null, initialCategory: POCategory = "tyre") {
   const navigate = useNavigate()
   const { showToast } = useToast()
   const [activeLineId, setActiveLineId] = useState<string | null>(null)
 
-  const handleSuccess = useCallback(() => {
-    showToast({
-      variant: "success",
-      title: "Purchase order created",
-      message: "The purchase order was saved successfully.",
-    })
-    if (inquiryId) {
-      navigate(`/inquiries/${inquiryId}`)
-    } else {
-      navigate("/purchase-orders")
-    }
-  }, [navigate, showToast, inquiryId])
+  const handleSuccess = useCallback(
+    (savedOrder?: PoRecord) => {
+      showToast({
+        variant: "success",
+        title: "Purchase order created",
+        message: "The purchase order was saved successfully.",
+      })
+      if (inquiryId) {
+        navigate(`/inquiries/${inquiryId}`)
+      } else if (savedOrder?.ID) {
+        navigate(`/purchase-orders/${savedOrder.ID}`)
+      } else {
+        navigate("/purchase-orders")
+      }
+    },
+    [navigate, showToast, inquiryId],
+  )
 
   const handleError = useCallback((message: string) => {
     showToast({

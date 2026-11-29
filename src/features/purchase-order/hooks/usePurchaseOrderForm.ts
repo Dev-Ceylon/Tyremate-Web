@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react"
 import { inquiryService } from "../../inquiry/services/inquiryService"
 import { purchaseOrderService } from "../services/purchaseOrderService"
-import type { CreatePoPayload, PoLinePayload } from "../models/purchaseOrder"
+import type { CreatePoPayload, PoLinePayload, PoRecord } from "../models/purchaseOrder"
 import type { TyreRecord } from "../../master-data/tyres/models/tyre"
 import type { BatteryRecord } from "../../master-data/batteries/models/battery"
 import type { InquiryRecord } from "../../inquiry/models/inquiry"
@@ -35,7 +35,7 @@ interface UsePurchaseOrderFormProps {
   poId?: number
   inquiryId?: number | null
   initialCategory?: POCategory
-  onSuccess: () => void
+  onSuccess: (savedOrder?: PoRecord) => void
   onError: (message: string) => void
 }
 
@@ -265,12 +265,13 @@ export function usePurchaseOrderForm({ poId, inquiryId, initialCategory = "tyre"
         payload.InquiryID = inquiryId
       }
 
+      let savedOrder: PoRecord | undefined
       if (poId) {
-        await purchaseOrderService.updatePurchaseOrder(poId, payload)
+        savedOrder = await purchaseOrderService.updatePurchaseOrder(poId, payload)
       } else {
-        await purchaseOrderService.createPurchaseOrder(payload)
+        savedOrder = await purchaseOrderService.createPurchaseOrder(payload)
       }
-      onSuccess()
+      onSuccess(savedOrder)
     } catch (err: any) {
       onError(err.message || "Failed to save purchase order")
     } finally {

@@ -5,6 +5,7 @@ import { SupplierSelectionModal } from "../components/SupplierSelectionModal"
 import { usePurchaseOrderForm } from "../hooks/usePurchaseOrderForm"
 import { useToast } from "../../../shared/ui/toast/ToastProvider"
 import { LoadingState } from "../../../shared/ui/progress"
+import type { PoRecord } from "../models/purchaseOrder"
 
 export default function PurchaseOrderEditPage() {
   const navigate = useNavigate()
@@ -12,14 +13,30 @@ export default function PurchaseOrderEditPage() {
   const { showToast } = useToast()
   const parsedPoId = poId ? Number(poId) : undefined
 
-  const handleSuccess = useCallback(() => {
-    showToast({
-      variant: "success",
-      title: "Purchase order updated",
-      message: "The purchase order was saved successfully.",
-    })
-    navigate("/purchase-orders")
-  }, [navigate, showToast])
+  const handleSuccess = useCallback(
+    (savedOrder?: PoRecord) => {
+      showToast({
+        variant: "success",
+        title: "Purchase order updated",
+        message: "The purchase order was saved successfully.",
+      })
+      const targetPoId = savedOrder?.ID ?? parsedPoId
+      if (targetPoId) {
+        navigate(`/purchase-orders/${targetPoId}`)
+      } else {
+        navigate("/purchase-orders")
+      }
+    },
+    [navigate, showToast, parsedPoId],
+  )
+
+  const handleCancel = useCallback(() => {
+    if (parsedPoId) {
+      navigate(`/purchase-orders/${parsedPoId}`)
+    } else {
+      navigate("/purchase-orders")
+    }
+  }, [navigate, parsedPoId])
 
   const handleError = useCallback((message: string) => {
     showToast({
@@ -87,7 +104,7 @@ export default function PurchaseOrderEditPage() {
             onUpdateLine: updateLine,
             onOpenSupplierModal: setActiveLineId,
             onSubmit: handleSubmit,
-            onCancel: () => navigate("/purchase-orders"),
+            onCancel: handleCancel,
           }}
         />
 
