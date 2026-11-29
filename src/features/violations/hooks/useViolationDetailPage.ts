@@ -48,7 +48,7 @@ export function useViolationDetailPage(violationId?: number): UseViolationDetail
 
   const load = useCallback(async () => {
     if (isNaN(resolvedViolationId)) {
-      setError("Invalid violation ID");
+      setError("Invalid deviation ID");
       setLoading(false);
       return;
     }
@@ -58,7 +58,7 @@ export function useViolationDetailPage(violationId?: number): UseViolationDetail
       const data = await violationService.getById(resolvedViolationId);
       setViolation(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load violation");
+      setError(err instanceof Error ? err.message : "Failed to load deviation");
     } finally {
       setLoading(false);
     }
@@ -121,16 +121,16 @@ export function useViolationDetailPage(violationId?: number): UseViolationDetail
       await violationService.approve(violation.Id);
       showToast({
         variant: "success",
-        title: "Violation Approved",
-        message: `Policy violation #${violation.Id} was approved successfully.`,
+        title: "Deviation Approved",
+        message: `Policy deviation #${violation.Id} was approved successfully.`,
       });
-      navigate("/violations");
+      navigate("/deviations");
     } catch (err) {
       console.error("Failed to approve:", err);
       showToast({
         variant: "error",
         title: "Approval Failed",
-        message: err instanceof Error ? err.message : "Failed to approve violation",
+        message: err instanceof Error ? err.message : "Failed to approve deviation",
       });
     } finally {
       setSubmitting(false);
@@ -145,16 +145,16 @@ export function useViolationDetailPage(violationId?: number): UseViolationDetail
       setRejectReason("");
       showToast({
         variant: "info",
-        title: "Violation Rejected",
-        message: `Policy violation #${id} was rejected.`,
+        title: "Deviation Rejected",
+        message: `Policy deviation #${id} was rejected.`,
       });
-      navigate("/violations");
+      navigate("/deviations");
     } catch (err) {
       console.error("Failed to reject:", err);
       showToast({
         variant: "error",
         title: "Rejection Failed",
-        message: err instanceof Error ? err.message : "Failed to reject violation",
+        message: err instanceof Error ? err.message : "Failed to reject deviation",
       });
     } finally {
       setSubmitting(false);

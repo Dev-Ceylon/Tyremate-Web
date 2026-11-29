@@ -22,7 +22,7 @@ export function ViolationList({ violations, onApprove, onViewDetails }: Violatio
   if (filteredViolations.length === 0) {
     return (
       <div className="empty-state">
-        <p>No violations found</p>
+        <p>No deviations found</p>
       </div>
     );
   }

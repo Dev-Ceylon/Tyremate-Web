@@ -48,7 +48,7 @@ export function BackendGate({ children }: { children: ReactNode }) {
     <div className="tm-boot" role="status" aria-live="polite">
       <BrandLogo size={56} />
       <div className="tm-boot-spinner" aria-hidden="true" />
-      <p>Connecting to {status.state === "starting" ? describeDatabase(status).toLowerCase() : "the database"}…</p>
+      <p>Connecting to the database…</p>
       <p className="tm-boot-hint">First start on a new database creates the schema; this can take a few seconds.</p>
     </div>
   )

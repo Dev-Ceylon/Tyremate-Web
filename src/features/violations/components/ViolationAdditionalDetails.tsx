@@ -27,7 +27,7 @@ export function ViolationAdditionalDetails({
         <div className="violation-timeline-item">
           <div className="violation-timeline-dot created" />
           <div className="violation-timeline-content">
-            <div className="violation-timeline-title">Policy Violation Detected &amp; Logged</div>
+            <div className="violation-timeline-title">Policy Deviation Detected &amp; Logged</div>
             <div className="violation-timeline-meta">
               Logged automatically during Sales Order creation on {formatDate(violation.CreatedDateTime)}
               {violation.ResponsibleUser ? ` by ${violation.ResponsibleUser}` : ""}.
@@ -44,7 +44,7 @@ export function ViolationAdditionalDetails({
                 Approved by {violation.ApprovedBy || "Manager"}
               </div>
               <div className="violation-timeline-meta">
-                Approved on {formatDate(violation.ApprovedDateTime)}. Exception authorized for fulfillment.
+                Approved on {formatDate(violation.ApprovedDateTime)}. Deviation authorized for fulfillment.
               </div>
               {violation.ApproveNote && (
                 <div className="violation-callout success">
@@ -63,7 +63,7 @@ export function ViolationAdditionalDetails({
                 Rejected by {violation.ApprovedBy || "Manager"}
               </div>
               <div className="violation-timeline-meta">
-                Rejected on {formatDate(violation.ApprovedDateTime || violation.CreatedDateTime)}. Exception was not authorized.
+                Rejected on {formatDate(violation.ApprovedDateTime || violation.CreatedDateTime)}. Deviation was not authorized.
               </div>
               {violation.Details && (
                 <div className="violation-callout danger">
@@ -80,7 +80,7 @@ export function ViolationAdditionalDetails({
             <div className="violation-timeline-content">
               <div className="violation-timeline-title">Awaiting Management Review</div>
               <div className="violation-timeline-meta">
-                This transaction exception is pending review by an authorized administrator or sales manager.
+                This transaction deviation is pending review by an authorized administrator or sales manager.
               </div>
             </div>
           </div>

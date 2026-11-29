@@ -16,13 +16,13 @@ export function useViolationActions(
   const doRefresh = refresh ?? refreshList;
 
   const handleApprove = useCallback(async (id: number) => {
-    if (!window.confirm("Approve this violation?")) return;
+    if (!window.confirm("Approve this deviation?")) return;
     try {
       await violationService.approve(id);
       void doRefresh();
     } catch (err) {
       console.error("Failed to approve:", err);
-      alert("Failed to approve violation");
+      alert("Failed to approve deviation");
     }
   }, [doRefresh]);
 
@@ -34,12 +34,12 @@ export function useViolationActions(
       void doRefresh();
     } catch (err) {
       console.error("Failed to reject:", err);
-      alert("Failed to reject violation");
+      alert("Failed to reject deviation");
     }
   }, [doRefresh]);
 
   const handleViewDetails = useCallback((id: number) => {
-    navigate(`/violations/${id}`);
+    navigate(`/deviations/${id}`);
   }, [navigate]);
 
   return {

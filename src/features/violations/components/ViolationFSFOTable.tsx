@@ -30,7 +30,7 @@ export function ViolationFSFOTable({
       <div className="violation-callout warning">
         <span className="violation-callout-icon" aria-hidden="true">⏱️</span>
         <div>
-          <strong>Old-Stock-First Policy Violation:</strong> The inventory allocation engine recorded that newer DOT batches
+          <strong>Old-Stock-First Policy Deviation:</strong> The inventory allocation engine recorded that newer DOT batches
           were selected for this sales order, bypassing available older inventory lots in storage. Review the batch comparisons below.
         </div>
       </div>

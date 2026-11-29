@@ -54,7 +54,7 @@ export function ViolationDetailCard({
         <div className="header-main">
           <div className="violation-identity">
             <span className={`badge badge-violation ${violation.ViolationTypeCode}`}>{typeLabel}</span>
-            <h3>Violation #{violation.Id}</h3>
+            <h3>Deviation #{violation.Id}</h3>
           </div>
           <div className="header-meta">
             <StatusBadge label={statusLabel} tone={statusTone} />

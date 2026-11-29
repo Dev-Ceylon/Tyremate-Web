@@ -36,7 +36,7 @@ export function ViolationDetailPage() {
         <section className="page-header panel">
           <div className="loading-header">
             <span className="tm-spinner tm-spinner-sm" aria-hidden="true" />
-            <span>Loading policy violation details...</span>
+            <span>Loading policy deviation details...</span>
           </div>
         </section>
       </main>
@@ -48,14 +48,14 @@ export function ViolationDetailPage() {
       <main className="app-shell">
         <section className="page-header panel">
           <div className="error-state">
-            <h1>Policy Violation Not Found</h1>
-            <p className="hero-text">{error || "The requested violation record could not be loaded."}</p>
+            <h1>Policy Deviation Not Found</h1>
+            <p className="hero-text">{error || "The requested deviation record could not be loaded."}</p>
             <button
               type="button"
               className="secondary-action"
-              onClick={() => navigate("/violations")}
+              onClick={() => navigate("/deviations")}
             >
-              ← Back to Violations
+              ← Back to Deviations
             </button>
           </div>
         </section>
@@ -80,7 +80,7 @@ export function ViolationDetailPage() {
           <div>
             <p className="eyebrow">Governance &amp; Policy Audit</p>
             <div className="violation-detail-header-identity">
-              <h1 className="violation-hero-title">Violation #{violation.Id}</h1>
+              <h1 className="violation-hero-title">Deviation #{violation.Id}</h1>
               <div className="violation-header-badge-group">
                 <span className={`badge badge-violation ${violation.ViolationTypeCode}`}>
                   {isOVMAX ? "Exceeds Max Discount" : isFSFO ? "Skipped Old Stock" : violationTypeLabel}
@@ -103,7 +103,7 @@ export function ViolationDetailPage() {
                   disabled={submitting}
                 >
                   <span className="violation-btn-icon" aria-hidden="true">✓</span>
-                  <span>{submitting ? "Processing..." : "Approve Violation"}</span>
+                  <span>{submitting ? "Processing..." : "Approve Deviation"}</span>
                 </button>
                 <button
                   type="button"
@@ -112,7 +112,7 @@ export function ViolationDetailPage() {
                   disabled={submitting}
                 >
                   <span className="violation-btn-icon" aria-hidden="true">✕</span>
-                  <span>Reject Violation</span>
+                  <span>Reject Deviation</span>
                 </button>
               </div>
             )}
@@ -129,7 +129,7 @@ export function ViolationDetailPage() {
               <button
                 type="button"
                 className="secondary-action violation-btn-nav"
-                onClick={() => navigate("/violations")}
+                onClick={() => navigate("/deviations")}
               >
                 Back to List
               </button>
@@ -230,9 +230,9 @@ export function ViolationDetailPage() {
             aria-labelledby="reject-dialog-title"
             onClick={(e) => e.stopPropagation()}
           >
-            <h3 id="reject-dialog-title">Reject Policy Violation #{violation.Id}</h3>
+            <h3 id="reject-dialog-title">Reject Policy Deviation #{violation.Id}</h3>
             <p className="secondary-text">
-              Specify the administrative reason for rejecting this transaction exception. This note will be recorded permanently in the audit trail:
+              Specify the administrative reason for rejecting this policy deviation. This note will be recorded permanently in the audit trail:
             </p>
             <textarea
               value={rejectReason}

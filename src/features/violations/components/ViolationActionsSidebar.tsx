@@ -58,7 +58,7 @@ export function ViolationActionsSidebar({
 
       {isRejected && (
         <div className="violation-action-banner rejected">
-          ✕ Rejected Policy Exception
+          ✕ Rejected Policy Deviation
         </div>
       )}
 
@@ -71,7 +71,7 @@ export function ViolationActionsSidebar({
               onClick={handleApprove}
               disabled={submitting}
             >
-              {submitting ? "Processing..." : "✓ Approve Violation"}
+              {submitting ? "Processing..." : "✓ Approve Deviation"}
             </button>
             <button
               type="button"
@@ -79,7 +79,7 @@ export function ViolationActionsSidebar({
               onClick={() => setShowRejectModal(true)}
               disabled={submitting}
             >
-              ✕ Reject Violation...
+              ✕ Reject Deviation...
             </button>
           </>
         )}
@@ -95,15 +95,15 @@ export function ViolationActionsSidebar({
         <button
           type="button"
           className="secondary-action w-full"
-          onClick={() => navigate("/violations")}
+          onClick={() => navigate("/deviations")}
         >
-          ← Back to Violations List
+          ← Back to Deviations List
         </button>
       </div>
 
       <div className="violation-sidebar-meta-list">
         <div className="violation-sidebar-meta-row">
-          <span>Violation ID:</span>
+          <span>Deviation ID:</span>
           <strong>#{violation.Id}</strong>
         </div>
         <div className="violation-sidebar-meta-row">
@@ -111,7 +111,7 @@ export function ViolationActionsSidebar({
           <strong>SO-#{violation.SoID}</strong>
         </div>
         <div className="violation-sidebar-meta-row">
-          <span>Violation Type:</span>
+          <span>Deviation Type:</span>
           <strong>{violation.ViolationTypeCode?.toUpperCase()}</strong>
         </div>
         <div className="violation-sidebar-meta-row">
