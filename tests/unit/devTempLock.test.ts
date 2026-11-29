@@ -47,7 +47,20 @@ describe("devTempLock mechanism", () => {
       expect(lockStatus.locked).toBe(true)
       expect(lockStatus.lockedAtUtc).toBeDefined()
 
-      // And verify errorMiddleware blocks calls when locked
+      // Verify auth channels allow login and user retrieval while locked
+      await backend.invoke("auth:clearUser")
+      const clearedUser = await backend.invoke("auth:getUser")
+      expect(clearedUser).toBeNull()
+
+      const loggedIn = await backend.login("admin", "1234")
+      expect(loggedIn).toBeDefined()
+      expect(loggedIn.username).toBe("admin")
+
+      const currentUser = await backend.invoke("auth:getUser")
+      expect(currentUser).toBeDefined()
+      expect(currentUser.username).toBe("admin")
+
+      // And verify errorMiddleware blocks business calls when locked
       await expect(backend.invoke("so:getAll")).rejects.toThrow(
         /This application is locked because its development access period has expired/
       )

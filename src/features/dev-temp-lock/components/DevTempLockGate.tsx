@@ -1,8 +1,10 @@
 import type { ReactNode } from "react"
 import { useDevTempLockStatus } from "../hooks/useDevTempLockStatus"
+import { useAuthContext } from "../../auth/hooks/AuthProvider"
 
 export function DevTempLockGate({ children }: { children: ReactNode }) {
   const { status, error, refresh } = useDevTempLockStatus()
+  const { logout } = useAuthContext()
 
   if (!status && !error) {
     return (
@@ -52,6 +54,11 @@ export function DevTempLockGate({ children }: { children: ReactNode }) {
             <p className="hero-text">The temporary development access period has ended.</p>
             <p className="secondary-text">Expired: {expiresAt}</p>
             <p className="secondary-text">Your database has not been deleted. Contact your administrator for access.</p>
+          </div>
+          <div className="header-actions">
+            <button type="button" className="secondary-action" onClick={() => void logout()}>
+              Sign out
+            </button>
           </div>
         </section>
       </main>
