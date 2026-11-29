@@ -12,12 +12,12 @@ import { SystemLockCard } from "../components/SystemLockCard"
 import { isSuperAdmin as checkIsSuperAdmin } from "../../../shared/auth/permissions"
 
 type TabDefinition =
-  | { id: "database" | "storage" | "users"; label: string; permission: string }
-  | { id: "system-lock"; label: string; superAdminOnly: true }
+  | { id: "users"; label: string; permission: string }
+  | { id: "database" | "storage" | "system-lock"; label: string; superAdminOnly: true }
 
 const TABS: readonly TabDefinition[] = [
-  { id: "database", label: "Database", permission: "settings.manage" },
-  { id: "storage", label: "File storage", permission: "settings.manage" },
+  { id: "database", label: "Database", superAdminOnly: true },
+  { id: "storage", label: "File storage", superAdminOnly: true },
   { id: "users", label: "Users", permission: "user.manage" },
   { id: "system-lock", label: "System lock", superAdminOnly: true },
 ] as const
@@ -29,7 +29,6 @@ export default function AdminPage() {
   const { hasPermission } = useAuthorization()
   const { user } = useAuthContext()
   const isSuperAdmin = checkIsSuperAdmin(user)
-  const isSettingsManager = hasPermission("settings.manage")
   const [searchParams, setSearchParams] = useSearchParams()
   const visible = TABS.filter((t) => {
     if ("superAdminOnly" in t && t.superAdminOnly) {
@@ -59,10 +58,8 @@ export default function AdminPage() {
           <h1>Admin panel</h1>
           <p className="hero-text">
             {isSuperAdmin
-              ? "Configure the database, file storage and user access for this TyreMate installation."
-              : isSettingsManager
-                ? "Configure file storage and user access for this TyreMate installation."
-                : "Manage user access and staff accounts for this TyreMate installation."}
+              ? "Configure the database, file storage, security lock, and user access for this TyreMate installation."
+              : "Manage user access and staff accounts for this TyreMate installation."}
           </p>
         </div>
       </section>
@@ -87,14 +84,14 @@ export default function AdminPage() {
       ) : null}
 
       <div role="tabpanel" id={`admin-panel-${activeTab}`} aria-labelledby={`admin-tab-${activeTab}`} className="tm-admin">
-        {activeTab === "database" ? (
+        {activeTab === "database" && isSuperAdmin ? (
           <>
             <DatabaseConnectionCard />
             <SchemaStatusCard />
             <DatabaseMaintenanceCard />
           </>
         ) : null}
-        {activeTab === "storage" ? <CloudinarySettingsCard /> : null}
+        {activeTab === "storage" && isSuperAdmin ? <CloudinarySettingsCard /> : null}
         {activeTab === "users" ? <UsersCard /> : null}
         {activeTab === "system-lock" && isSuperAdmin ? <SystemLockCard /> : null}
       </div>
