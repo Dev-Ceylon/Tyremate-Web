@@ -19,7 +19,7 @@ export function ViolationSummaryCard({
 
   return (
     <section className="info-panel panel panel-strong">
-      <div className="panel-header">
+      <div className="panel-header violation-card-header">
         <div>
           <h2>Order &amp; Inventory Line Item Context</h2>
           <p className="secondary-text">Detailed transactional link to the underlying sales order and product record.</p>
@@ -30,69 +30,110 @@ export function ViolationSummaryCard({
             className="secondary-action"
             onClick={() => onViewSO(violation.SoID)}
           >
-            Open Sales Order #{violation.SoID} →
+            <span>Open Sales Order #{violation.SoID}</span>
+            <span className="violation-arrow-icon" aria-hidden="true">↗</span>
           </button>
         )}
       </div>
 
-      <dl className="detail-list">
-        <div>
-          <dt>Sales Order</dt>
-          <dd>
+      <div className="violation-context-grid">
+        <div className="violation-context-row">
+          <span className="violation-context-key">
+            <span className="violation-context-key-icon" aria-hidden="true">📋</span>
+            Sales Order
+          </span>
+          <span className="violation-context-val">
             {onViewSO ? (
               <button
                 type="button"
-                className="violation-stat-so-link"
+                className="violation-pill-link"
                 onClick={() => onViewSO(violation.SoID)}
               >
-                SO-#{violation.SoID}
+                <span>SO-#{violation.SoID}</span>
+                <span className="violation-arrow-icon" aria-hidden="true">↗</span>
               </button>
             ) : (
               <span>SO-#{violation.SoID}</span>
             )}
-          </dd>
+          </span>
         </div>
 
-        <div>
-          <dt>SO Line ID</dt>
-          <dd>{violation.SoTyreID ? `#${violation.SoTyreID}` : "Line N/A"}</dd>
+        <div className="violation-context-row">
+          <span className="violation-context-key">
+            <span className="violation-context-key-icon" aria-hidden="true">🔢</span>
+            SO Line ID
+          </span>
+          <span className="violation-context-val">
+            {violation.SoTyreID ? `#${violation.SoTyreID}` : "Line N/A"}
+          </span>
         </div>
 
-        <div>
-          <dt>Tyre Master Record</dt>
-          <dd>
-            <strong>Tyre #{violation.TyreID}</strong>
-            {tyreDesc ? <span className="secondary-text"> ({tyreDesc})</span> : null}
-          </dd>
+        <div className="violation-context-row">
+          <span className="violation-context-key">
+            <span className="violation-context-key-icon" aria-hidden="true">🛞</span>
+            Tyre Master Record
+          </span>
+          <span className="violation-context-val" title={tyreDesc || undefined}>
+            <span>Tyre #{violation.TyreID}</span>
+            {tyreDesc ? <span className="secondary-text">({tyreDesc})</span> : null}
+          </span>
         </div>
 
-        <div>
-          <dt>Line Quantity</dt>
-          <dd>
-            <strong>{violation.Qty}</strong> units
-          </dd>
+        <div className="violation-context-row">
+          <span className="violation-context-key">
+            <span className="violation-context-key-icon" aria-hidden="true">📦</span>
+            Line Quantity
+          </span>
+          <span className="violation-context-val font-bold">
+            {violation.Qty} {violation.Qty === 1 ? "unit" : "units"}
+          </span>
         </div>
 
-        <div>
-          <dt>Unit Selling Price</dt>
-          <dd>{formatMoney(violation.Price)}</dd>
+        <div className="violation-context-row">
+          <span className="violation-context-key">
+            <span className="violation-context-key-icon" aria-hidden="true">🏷️</span>
+            Unit Selling Price
+          </span>
+          <span className="violation-context-val">
+            {formatMoney(violation.Price)}
+          </span>
         </div>
 
-        <div>
-          <dt>Total Line Value</dt>
-          <dd className="font-bold">{formatMoney(totalValue)}</dd>
+        <div className="violation-context-row">
+          <span className="violation-context-key">
+            <span className="violation-context-key-icon" aria-hidden="true">💰</span>
+            Total Line Value
+          </span>
+          <span className="violation-context-val font-bold violation-tile-value-highlight">
+            {formatMoney(totalValue)}
+          </span>
         </div>
 
-        <div>
-          <dt>Sales Representative</dt>
-          <dd>{violation.ResponsibleUser || "—"}</dd>
+        <div className="violation-context-row">
+          <span className="violation-context-key">
+            <span className="violation-context-key-icon" aria-hidden="true">👤</span>
+            Sales Representative
+          </span>
+          <span className="violation-context-val">
+            <div className="violation-rep-chip">
+              <span className="violation-rep-avatar">
+                {(violation.ResponsibleUser || "U").charAt(0).toUpperCase()}
+              </span>
+              <span>{violation.ResponsibleUser || "—"}</span>
+            </div>
+          </span>
         </div>
 
-        <div>
-          <dt>Created Timestamp</dt>
-          <dd>{formatDate(violation.CreatedDateTime)}</dd>
+        <div className="violation-context-row">
+          <span className="violation-context-key">
+            <span className="violation-context-key-icon" aria-hidden="true">📅</span>
+            Created Timestamp
+          </span>
+          <span className="violation-context-val">
+            {formatDate(violation.CreatedDateTime)}
+          </span>
         </div>
-      </dl>
+      </div>
     </section>
   );
 }
