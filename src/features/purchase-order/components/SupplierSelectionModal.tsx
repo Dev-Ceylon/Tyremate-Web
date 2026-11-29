@@ -24,6 +24,7 @@ export interface SupplierRow {
   supplierName: string
   contact?: string
   stock: number
+  catalogPrice: number
   price: number
   discount: number
   qty: number
@@ -74,16 +75,19 @@ export function SupplierSelectionModal({
 
       available.forEach((s: any) => {
         const sId = Number(s.SupplierID)
+        const catPrice = Number(s.Price || 0)
         const matches = (existingSuppliers || []).filter((es) => es.SupplierID === sId)
         if (matches.length > 0) {
           matches.forEach((m, idx) => {
+            const rowPrice = m.Price && m.Price > 0 ? m.Price : catPrice
             initialRows.push({
               rowId: m.id || uuidv4(),
               supplierId: sId,
               supplierName: s.Name || m.SupplierName || `Supplier #${sId}`,
               contact: s.Contact || "",
               stock: s.AvailableQuantity ?? s.Quantity ?? 0,
-              price: m.Price ?? Number(s.Price || 0),
+              catalogPrice: catPrice,
+              price: rowPrice,
               discount: m.Discount ?? 0,
               qty: m.Qty ?? 0,
               isApproved: m.IsApproved ?? null,
@@ -97,7 +101,8 @@ export function SupplierSelectionModal({
             supplierName: s.Name || `Supplier #${sId}`,
             contact: s.Contact || "",
             stock: s.AvailableQuantity ?? s.Quantity ?? 0,
-            price: Number(s.Price || 0),
+            catalogPrice: catPrice,
+            price: catPrice,
             discount: 0,
             qty: 0,
             isApproved: null,
@@ -109,13 +114,15 @@ export function SupplierSelectionModal({
       // Preserve any existing assignments for suppliers not in catalog
       ;(existingSuppliers || []).forEach((es, idx) => {
         if (!available.some((s: any) => Number(s.SupplierID) === es.SupplierID)) {
+          const rowPrice = es.Price ?? 0
           initialRows.push({
             rowId: es.id || uuidv4(),
             supplierId: es.SupplierID,
             supplierName: es.SupplierName || `Supplier #${es.SupplierID}`,
             contact: "",
             stock: 0,
-            price: es.Price ?? 0,
+            catalogPrice: rowPrice,
+            price: rowPrice,
             discount: es.Discount ?? 0,
             qty: es.Qty ?? 0,
             isApproved: es.IsApproved ?? null,
@@ -150,8 +157,7 @@ export function SupplierSelectionModal({
         if (r.rowId !== rowId) return r
         let newPrice = r.price
         if (val > 0 && !newPrice) {
-          const sup = suppliers.find((s) => Number(s.SupplierID) === r.supplierId)
-          if (sup?.Price) newPrice = Number(sup.Price)
+          newPrice = r.catalogPrice
         }
         return { ...r, qty: val, price: newPrice }
       })
@@ -173,6 +179,7 @@ export function SupplierSelectionModal({
   const handleAddAnother = (supplierId: number) => {
     const sup = suppliers.find((s) => Number(s.SupplierID) === supplierId)
     const existing = rows.find((r) => r.supplierId === supplierId)
+    const catPrice = sup?.Price ? Number(sup.Price) : existing?.catalogPrice ?? 0
 
     const newRow: SupplierRow = {
       rowId: uuidv4(),
@@ -180,7 +187,8 @@ export function SupplierSelectionModal({
       supplierName: sup?.Name || existing?.supplierName || `Supplier #${supplierId}`,
       contact: sup?.Contact || existing?.contact || "",
       stock: sup?.AvailableQuantity ?? sup?.Quantity ?? existing?.stock ?? 0,
-      price: existing?.price || Number(sup?.Price || 0),
+      catalogPrice: catPrice,
+      price: existing?.price && existing.price > 0 ? existing.price : catPrice,
       discount: existing?.discount || 0,
       qty: remainder > 0 ? remainder : 1,
       isApproved: null, // Pending status for newly created assignment
@@ -282,10 +290,11 @@ export function SupplierSelectionModal({
                 <thead>
                   <tr>
                     <th>Supplier</th>
-                    <th>Supplier Status</th>
-                    <th>Price</th>
-                    <th>Discount (%)</th>
-                    <th>Stock</th>
+                    <th className="supplier-modal-col-status">Status</th>
+                    <th className="supplier-modal-col-cat-price">Supplier Price</th>
+                    <th className="supplier-modal-col-price">PO Price</th>
+                    <th className="supplier-modal-col-disc">Discount (%)</th>
+                    <th className="supplier-modal-col-stock">Stock</th>
                     <th className="supplier-modal-col-qty">PO Allocation</th>
                     <th className="supplier-modal-col-action">Action</th>
                   </tr>
@@ -316,7 +325,7 @@ export function SupplierSelectionModal({
                           <br />
                           <small className="secondary-text">{row.contact || "-"}</small>
                         </td>
-                        <td>
+                        <td className="supplier-modal-col-status">
                           {isAllocated ? (
                             isApproved ? (
                               <span className="status-badge status-approved">Approved</span>
@@ -331,19 +340,29 @@ export function SupplierSelectionModal({
                             <span className="secondary-text">—</span>
                           )}
                         </td>
-                        <td>
+                        <td className="supplier-modal-col-cat-price">
+                          <strong>
+                            {row.catalogPrice > 0
+                              ? `Rs ${row.catalogPrice.toLocaleString(undefined, {
+                                  minimumFractionDigits: 2,
+                                  maximumFractionDigits: 2,
+                                })}`
+                              : "—"}
+                          </strong>
+                        </td>
+                        <td className="supplier-modal-col-price">
                           <input
                             type="text"
                             className="text-input supplier-modal-input-price"
                             inputMode="decimal"
                             value={row.price || ""}
-                            placeholder="0.00"
+                            placeholder={row.catalogPrice > 0 ? row.catalogPrice.toFixed(2) : "0.00"}
                             onChange={(e) =>
                               handlePriceChange(row.rowId, e.target.value === "" ? 0 : Number(e.target.value))
                             }
                           />
                         </td>
-                        <td>
+                        <td className="supplier-modal-col-disc">
                           <input
                             type="text"
                             className="text-input supplier-modal-input-disc"
@@ -355,7 +374,7 @@ export function SupplierSelectionModal({
                             }
                           />
                         </td>
-                        <td>{row.stock}</td>
+                        <td className="supplier-modal-col-stock">{row.stock}</td>
                         <td className="supplier-modal-col-qty">
                           <input
                             type="text"
