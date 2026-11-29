@@ -1,7 +1,6 @@
 import { useState, useEffect } from "react"
 import { AppModal } from "../../../shared/ui/modal/AppModal"
 import { LoadingState } from "../../../shared/ui/progress"
-import type { TyreSupplierApiRecord } from "../../tyre-suppliers/models/tyreSupplier"
 import type { PurchaseOrderLineSupplier } from "../hooks/usePurchaseOrderForm"
 import { v4 as uuidv4 } from "uuid"
 
@@ -11,12 +10,25 @@ interface SupplierSelectionModalProps {
   tyreId?: number
   batteryId?: number
   itemId?: number
-  category?: 'tyre' | 'battery'
+  category?: "tyre" | "battery"
   tyreLabel?: string
   itemLabel?: string
   lineQty: number
   existingSuppliers: PurchaseOrderLineSupplier[]
   onConfirm: (suppliers: PurchaseOrderLineSupplier[]) => void
+}
+
+export interface SupplierRow {
+  rowId: string
+  supplierId: number
+  supplierName: string
+  contact?: string
+  stock: number
+  price: number
+  discount: number
+  qty: number
+  isApproved: number | boolean | null
+  isExtra?: boolean
 }
 
 export function SupplierSelectionModal({
@@ -34,9 +46,7 @@ export function SupplierSelectionModal({
 }: SupplierSelectionModalProps) {
   const [loading, setLoading] = useState(false)
   const [suppliers, setSuppliers] = useState<any[]>([])
-  const [allocations, setAllocations] = useState<Record<number, number>>({})
-  const [prices, setPrices] = useState<Record<number, number>>({})
-  const [discounts, setDiscounts] = useState<Record<number, number>>({})
+  const [rows, setRows] = useState<SupplierRow[]>([])
   const [error, setError] = useState<string | null>(null)
 
   const effectiveItemId = itemId || (category === "battery" ? batteryId : tyreId) || 0
@@ -44,18 +54,7 @@ export function SupplierSelectionModal({
 
   useEffect(() => {
     if (isOpen && effectiveItemId) {
-      loadSuppliers(effectiveItemId)
-      const initialQty: Record<number, number> = {}
-      const initialPrices: Record<number, number> = {}
-      const initialDiscounts: Record<number, number> = {}
-      existingSuppliers.forEach((s) => {
-        initialQty[s.SupplierID] = s.Qty
-        initialPrices[s.SupplierID] = s.Price
-        initialDiscounts[s.SupplierID] = s.Discount
-      })
-      setAllocations(initialQty)
-      setPrices(initialPrices)
-      setDiscounts(initialDiscounts)
+      void loadSuppliers(effectiveItemId)
     }
   }, [isOpen, effectiveItemId, existingSuppliers])
 
@@ -67,17 +66,65 @@ export function SupplierSelectionModal({
         category === "battery"
           ? await window.api.batterySuppliers.getSuppliersByBatteryId(id)
           : await window.api.tyreSuppliers.getSuppliersByTyreId(id)
-      setSuppliers(data || [])
-      setPrices((prev) => {
-        const merged = { ...prev }
-        ;(data || []).forEach((s: any) => {
-          const sId = Number(s.SupplierID)
-          if (!merged[sId] && s.Price) {
-            merged[sId] = Number(s.Price)
-          }
-        })
-        return merged
+
+      const available = data || []
+      setSuppliers(available)
+
+      const initialRows: SupplierRow[] = []
+
+      available.forEach((s: any) => {
+        const sId = Number(s.SupplierID)
+        const matches = (existingSuppliers || []).filter((es) => es.SupplierID === sId)
+        if (matches.length > 0) {
+          matches.forEach((m, idx) => {
+            initialRows.push({
+              rowId: m.id || uuidv4(),
+              supplierId: sId,
+              supplierName: s.Name || m.SupplierName || `Supplier #${sId}`,
+              contact: s.Contact || "",
+              stock: s.AvailableQuantity ?? s.Quantity ?? 0,
+              price: m.Price ?? Number(s.Price || 0),
+              discount: m.Discount ?? 0,
+              qty: m.Qty ?? 0,
+              isApproved: m.IsApproved ?? null,
+              isExtra: idx > 0,
+            })
+          })
+        } else {
+          initialRows.push({
+            rowId: uuidv4(),
+            supplierId: sId,
+            supplierName: s.Name || `Supplier #${sId}`,
+            contact: s.Contact || "",
+            stock: s.AvailableQuantity ?? s.Quantity ?? 0,
+            price: Number(s.Price || 0),
+            discount: 0,
+            qty: 0,
+            isApproved: null,
+            isExtra: false,
+          })
+        }
       })
+
+      // Preserve any existing assignments for suppliers not in catalog
+      ;(existingSuppliers || []).forEach((es, idx) => {
+        if (!available.some((s: any) => Number(s.SupplierID) === es.SupplierID)) {
+          initialRows.push({
+            rowId: es.id || uuidv4(),
+            supplierId: es.SupplierID,
+            supplierName: es.SupplierName || `Supplier #${es.SupplierID}`,
+            contact: "",
+            stock: 0,
+            price: es.Price ?? 0,
+            discount: es.Discount ?? 0,
+            qty: es.Qty ?? 0,
+            isApproved: es.IsApproved ?? null,
+            isExtra: idx > 0,
+          })
+        }
+      })
+
+      setRows(initialRows)
     } catch (err: any) {
       setError("Failed to load suppliers")
     } finally {
@@ -85,66 +132,107 @@ export function SupplierSelectionModal({
     }
   }
 
-  const handleQtyChange = (supplierId: number, qty: number) => {
-    setAllocations((prev) => ({
-      ...prev,
-      [supplierId]: Math.max(0, qty),
-    }))
+  // Active allocations exclude rejected ones towards fulfilling required target quantity
+  const activeAllocated = rows
+    .filter((r) => r.qty > 0 && r.isApproved !== 0 && r.isApproved !== false && r.isApproved !== -1)
+    .reduce((sum, r) => sum + r.qty, 0)
+  const remainder = Math.max(0, lineQty - activeAllocated)
+  const isOverAllocated = activeAllocated > lineQty
 
-    if (qty > 0 && !prices[supplierId]) {
-      const supplier = suppliers.find((s) => Number(s.SupplierID) === supplierId)
-      if (supplier?.Price) {
-        setPrices((prev) => ({
-          ...prev,
-          [supplierId]: Number(supplier.Price),
-        }))
-      }
-    }
-  }
-
-  const handlePriceChange = (supplierId: number, price: number) => {
-    setPrices((prev) => ({
-      ...prev,
-      [supplierId]: Math.max(0, price),
-    }))
-  }
-
-  const handleDiscountChange = (supplierId: number, discount: number) => {
-    setDiscounts((prev) => ({
-      ...prev,
-      [supplierId]: Math.min(100, Math.max(0, discount)),
-    }))
-  }
-
-  const totalAllocated = Object.values(allocations).reduce((sum, q) => sum + q, 0)
-  const remainder = lineQty - totalAllocated
-  const isOverAllocated = totalAllocated > lineQty
-  const hasRejectedSuppliers = existingSuppliers.some(
-    (s) => s.IsApproved !== null && s.IsApproved !== undefined && s.IsApproved !== 1 && s.IsApproved !== true && s.Qty > 0
+  const hasRejectedSuppliers = rows.some(
+    (r) => r.qty > 0 && (r.isApproved === 0 || r.isApproved === false || r.isApproved === -1)
   )
 
+  const handleQtyChange = (rowId: string, qty: number) => {
+    const val = Math.max(0, qty)
+    setRows((prev) =>
+      prev.map((r) => {
+        if (r.rowId !== rowId) return r
+        let newPrice = r.price
+        if (val > 0 && !newPrice) {
+          const sup = suppliers.find((s) => Number(s.SupplierID) === r.supplierId)
+          if (sup?.Price) newPrice = Number(sup.Price)
+        }
+        return { ...r, qty: val, price: newPrice }
+      })
+    )
+  }
+
+  const handlePriceChange = (rowId: string, price: number) => {
+    setRows((prev) =>
+      prev.map((r) => (r.rowId === rowId ? { ...r, price: Math.max(0, price) } : r))
+    )
+  }
+
+  const handleDiscountChange = (rowId: string, discount: number) => {
+    setRows((prev) =>
+      prev.map((r) => (r.rowId === rowId ? { ...r, discount: Math.min(100, Math.max(0, discount)) } : r))
+    )
+  }
+
+  const handleAddAnother = (supplierId: number) => {
+    const sup = suppliers.find((s) => Number(s.SupplierID) === supplierId)
+    const existing = rows.find((r) => r.supplierId === supplierId)
+
+    const newRow: SupplierRow = {
+      rowId: uuidv4(),
+      supplierId,
+      supplierName: sup?.Name || existing?.supplierName || `Supplier #${supplierId}`,
+      contact: sup?.Contact || existing?.contact || "",
+      stock: sup?.AvailableQuantity ?? sup?.Quantity ?? existing?.stock ?? 0,
+      price: existing?.price || Number(sup?.Price || 0),
+      discount: existing?.discount || 0,
+      qty: remainder > 0 ? remainder : 1,
+      isApproved: null, // Pending status for newly created assignment
+      isExtra: true,
+    }
+
+    setRows((prev) => {
+      // Insert immediately after the last existing row for this supplier
+      const lastIndex = prev.map((r) => r.supplierId).lastIndexOf(supplierId)
+      if (lastIndex >= 0) {
+        const next = [...prev]
+        next.splice(lastIndex + 1, 0, newRow)
+        return next
+      }
+      return [...prev, newRow]
+    })
+  }
+
+  const handleReRequest = (rowId: string) => {
+    setRows((prev) =>
+      prev.map((r) => (r.rowId === rowId ? { ...r, isApproved: null } : r))
+    )
+  }
+
+  const handleRemoveRow = (rowId: string) => {
+    setRows((prev) => {
+      const target = prev.find((r) => r.rowId === rowId)
+      if (!target) return prev
+      if (target.isExtra) {
+        return prev.filter((r) => r.rowId !== rowId)
+      }
+      // If it's the primary row, clear its allocation
+      return prev.map((r) => (r.rowId === rowId ? { ...r, qty: 0, isApproved: null } : r))
+    })
+  }
+
   const handleConfirm = () => {
-    if (totalAllocated > lineQty) {
+    if (isOverAllocated) {
       return
     }
 
-    const selected: PurchaseOrderLineSupplier[] = Object.entries(allocations)
-      .filter(([_, qty]) => qty > 0)
-      .map(([idStr, qty]) => {
-        const sId = Number(idStr)
-        const sInfo = suppliers.find((s) => Number(s.SupplierID) === sId)
-        const existing = existingSuppliers.find((es) => es.SupplierID === sId)
-        const isApprovedStatus = existing ? (existing.Qty === qty ? existing.IsApproved ?? null : null) : null
-        return {
-          id: existing?.id || uuidv4(),
-          SupplierID: sId,
-          SupplierName: sInfo?.Name || existing?.SupplierName || `Supplier #${sId}`,
-          Qty: qty,
-          Price: prices[sId] || 0,
-          Discount: discounts[sId] || 0,
-          IsApproved: isApprovedStatus,
-        }
-      })
+    const selected: PurchaseOrderLineSupplier[] = rows
+      .filter((r) => r.qty > 0)
+      .map((r) => ({
+        id: r.rowId || uuidv4(),
+        SupplierID: r.supplierId,
+        SupplierName: r.supplierName,
+        Qty: r.qty,
+        Price: r.price,
+        Discount: r.discount,
+        IsApproved: r.isApproved,
+      }))
 
     onConfirm(selected)
     onClose()
@@ -162,34 +250,16 @@ export function SupplierSelectionModal({
             </div>
             <div>
               <label>Total Allocated:</label>
-              <strong
-                className={
-                  totalAllocated > lineQty
-                    ? "order-modal-metric-value-over"
-                    : "order-modal-metric-value-ok"
-                }
-              >
-                {totalAllocated}
-              </strong>
+              <strong className={isOverAllocated ? "text-danger" : ""}>{activeAllocated}</strong>
             </div>
             <div>
-              <label>Remainder Needed:</label>
-              <strong
-                className={
-                  isOverAllocated
-                    ? "order-modal-metric-value-over"
-                    : remainder === 0
-                      ? "order-modal-metric-value-match"
-                      : "order-modal-metric-value-ok"
-                }
-              >
-                {isOverAllocated ? `Over by ${-remainder}` : remainder}
-              </strong>
+              <label>Remainder:</label>
+              <strong>{remainder}</strong>
             </div>
           </div>
           {isOverAllocated && (
-            <p className="supplier-list-error supplier-list-error-inline">
-              Total allocated ({totalAllocated}) exceeds line quantity ({lineQty}) by {totalAllocated - lineQty}. Reduce supplier quantities below to continue.
+            <p className="order-modal-warning">
+              Total allocated ({activeAllocated}) exceeds line quantity ({lineQty}) by {activeAllocated - lineQty}. Reduce supplier quantities below to continue.
             </p>
           )}
           {hasRejectedSuppliers && (
@@ -199,12 +269,12 @@ export function SupplierSelectionModal({
           )}
         </div>
 
-        <div className="supplier-list-container" style={{ maxHeight: '400px', overflowY: 'auto' }}>
+        <div className="supplier-list-container supplier-modal-scroll">
           {loading ? (
             <LoadingState message="Fetching available suppliers…" />
           ) : error ? (
             <p className="supplier-list-error">{error}</p>
-          ) : suppliers.length === 0 ? (
+          ) : rows.length === 0 ? (
             <p className="supplier-list-empty">No suppliers found for this item.</p>
           ) : (
             <div className="tm-table-scroll">
@@ -216,24 +286,35 @@ export function SupplierSelectionModal({
                     <th>Price</th>
                     <th>Discount (%)</th>
                     <th>Stock</th>
-                    <th style={{ width: '120px' }}>PO Allocation</th>
+                    <th className="supplier-modal-col-qty">PO Allocation</th>
+                    <th className="supplier-modal-col-action">Action</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {suppliers.map((s) => {
-                    const sId = Number(s.SupplierID)
-                    const existing = existingSuppliers.find((es) => es.SupplierID === sId)
-                    const isAllocated = Boolean(existing && existing.Qty > 0)
-                    const isApproved = existing?.IsApproved === 1 || existing?.IsApproved === true
-                    const isRejected = existing?.IsApproved !== null && existing?.IsApproved !== undefined && !isApproved
-                    const isPending = existing?.IsApproved === null
-                    const rowClass = isRejected ? "supplier-list-row-rejected" : isApproved ? "supplier-list-row-approved" : ""
+                  {rows.map((row) => {
+                    const isAllocated = row.qty > 0
+                    const isApproved = row.isApproved === 1 || row.isApproved === true
+                    const isRejected = row.isApproved === 0 || row.isApproved === false || row.isApproved === -1
+                    const isPending = row.isApproved === null
+                    const rowClass = isRejected
+                      ? "supplier-list-row-rejected"
+                      : isApproved
+                      ? "supplier-list-row-approved"
+                      : ""
+
+                    const supplierRows = rows.filter((r) => r.supplierId === row.supplierId)
+                    const assignmentIndex = supplierRows.findIndex((r) => r.rowId === row.rowId) + 1
+                    const hasMultipleAssignments = supplierRows.length > 1
+
                     return (
-                      <tr key={sId} className={rowClass}>
+                      <tr key={row.rowId} className={rowClass}>
                         <td>
-                          <strong>{s.Name}</strong>
+                          <strong>{row.supplierName}</strong>
+                          {hasMultipleAssignments && (
+                            <span className="supplier-assignment-tag">Assignment #{assignmentIndex}</span>
+                          )}
                           <br />
-                          <small className="secondary-text">{s.Contact || '-'}</small>
+                          <small className="secondary-text">{row.contact || "-"}</small>
                         </td>
                         <td>
                           {isAllocated ? (
@@ -253,33 +334,75 @@ export function SupplierSelectionModal({
                         <td>
                           <input
                             type="text"
-                            className="text-input"
+                            className="text-input supplier-modal-input-price"
                             inputMode="decimal"
-                            value={prices[sId] || ""}
+                            value={row.price || ""}
                             placeholder="0.00"
-                            onChange={(e) => handlePriceChange(sId, e.target.value === "" ? 0 : Number(e.target.value))}
+                            onChange={(e) =>
+                              handlePriceChange(row.rowId, e.target.value === "" ? 0 : Number(e.target.value))
+                            }
                           />
                         </td>
                         <td>
                           <input
                             type="text"
-                            className="text-input"
+                            className="text-input supplier-modal-input-disc"
                             inputMode="decimal"
-                            value={discounts[sId] || ""}
+                            value={row.discount || ""}
                             placeholder="0.00"
-                            style={{ width: "80px" }}
-                            onChange={(e) => handleDiscountChange(sId, e.target.value === "" ? 0 : Number(e.target.value))}
+                            onChange={(e) =>
+                              handleDiscountChange(row.rowId, e.target.value === "" ? 0 : Number(e.target.value))
+                            }
                           />
                         </td>
-                        <td>{s.AvailableQuantity ?? s.Quantity ?? 0}</td>
-                        <td>
+                        <td>{row.stock}</td>
+                        <td className="supplier-modal-col-qty">
                           <input
                             type="text"
-                            className="text-input"
+                            className="text-input supplier-modal-input-qty"
                             inputMode="numeric"
-                            value={allocations[sId] || 0}
-                            onChange={(e) => handleQtyChange(sId, e.target.value === "" ? 0 : Number(e.target.value))}
+                            value={row.qty || 0}
+                            onChange={(e) =>
+                              handleQtyChange(row.rowId, e.target.value === "" ? 0 : Number(e.target.value))
+                            }
                           />
+                        </td>
+                        <td className="supplier-modal-col-action">
+                          <div className="table-actions">
+                            {isRejected && (
+                              <button
+                                type="button"
+                                className="table-action secondary-action"
+                                onClick={() => handleReRequest(row.rowId)}
+                                title="Reset rejection and re-request this supplier"
+                              >
+                                Re-request
+                              </button>
+                            )}
+                            {(isAllocated || isRejected) && (
+                              <button
+                                type="button"
+                                className="table-action secondary-action"
+                                onClick={() => handleAddAnother(row.supplierId)}
+                                title="Create another assignment for this supplier"
+                              >
+                                + Another
+                              </button>
+                            )}
+                            {row.isExtra && (
+                              <button
+                                type="button"
+                                className="table-action secondary-action text-danger"
+                                onClick={() => handleRemoveRow(row.rowId)}
+                                title="Remove this assignment"
+                              >
+                                ✕
+                              </button>
+                            )}
+                            {!isAllocated && !isRejected && !row.isExtra && (
+                              <span className="secondary-text">—</span>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     )
@@ -290,8 +413,13 @@ export function SupplierSelectionModal({
           )}
         </div>
 
-        <div className="modal-actions" style={{ marginTop: '1rem' }}>
-          <button type="button" className="primary-action" onClick={handleConfirm} disabled={loading || isOverAllocated}>
+        <div className="modal-actions supplier-modal-actions">
+          <button
+            type="button"
+            className="primary-action"
+            onClick={handleConfirm}
+            disabled={loading || isOverAllocated}
+          >
             Update Allocations
           </button>
           <button type="button" className="secondary-action" onClick={onClose}>

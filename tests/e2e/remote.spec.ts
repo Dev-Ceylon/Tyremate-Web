@@ -101,7 +101,7 @@ test.describe("shared remote database (Turso / libSQL)", () => {
     await page.goto("login/")
     await expect(page.getByRole("heading", { name: "Cannot open the database" })).toBeVisible()
     await expect(page.getByText("Could not reach the database server")).toBeVisible()
-    await page.getByRole("link", { name: "Database settings" }).click()
+    await page.goto("setup/")
     await page.getByLabel(/This browser \(local\)/).check()
     await page.getByRole("button", { name: "Save & connect" }).click()
     await expect(page.getByTestId("db-status")).toHaveText("Connected")

@@ -228,10 +228,11 @@ export function usePurchaseOrderForm({ poId, inquiryId, initialCategory = "tyre"
         }
       }
 
-      const totalSupplierQty = line.Suppliers.reduce((sum, s) => sum + s.Qty, 0)
-      if (totalSupplierQty > line.Qty) {
+      const activeSuppliers = line.Suppliers.filter((s) => s.IsApproved !== 0 && s.IsApproved !== false)
+      const totalActiveQty = activeSuppliers.reduce((sum, s) => sum + s.Qty, 0)
+      if (totalActiveQty > line.Qty) {
         const itemLabel = category === "battery" ? `Battery ID ${line.BatteryID}` : `Tyre ID ${line.TyreID}`
-        onError(`Total supplier quantity for line with ${itemLabel} exceeds line quantity`)
+        onError(`Total active supplier quantity (${totalActiveQty}) for line with ${itemLabel} exceeds line quantity (${line.Qty})`)
         return
       }
       if (line.Suppliers.length === 0) {

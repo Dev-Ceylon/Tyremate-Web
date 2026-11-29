@@ -341,6 +341,73 @@ try {
       db.pragma("foreign_keys = ON")
     }
   }
+
+  // Live schema compatibility: Allow multiple allocations for the same supplier on PO tyres & batteries
+  const poTyresSuppliersExists = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='PoTyresSuppliers'").get()
+  if (poTyresSuppliersExists) {
+    const indexes = db.prepare("PRAGMA index_list(PoTyresSuppliers)").all()
+    const hasUniqueSupplierIndex = indexes.some((idx) => {
+      if (!idx.unique) return false
+      const cols = db.prepare(`PRAGMA index_info('${idx.name}')`).all()
+      return cols.some((c) => c.name === "SupplierID")
+    })
+    if (hasUniqueSupplierIndex) {
+      db.pragma("foreign_keys = OFF")
+      db.exec(`
+        CREATE TABLE PoTyresSuppliers_migrated (
+          ID INTEGER PRIMARY KEY AUTOINCREMENT,
+          PoTyresID INTEGER NOT NULL,
+          Qty INTEGER NOT NULL DEFAULT 1,
+          SupplierID INTEGER NOT NULL,
+          IsApproved INTEGER CHECK (IsApproved IN (0, 1)),
+          ExpectedDeliveryDate DATE,
+          ActualDeliveryDate DATE,
+          FOREIGN KEY (PoTyresID) REFERENCES POTyres(ID),
+          FOREIGN KEY (SupplierID) REFERENCES SupplierM(SupplierID)
+        );
+        INSERT INTO PoTyresSuppliers_migrated (ID, PoTyresID, Qty, SupplierID, IsApproved, ExpectedDeliveryDate, ActualDeliveryDate)
+          SELECT ID, PoTyresID, Qty, SupplierID, IsApproved, ExpectedDeliveryDate, ActualDeliveryDate FROM PoTyresSuppliers;
+        DROP TABLE PoTyresSuppliers;
+        ALTER TABLE PoTyresSuppliers_migrated RENAME TO PoTyresSuppliers;
+        CREATE INDEX IF NOT EXISTS idx_po_tyres_suppliers_potyres ON PoTyresSuppliers (PoTyresID);
+        CREATE INDEX IF NOT EXISTS idx_po_tyres_suppliers_supplier ON PoTyresSuppliers (SupplierID);
+      `)
+      db.pragma("foreign_keys = ON")
+    }
+  }
+
+  const poBatterySuppliersExists = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='PoBatterySuppliers'").get()
+  if (poBatterySuppliersExists) {
+    const indexes = db.prepare("PRAGMA index_list(PoBatterySuppliers)").all()
+    const hasUniqueBatterySupplierIndex = indexes.some((idx) => {
+      if (!idx.unique) return false
+      const cols = db.prepare(`PRAGMA index_info('${idx.name}')`).all()
+      return cols.some((c) => c.name === "SupplierID")
+    })
+    if (hasUniqueBatterySupplierIndex) {
+      db.pragma("foreign_keys = OFF")
+      db.exec(`
+        CREATE TABLE PoBatterySuppliers_migrated (
+          ID INTEGER PRIMARY KEY AUTOINCREMENT,
+          PoBatteriesID INTEGER NOT NULL,
+          Qty INTEGER NOT NULL DEFAULT 1,
+          SupplierID INTEGER NOT NULL,
+          IsApproved INTEGER CHECK (IsApproved IN (0, 1)),
+          ExpectedDeliveryDate DATE,
+          ActualDeliveryDate DATE,
+          FOREIGN KEY (PoBatteriesID) REFERENCES POBatteries(ID),
+          FOREIGN KEY (SupplierID) REFERENCES SupplierM(SupplierID)
+        );
+        INSERT INTO PoBatterySuppliers_migrated (ID, PoBatteriesID, Qty, SupplierID, IsApproved, ExpectedDeliveryDate, ActualDeliveryDate)
+          SELECT ID, PoBatteriesID, Qty, SupplierID, IsApproved, ExpectedDeliveryDate, ActualDeliveryDate FROM PoBatterySuppliers;
+        DROP TABLE PoBatterySuppliers;
+        ALTER TABLE PoBatterySuppliers_migrated RENAME TO PoBatterySuppliers;
+        CREATE INDEX IF NOT EXISTS idx_po_battery_suppliers_pobatteries ON PoBatterySuppliers (PoBatteriesID);
+        CREATE INDEX IF NOT EXISTS idx_po_battery_suppliers_supplier ON PoBatterySuppliers (SupplierID);
+      `)
+      db.pragma("foreign_keys = ON")
+    }
+  }
 } catch (error) {
   console.error("Failed to initialize database", error)
   throw new Error(`Database initialization failed: ${error.message}`)

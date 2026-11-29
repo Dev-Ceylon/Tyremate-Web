@@ -97,15 +97,6 @@ exports.getPoTyresSuppliersByPoTyresId = (poTyresId) => {
 
 exports.createPoTyresSupplier = (payload) => {
   const validated = toPoTyresSupplierPayload(payload)
-  
-  const existing = poTyresSuppliersRepo.getPoTyresSupplier(
-    validated.PoTyresID, 
-    validated.SupplierID
-  )
-  if (existing) {
-    throw new Error("PoTyresSupplier link already exists")
-  }
-
   return poTyresSuppliersRepo.createPoTyresSupplier(validated)
 }
 
@@ -116,20 +107,6 @@ exports.updatePoTyresSupplier = (id, payload) => {
   const current = poTyresSuppliersRepo.getPoTyresSupplierById(normalizedId)
   if (!current) {
     throw new Error("PoTyresSupplier not found")
-  }
-
-  // Check for uniqueness conflict if the unique pair is being changed
-  if (
-    validated.PoTyresID !== current.PoTyresID || 
-    validated.SupplierID !== current.SupplierID
-  ) {
-    const existingConflict = poTyresSuppliersRepo.getPoTyresSupplier(
-      validated.PoTyresID, 
-      validated.SupplierID
-    )
-    if (existingConflict) {
-      throw new Error("PoTyresSupplier link already exists")
-    }
   }
 
   return poTyresSuppliersRepo.updatePoTyresSupplier(normalizedId, validated)

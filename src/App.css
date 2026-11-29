@@ -2718,6 +2718,59 @@
   margin: 8px 0 12px;
 }
 
+.app-modal:has(.quick-order-modal-content) {
+  width: min(840px, 95vw);
+}
+
+.supplier-modal-scroll {
+  max-height: 420px;
+  overflow-y: auto;
+}
+
+.supplier-modal-input-qty {
+  width: 75px;
+  text-align: center;
+}
+
+.supplier-modal-input-price {
+  width: 95px;
+  text-align: right;
+}
+
+.supplier-modal-input-disc {
+  width: 65px;
+  text-align: center;
+}
+
+.supplier-modal-col-qty {
+  width: 90px;
+  text-align: center;
+}
+
+.supplier-modal-col-action {
+  width: 140px;
+  text-align: center;
+}
+
+.supplier-assignment-tag {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 1px 5px;
+  margin-left: 6px;
+  border-radius: var(--radius-sm, 4px);
+  background: var(--surface-raised, rgba(0, 0, 0, 0.05));
+  color: var(--text-muted, #666);
+  border: 1px solid var(--border-subtle, #e0e0e0);
+  vertical-align: middle;
+}
+
+.supplier-modal-actions {
+  display: flex;
+  gap: var(--space-3, 12px);
+  margin-top: var(--space-4, 16px);
+}
+
 .supplier-list-table td {
   padding: 12px;
   color: #555;
