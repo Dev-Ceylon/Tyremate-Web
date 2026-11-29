@@ -2245,6 +2245,21 @@ exports.completeChequePayment = (soId, paymentId, ctx) => {
         ...chequePayment,
         Collected: 1,
       });
+
+      const chequeReminders = chequePaymentRepo.getChequeReminderByChequeId(chequePayment.ID);
+      chequePaymentRepo.markChequeReminderDoneByChequeId(chequePayment.ID);
+      chequeReminders.forEach((cr) => {
+        if (cr.ReminderID) {
+          const reminderRow = reminderRepo.getReminderById(cr.ReminderID);
+          if (reminderRow) {
+            reminderRepo.updateReminder(cr.ReminderID, {
+              ReminderTypeID: reminderRow.ReminderTypeID,
+              Date: reminderRow.Date,
+              IsCompleted: 1,
+            });
+          }
+        }
+      });
     }
 
     // Synchronize invoice settlements for this now-collected cheque payment

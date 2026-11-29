@@ -577,6 +577,21 @@ exports.completeChequePayment = (osId, paymentId, ctx) => {
         ...chequePayment,
         Collected: 1,
       })
+
+      const chequeReminders = chequePaymentRepo.getChequeReminderByChequeId(chequePayment.ID)
+      chequePaymentRepo.markChequeReminderDoneByChequeId(chequePayment.ID)
+      chequeReminders.forEach((cr) => {
+        if (cr.ReminderID) {
+          const reminderRow = reminderRepo.getReminderById(cr.ReminderID)
+          if (reminderRow) {
+            reminderRepo.updateReminder(cr.ReminderID, {
+              ReminderTypeID: reminderRow.ReminderTypeID,
+              Date: reminderRow.Date,
+              IsCompleted: 1,
+            })
+          }
+        }
+      })
     }
 
     invoiceSettlementService.syncInvoiceSettlementOnChequeCollected(normalizedPaymentId)

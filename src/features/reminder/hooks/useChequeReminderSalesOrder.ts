@@ -21,9 +21,24 @@ export function useChequeReminderSalesOrder() {
   const openSalesOrderByChequeReminderId = useCallback(async (chequeReminderId: number) => {
     setViewingReminderId(chequeReminderId)
     try {
+      const entity = await reminderService.getEntityByChequeReminderId(chequeReminderId)
+      if (entity?.entityType === "dag" && entity.dagId) {
+        navigate(`/dag/${entity.dagId}`)
+        return entity.dagId
+      }
+      if (entity?.entityType === "other_service" && entity.osId) {
+        navigate(`/other-service/${entity.osId}`)
+        return entity.osId
+      }
+      if (entity?.entityType === "so" && entity.soId) {
+        setSalesOrderId(entity.soId)
+        navigate(`/sales-orders/${entity.soId}`)
+        return entity.soId
+      }
+
       const soId = await fetchSalesOrderIdByChequeReminderId(chequeReminderId)
       if (!soId) {
-        throw new Error("Sales Order not found for the given cheque reminder")
+        throw new Error("Linked order not found for the given cheque reminder")
       }
 
       navigate(`/sales-orders/${soId}`)

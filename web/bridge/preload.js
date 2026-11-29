@@ -633,6 +633,22 @@ const api = {
         "cheque-payment:getSoIdByChequeReminderId",
         chequeReminderId
       ),
+
+    getDagIdByChequeReminderId: (
+      chequeReminderId
+    ) =>
+      ipcRenderer.invoke(
+        "cheque-payment:getDagIdByChequeReminderId",
+        chequeReminderId
+      ),
+
+    getEntityByChequeReminderId: (
+      chequeReminderId
+    ) =>
+      ipcRenderer.invoke(
+        "cheque-payment:getEntityByChequeReminderId",
+        chequeReminderId
+      ),
   },
 
   printer: {

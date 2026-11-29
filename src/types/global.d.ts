@@ -696,6 +696,20 @@ declare global {
         getSoIdByChequeReminderId(
           chequeReminderId: number
         ): Promise<number>;
+
+        getDagIdByChequeReminderId(
+          chequeReminderId: number
+        ): Promise<number>;
+
+        getEntityByChequeReminderId(
+          chequeReminderId: number
+        ): Promise<{
+          entityType: "so" | "dag" | "other_service";
+          entityId: number;
+          soId?: number;
+          dagId?: number;
+          osId?: number;
+        } | null>;
       };
 
       printer: {

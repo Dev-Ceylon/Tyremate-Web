@@ -66,6 +66,24 @@ export const reminderService = {
     )
   },
 
+  getDagIdByChequeReminderId(chequeReminderId: number): Promise<number> {
+    return reminderClient.getDagIdByChequeReminderId(
+      chequeReminderId
+    )
+  },
+
+  getEntityByChequeReminderId(chequeReminderId: number): Promise<{
+    entityType: "so" | "dag" | "other_service"
+    entityId: number
+    soId?: number
+    dagId?: number
+    osId?: number
+  } | null> {
+    return reminderClient.getEntityByChequeReminderId(
+      chequeReminderId
+    )
+  },
+
   getSoIdBySOReminderId(reminderId: number): Promise<number | null> {
     return reminderClient.getSoIdBySOReminderId(reminderId)
   },

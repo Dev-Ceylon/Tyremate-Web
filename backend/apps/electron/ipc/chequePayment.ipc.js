@@ -24,3 +24,16 @@ registerIpcHandler(
   {},
   (_event, chequeReminderId) => chequePaymentService.getSoIdByChequeReminderId(chequeReminderId)
 );
+
+registerIpcHandler(
+  "cheque-payment:getDagIdByChequeReminderId",
+  {},
+  (_event, chequeReminderId) => chequePaymentService.getDagIdByChequeReminderId(chequeReminderId)
+);
+
+registerIpcHandler(
+  "cheque-payment:getEntityByChequeReminderId",
+  {},
+  (_event, chequeReminderId) => chequePaymentService.getChequeReminderEntity(chequeReminderId)
+);
+

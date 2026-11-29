@@ -28,6 +28,8 @@ const invoiceService = require("./invoiceService")
 const invoiceSettlementService = require("./invoiceSettlementService")
 const invoiceLinkRepo = require("../repositories/invoicePaymentLinkRepository")
 const bankDetailsRepo = require("../repositories/bankDetailsRepository")
+const reminderRepo = require("../repositories/reminderRepository")
+const { REMINDER_TYPE_CODES, getReminderTypeId } = require("../constants/reminderTypeConstants")
 const { PAYMENT_TYPE_CODES, PAYMENT_TYPE_NAMES, getPaymentTypeIdByCode } = require("../constants/paymentTypeConstants")
 const { STATUS_CODES, getStatusId } = require("../constants/statusConstants")
 const { getStorageSourceId } = require("../constants/storageSourceConstants")
@@ -423,14 +425,37 @@ const processChequePayment = (paymentId, paymentData) => {
   if (!paymentData || !paymentData.PaymentTypeCode) return
   if (paymentData.PaymentTypeCode !== PAYMENT_TYPE_CODES.CHEQUE) return
 
+  const isCollected = paymentData.Collected === 1 || paymentData.Collected === true ? 1 : 0
+
   const chequePayment = chequePaymentRepo.createChequePayment({
     PaymentID: paymentId,
     ChequeNumber: paymentData.ChequeNumber,
     ChequeDate: paymentData.ChequeDate,
     BankName: paymentData.BankName,
     Amount: paymentData.Amount,
-    Collected: paymentData.Collected,
+    Collected: isCollected,
   })
+
+  const reminderTypeId =
+    getReminderTypeId("CHEQUE_FOLLOW_UP") ||
+    reminderRepo.getReminderTypeIdByCode(REMINDER_TYPE_CODES.CHEQUE_FOLLOW_UP)
+
+  if (reminderTypeId && paymentData.ChequeDate) {
+    const reminder = reminderRepo.createReminder({
+      ReminderTypeID: reminderTypeId,
+      Date: paymentData.ChequeDate,
+      IsCompleted: isCollected,
+    })
+
+    chequePaymentRepo.createChequeReminder({
+      ChequeID: chequePayment.ID,
+      ReminderID: reminder.ID,
+      ReminderDate: paymentData.ChequeDate,
+      ReminderNote: `Cheque ${paymentData.ChequeNumber || chequePayment.ID} due`,
+      ReminderAction: "Cheque Due",
+      IsDone: isCollected,
+    })
+  }
 
   if (Array.isArray(paymentData.Receipts)) {
     paymentData.Receipts.forEach((receipt, index) => {
@@ -1543,6 +1568,21 @@ exports.deleteDAG = (id) => {
     dagTyresRepo.deleteDAGTyresByDAGId(normalizedId)
     dagGatePassRepo.deleteDAGGatePassByDAGId(normalizedId)
     dagContractorApprovalRepo.deleteDAGContractorApprovalsByDAGId(normalizedId)
+
+    const dagPayments = dagPaymentRepo.getDAGPaymentsByDAGId(normalizedId)
+    dagPayments.forEach((p) => {
+      const cheque = chequePaymentRepo.getChequePaymentByPaymentId(p.PaymentID)
+      if (cheque) {
+        const chequeReminders = chequePaymentRepo.getChequeReminderByChequeId(cheque.ID)
+        chequePaymentRepo.deleteChequeReminderByChequeId(cheque.ID)
+        chequeReminders.forEach((cr) => {
+          if (cr.ReminderID) {
+            reminderRepo.deleteReminder(cr.ReminderID)
+          }
+        })
+      }
+    })
+
     dagPaymentRepo.deleteDAGPaymentsByDAGId(normalizedId)
 
     dagWalkinLinkRepo.unlinkDagWalkin(normalizedId)
@@ -1766,6 +1806,21 @@ exports.completeChequePayment = (dagId, paymentId, ctx) => {
       chequePaymentRepo.updateChequePaymentByPaymentId(normalizedPaymentId, {
         ...chequePayment,
         Collected: 1,
+      })
+
+      const chequeReminders = chequePaymentRepo.getChequeReminderByChequeId(chequePayment.ID)
+      chequePaymentRepo.markChequeReminderDoneByChequeId(chequePayment.ID)
+      chequeReminders.forEach((cr) => {
+        if (cr.ReminderID) {
+          const reminderRow = reminderRepo.getReminderById(cr.ReminderID)
+          if (reminderRow) {
+            reminderRepo.updateReminder(cr.ReminderID, {
+              ReminderTypeID: reminderRow.ReminderTypeID,
+              Date: reminderRow.Date,
+              IsCompleted: 1,
+            })
+          }
+        }
       })
     }
 
