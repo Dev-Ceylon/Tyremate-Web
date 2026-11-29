@@ -1,10 +1,16 @@
 import type { ReactNode } from "react"
 import { useDevTempLockStatus } from "../hooks/useDevTempLockStatus"
 import { useAuthContext } from "../../auth/hooks/AuthProvider"
+import { isSuperAdmin } from "../../../shared/auth/permissions"
 
 export function DevTempLockGate({ children }: { children: ReactNode }) {
   const { status, error, refresh } = useDevTempLockStatus()
-  const { logout } = useAuthContext()
+  const { user, logout } = useAuthContext()
+
+  // Super Admin can access the system even when locked
+  if (isSuperAdmin(user)) {
+    return <>{children}</>
+  }
 
   if (!status && !error) {
     return (

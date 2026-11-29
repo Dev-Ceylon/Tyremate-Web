@@ -60,10 +60,19 @@ describe("devTempLock mechanism", () => {
       expect(currentUser).toBeDefined()
       expect(currentUser.username).toBe("admin")
 
-      // And verify errorMiddleware blocks business calls when locked
+      // And verify errorMiddleware blocks business calls for regular admin when locked
       await expect(backend.invoke("so:getAll")).rejects.toThrow(
         /This application is locked because its development access period has expired/
       )
+
+      // Now login as superadmin - Super Admin bypasses lock restrictions
+      const superAdminUser = await backend.login("superadmin", "1234")
+      expect(superAdminUser).toBeDefined()
+      expect(superAdminUser.username).toBe("superadmin")
+
+      // Super Admin CAN perform business operations even when system is locked
+      const soList = await backend.invoke("so:getAll")
+      expect(Array.isArray(soList)).toBe(true)
     } finally {
       config.DEV_TEMP_LOCK_ENABLED = false
     }
