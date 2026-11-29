@@ -4589,6 +4589,35 @@
   cursor: not-allowed;
 }
 
+.so-discount-cell {
+  min-width: 155px;
+}
+
+.so-discount-container {
+  min-width: 145px;
+}
+
+.so-discount-label-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+}
+
+.so-discount-label-row .qty-available-label {
+  font-size: 0.82em;
+}
+
+.so-max-discount-label {
+  color: var(--text-muted, #64748b);
+}
+
+.discount-input-exceeded {
+  border-color: var(--color-danger, #ef4444) !important;
+  color: var(--color-danger, #ef4444);
+}
+
 .delivery-history {
   margin-top: var(--space-4);
 }

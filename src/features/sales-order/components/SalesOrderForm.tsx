@@ -13,6 +13,8 @@ import type { SOCategory } from "../../../shared/constants/soCategoryConstants"
 import { TyreIcon, BatteryIcon } from "../../../shared/ui/icons"
 import {
   calculateDiscountAmount,
+  calculateMaxDiscountAmount,
+  calculateUnitMaxDiscountAmount,
   calculateLineTotal,
   parseLineTotalOverride,
   parseLineDiscountOverride,
@@ -365,19 +367,45 @@ export function SalesOrderForm(props: SalesOrderFormProps) {
                       {line.MRP_WithVAT.toFixed(2)}
                     </span>
                   </td>
-                  <td>
-                    <div className="qty-input-container qty-input-stacked">
+                  <td className="so-discount-cell">
+                    <div className="qty-input-container qty-input-stacked so-discount-container">
                       <input
-                        className="text-input"
+                        className={`text-input ${
+                          line.MaxDiscount !== null && line.Discount > line.MaxDiscount
+                            ? "discount-input-exceeded"
+                            : ""
+                        }`}
                         type="text"
                         inputMode="decimal"
                         value={line.Discount}
                         onChange={(event) => handleLineDiscountChange(line, event.target.value)}
                         disabled={state.submitting}
+                        placeholder={line.MaxDiscount !== null ? `Max ${line.MaxDiscount}%` : undefined}
                       />
-                      <span className="qty-label-row">
-                        <span className="qty-available-label">
+                      <span className="qty-label-row so-discount-label-row">
+                        <span
+                          className="qty-available-label"
+                          title={`Current discount amount: ${calculateDiscountAmount(line).toFixed(2)}`}
+                        >
                           Amt: {calculateDiscountAmount(line).toFixed(2)}
+                        </span>
+                        <span
+                          className={`qty-available-label so-max-discount-label ${
+                            line.MaxDiscount !== null && line.Discount > line.MaxDiscount
+                              ? "error-text font-medium"
+                              : ""
+                          }`}
+                          title={
+                            line.MaxDiscount !== null
+                              ? `Maximum discount allowed for this item: ${line.MaxDiscount}% (${(
+                                  calculateUnitMaxDiscountAmount(line) ?? 0
+                                ).toFixed(2)}/unit, Total: ${(
+                                  calculateMaxDiscountAmount(line) ?? 0
+                                ).toFixed(2)})`
+                              : "No maximum discount set for this item"
+                          }
+                        >
+                          Max: {line.MaxDiscount !== null ? `${line.MaxDiscount}%` : "-"}
                         </span>
                       </span>
                     </div>
