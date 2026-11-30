@@ -19,7 +19,22 @@ function isSuperAdmin(user) {
   return user.username === "superadmin"
 }
 
+function isDevelopmentMode() {
+  if (process.env.NODE_ENV === "production") return false
+  if (process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test") return true
+  try {
+    const { app } = require("electron")
+    if (app && typeof app.isPackaged === "boolean") {
+      return !app.isPackaged
+    }
+  } catch {
+    // ignore
+  }
+  return process.env.NODE_ENV !== "production"
+}
+
 exports.isSuperAdmin = isSuperAdmin
+exports.isDevelopmentMode = isDevelopmentMode
 
 exports.getSchemaStatus = () => {
   const migrations = getMigrationStatus(repo.getConnection(), MIGRATIONS)
@@ -43,9 +58,13 @@ exports.seedSampleData = async (options = {}) => {
   return { master, stock }
 }
 
-exports.wipeAllData = async (user) => {
+exports.wipeAllData = async (user, options = {}) => {
   if (!isSuperAdmin(user)) {
     throw new Error("Only a Super Admin can wipe all data from the database")
+  }
+
+  if (!isDevelopmentMode() && !options.force) {
+    throw new Error("Wiping all database data is only allowed in development mode")
   }
 
   repo.setForeignKeys(false)

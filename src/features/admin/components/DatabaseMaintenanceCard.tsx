@@ -28,7 +28,7 @@ export function DatabaseMaintenanceCard() {
   const [targetUrl, setTargetUrl] = useState("")
   const [targetToken, setTargetToken] = useState("")
   const [overwrite, setOverwrite] = useState(false)
-  const isDev = process.env.NODE_ENV === "development"
+  const isDev = process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test"
   const [includeStock, setIncludeStock] = useState(true)
   const { user } = useAuthContext()
   const isSuperAdmin = checkIsSuperAdmin(user)
@@ -134,6 +134,15 @@ export function DatabaseMaintenanceCard() {
   }
 
   const wipeAllDatabaseData = async () => {
+    if (!isDev) {
+      showToast({
+        variant: "error",
+        title: "Action Not Allowed",
+        message: "Deleting database data is only active in development mode.",
+      })
+      return
+    }
+
     const ok = await confirm({
       title: "Delete ALL database data?",
       message:
@@ -336,19 +345,34 @@ export function DatabaseMaintenanceCard() {
 
       {isSuperAdmin ? (
         <div className="tm-danger-zone">
-          <h3>Danger zone (Super Admin)</h3>
+          <div className="tm-form-header">
+            <h3>Danger zone (Super Admin)</h3>
+            <span className="stat-badge tm-dev-badge">
+              {isDev ? "Development Mode" : "Production Mode"}
+            </span>
+          </div>
           <p className="tm-note">
             Permanently delete all business data, inventory, orders, customers, and records from this connected database.
             The schema and default lookup data will be cleanly reset. This cannot be undone.
           </p>
+          {!isDev ? (
+            <p className="tm-message tm-message-error">
+              Database deletion is disabled in production. This feature is only active in development mode.
+            </p>
+          ) : null}
           <div className="tm-inline">
             <button
               type="button"
               className="danger-action"
               onClick={() => void wipeAllDatabaseData()}
-              disabled={busy !== null}
+              disabled={busy !== null || !isDev}
+              title={!isDev ? "Only active in development mode" : undefined}
             >
-              {busy === "Wipe" ? "Wiping data…" : "Delete all data from database"}
+              {busy === "Wipe"
+                ? "Wiping data…"
+                : isDev
+                  ? "Delete all data from database"
+                  : "Delete all data from database (Dev only)"}
             </button>
             {driver === "local" ? (
               <button

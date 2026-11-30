@@ -191,4 +191,21 @@ describe("Admin vs SuperAdmin Role and Permissions RBAC", () => {
     const rolesCount = backend.db.prepare("SELECT COUNT(*) AS c FROM roles").get() as any
     expect(rolesCount.c).toBeGreaterThan(0)
   })
+
+  it("rejects database wiping when running in production mode", async () => {
+    const driver = await createSqlJsDriver()
+    const backend = await bootBackend(driver)
+
+    await backend.login("superadmin", "1234")
+
+    const originalNodeEnv = process.env.NODE_ENV
+    try {
+      process.env.NODE_ENV = "production"
+      await expect(backend.invoke("admin:wipeAllData")).rejects.toThrow(
+        /Wiping all database data is only allowed in development mode/,
+      )
+    } finally {
+      process.env.NODE_ENV = originalNodeEnv
+    }
+  })
 })
