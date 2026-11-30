@@ -3,6 +3,8 @@ import { useId, useRef, useState } from "react"
 import { useConfirm } from "../../../shared/ui/confirm/ConfirmProvider"
 import { useToast } from "../../../shared/ui/toast/ToastProvider"
 import { useBackendStatus } from "../../../shell/web/useBackendStatus"
+import { useAuthContext } from "../../auth/hooks/AuthProvider"
+import { isSuperAdmin as checkIsSuperAdmin } from "../../../shared/auth/permissions"
 import {
   adminApi,
   databaseConfig,
@@ -28,6 +30,8 @@ export function DatabaseMaintenanceCard() {
   const [overwrite, setOverwrite] = useState(false)
   const isDev = process.env.NODE_ENV === "development"
   const [includeStock, setIncludeStock] = useState(true)
+  const { user } = useAuthContext()
+  const isSuperAdmin = checkIsSuperAdmin(user)
 
   const driver = status.state === "ready" || status.state === "starting" || status.state === "error" ? status.config.driver : "local"
 
@@ -125,6 +129,27 @@ export function DatabaseMaintenanceCard() {
     if (!ok) return
     await run("Reset", async () => {
       await databaseMaintenance.resetLocal()
+      await databaseMaintenance.restart()
+    })
+  }
+
+  const wipeAllDatabaseData = async () => {
+    const ok = await confirm({
+      title: "Delete ALL database data?",
+      message:
+        "This will permanently erase all business records (sales orders, purchase orders, products, inventory, customers, suppliers, invoices, and payments) from this database. Default system accounts and initial lookups will be cleanly restored. This action CANNOT be undone.",
+      confirmLabel: "Yes, delete all data",
+      danger: true,
+    })
+    if (!ok) return
+
+    await run("Wipe", async () => {
+      const result = await adminApi.wipeAllData()
+      showToast({
+        variant: "success",
+        title: "Database wiped",
+        message: `${result.tablesWiped} tables cleared. Fresh default data restored.`,
+      })
       await databaseMaintenance.restart()
     })
   }
@@ -309,7 +334,35 @@ export function DatabaseMaintenanceCard() {
         </div>
       )}
 
-      {driver === "local" ? (
+      {isSuperAdmin ? (
+        <div className="tm-danger-zone">
+          <h3>Danger zone (Super Admin)</h3>
+          <p className="tm-note">
+            Permanently delete all business data, inventory, orders, customers, and records from this connected database.
+            The schema and default lookup data will be cleanly reset. This cannot be undone.
+          </p>
+          <div className="tm-inline">
+            <button
+              type="button"
+              className="danger-action"
+              onClick={() => void wipeAllDatabaseData()}
+              disabled={busy !== null}
+            >
+              {busy === "Wipe" ? "Wiping data…" : "Delete all data from database"}
+            </button>
+            {driver === "local" ? (
+              <button
+                type="button"
+                className="secondary-action danger"
+                onClick={() => void resetLocal()}
+                disabled={busy !== null}
+              >
+                Erase local browser database
+              </button>
+            ) : null}
+          </div>
+        </div>
+      ) : driver === "local" ? (
         <div className="tm-danger-zone">
           <h3>Danger zone</h3>
           <p className="tm-note">Erase the database stored in this browser and start again from an empty database.</p>

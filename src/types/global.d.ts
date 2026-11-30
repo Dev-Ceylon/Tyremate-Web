@@ -786,6 +786,7 @@ declare global {
         getSchemaStatus: () => Promise<any>
         getTableCounts: () => Promise<{ name: string; rows: number }[]>
         seedSampleData: (options: { includeStock?: boolean }) => Promise<any>
+        wipeAllData: () => Promise<{ success: boolean; tablesWiped: number; message: string }>
       }
 
       // Sales Targets (salesTarget.ipc.js)

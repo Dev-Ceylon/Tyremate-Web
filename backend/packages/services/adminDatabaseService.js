@@ -1,0 +1,69 @@
+const repo = require("../repositories/adminDatabaseRepository")
+const { getMigrationStatus } = require("../database/migrationRunner")
+const { MIGRATIONS } = require("../../platform/migrations.generated")
+const { getMigrationReport } = require("../../platform/runtime")
+const { runMasterDataSeed, runDevMasterDataFeed } = require("../database/masterDataSeeder")
+const { runSeed, initializeLookupIds } = require("../database/seed")
+
+function isSuperAdmin(user) {
+  if (!user) return false
+  if (
+    Array.isArray(user.roles) &&
+    user.roles.some((r) => Number(r.roleId) === 0 || r.roleName === "Super Admin")
+  ) {
+    return true
+  }
+  if (Array.isArray(user.roleIds) && user.roleIds.some((id) => Number(id) === 0)) {
+    return true
+  }
+  return user.username === "superadmin"
+}
+
+exports.isSuperAdmin = isSuperAdmin
+
+exports.getSchemaStatus = () => {
+  const migrations = getMigrationStatus(repo.getConnection(), MIGRATIONS)
+  const tables = repo.getUserTableNames()
+  const report = getMigrationReport()
+  return {
+    migrations,
+    pending: migrations.filter((m) => !m.applied).length,
+    tables,
+    lastRun: { applied: report.applied || [], failed: report.failed || [] },
+  }
+}
+
+exports.getTableCounts = () => {
+  return repo.getTableCounts()
+}
+
+exports.seedSampleData = async (options = {}) => {
+  const master = await runMasterDataSeed({ force: true })
+  const stock = options.includeStock ? await runDevMasterDataFeed({ force: true }) : null
+  return { master, stock }
+}
+
+exports.wipeAllData = async (user) => {
+  if (!isSuperAdmin(user)) {
+    throw new Error("Only a Super Admin can wipe all data from the database")
+  }
+
+  repo.setForeignKeys(false)
+  try {
+    const allTables = repo.getUserTableNames()
+    const tablesToWipe = allTables.filter((name) => name !== "schema_migrations")
+
+    repo.wipeTables(tablesToWipe)
+
+    await runSeed()
+    initializeLookupIds()
+
+    return {
+      success: true,
+      tablesWiped: tablesToWipe.length,
+      message: "All database data has been completely deleted and initial system records restored.",
+    }
+  } finally {
+    repo.setForeignKeys(true)
+  }
+}

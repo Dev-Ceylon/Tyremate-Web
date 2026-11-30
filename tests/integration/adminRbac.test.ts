@@ -155,4 +155,40 @@ describe("Admin vs SuperAdmin Role and Permissions RBAC", () => {
     const seedResult = await backend.invoke("admin:seedSampleData", { includeStock: false })
     expect(seedResult.master).toBeDefined()
   })
+
+  it("allows only SuperAdmin to wipe all database data and rejects non-superadmins", async () => {
+    const driver = await createSqlJsDriver()
+    const backend = await bootBackend(driver)
+
+    // Seed some master data
+    await backend.login("superadmin", "1234")
+    await backend.invoke("admin:seedSampleData", { includeStock: false })
+
+    // Verify CustomerM has rows
+    const countBefore = backend.db.prepare("SELECT COUNT(*) AS c FROM CustomerM").get() as any
+    expect(countBefore.c).toBeGreaterThan(0)
+
+    // Regular admin tries to wipe database -> rejected
+    await backend.login("admin", "1234")
+    await expect(backend.invoke("admin:wipeAllData")).rejects.toThrow(
+      /Only a Super Admin can wipe all data from the database/,
+    )
+
+    // SuperAdmin calls wipeAllData -> succeeds
+    await backend.login("superadmin", "1234")
+    const wipeResult = await backend.invoke("admin:wipeAllData")
+    expect(wipeResult.success).toBe(true)
+    expect(wipeResult.tablesWiped).toBeGreaterThan(0)
+
+    // Business tables are now empty
+    const countAfter = backend.db.prepare("SELECT COUNT(*) AS c FROM CustomerM").get() as any
+    expect(countAfter.c).toBe(0)
+
+    // Essential system records are cleanly restored
+    const superAdminUser = backend.db.prepare("SELECT * FROM users WHERE username = 'superadmin'").get()
+    expect(superAdminUser).toBeDefined()
+
+    const rolesCount = backend.db.prepare("SELECT COUNT(*) AS c FROM roles").get() as any
+    expect(rolesCount.c).toBeGreaterThan(0)
+  })
 })

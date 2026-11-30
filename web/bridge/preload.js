@@ -781,6 +781,7 @@ const api = {
     getSchemaStatus: () => ipcRenderer.invoke("admin:getSchemaStatus"),
     getTableCounts: () => ipcRenderer.invoke("admin:getTableCounts"),
     seedSampleData: (options) => ipcRenderer.invoke("admin:seedSampleData", options ?? {}),
+    wipeAllData: () => ipcRenderer.invoke("admin:wipeAllData"),
   },
 
   onError: registerErrorListener
