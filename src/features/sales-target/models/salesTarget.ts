@@ -16,6 +16,10 @@ export interface SalesTargetRecord {
   EndDate: string
   TargetAmount: number
   TargetQty: number | null
+  BaseTargetAmount?: number
+  BaseTargetQty?: number | null
+  CarryForwardAmount?: number
+  CarryForwardQty?: number
   Category: TargetCategory
   Notes: string | null
   CreatedBy: number | null

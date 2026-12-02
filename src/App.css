@@ -8768,6 +8768,31 @@
   border: 1px solid rgba(37, 99, 235, 0.18);
 }
 
+.my-target-pill-carry {
+  background-color: rgba(217, 119, 6, 0.1);
+  color: #b45309;
+  border: 1px solid rgba(217, 119, 6, 0.25);
+}
+
+.my-target-carry-box {
+  margin-bottom: var(--space-2, 0.5rem);
+  padding: 0.4rem 0.65rem;
+  border-radius: var(--radius-sm, 6px);
+  background-color: rgba(217, 119, 6, 0.08);
+  border: 1px solid rgba(217, 119, 6, 0.22);
+  font-size: var(--text-xs, 0.76rem);
+  font-weight: 600;
+  color: #b45309;
+  line-height: 1.4;
+}
+
+.target-carry-meta {
+  font-size: 0.73rem;
+  font-weight: 600;
+  color: #b45309;
+  margin-top: 0.2rem;
+}
+
 .target-derived-meta {
   font-size: 0.72rem;
   color: var(--text-muted, #64748b);

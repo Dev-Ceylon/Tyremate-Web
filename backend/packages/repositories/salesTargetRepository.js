@@ -173,6 +173,32 @@ function formatLocalDate(d = new Date()) {
 }
 
 /**
+ * Retrieves prior targets for the same rep, period type, and category that ended
+ * strictly before `beforeDate`, ordered chronologically for carry-forward calculation.
+ */
+exports.getPriorTargetsForChain = ({ repId, periodType, category = "all", beforeDate }) => {
+  return db
+    .prepare(`
+      SELECT
+        TargetID,
+        SalesRepID,
+        PeriodType,
+        StartDate,
+        EndDate,
+        TargetAmount,
+        TargetQty,
+        Category
+      FROM SalesTargets
+      WHERE SalesRepID = ?
+        AND PeriodType = ?
+        AND Category = ?
+        AND EndDate < ?
+      ORDER BY StartDate ASC, TargetID ASC
+    `)
+    .all(Number(repId), periodType, category || "all", beforeDate)
+}
+
+/**
  * Retrieves active targets for a specific sales representative on a given date.
  */
 exports.getActiveTargetsForRep = (repId, referenceDate) => {

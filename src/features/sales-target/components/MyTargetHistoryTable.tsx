@@ -128,6 +128,11 @@ export function MyTargetHistoryTable({ targets }: MyTargetHistoryTableProps) {
                   <div className="target-progress-val">
                     {formatCurrency(t.TargetAmount)}
                   </div>
+                  {(t.CarryForwardAmount || 0) > 0 && (
+                    <div className="target-carry-meta">
+                      Base: {formatCurrency(t.BaseTargetAmount ?? t.TargetAmount)} + {formatCurrency(t.CarryForwardAmount || 0)} carry-fwd
+                    </div>
+                  )}
                   {t.DerivedWeeklyAmount != null && t.DerivedDailyAmount != null && (
                     <div className="target-derived-meta">
                       Wk: {formatCurrency(t.DerivedWeeklyAmount)} &middot; Day: {formatCurrency(t.DerivedDailyAmount)}

@@ -99,12 +99,14 @@ export function AdminTargetModal({
     setSaving(false)
 
     if (editingTarget) {
+      const baseAmount = editingTarget.BaseTargetAmount ?? editingTarget.TargetAmount
+      const baseQty = editingTarget.BaseTargetQty !== undefined ? editingTarget.BaseTargetQty : editingTarget.TargetQty
       setSalesRepId(editingTarget.SalesRepID)
       setPeriodType(editingTarget.PeriodType === "annually" ? "annually" : "monthly")
       setStartDate(editingTarget.StartDate)
       setEndDate(editingTarget.EndDate)
-      setTargetAmount(String(editingTarget.TargetAmount))
-      setTargetQty(editingTarget.TargetQty != null ? String(editingTarget.TargetQty) : "")
+      setTargetAmount(String(baseAmount))
+      setTargetQty(baseQty != null && baseQty > 0 ? String(baseQty) : "")
       setCategory(editingTarget.Category)
       setNotes(editingTarget.Notes ?? "")
     } else {
@@ -138,17 +140,24 @@ export function AdminTargetModal({
     return formatLkr(num)
   })()
 
+  const carryForwardAmount = isEdit ? Number(editingTarget?.CarryForwardAmount) || 0 : 0
+  const carryForwardQty = isEdit ? Number(editingTarget?.CarryForwardQty) || 0 : 0
+
   const derivedBreakdown = (() => {
     const amountNum = parseFloat(targetAmount)
     if (isNaN(amountNum) || amountNum <= 0 || !durationDays || durationDays <= 0) return null
+    const effectiveAmount = Math.round((amountNum + carryForwardAmount) * 100) / 100
     const weeklyDays = Math.min(7, durationDays)
-    const dailyAmount = Math.round((amountNum / durationDays) * 100) / 100
-    const weeklyAmount = Math.round(((amountNum / durationDays) * weeklyDays) * 100) / 100
+    const dailyAmount = Math.round((effectiveAmount / durationDays) * 100) / 100
+    const weeklyAmount = Math.round(((effectiveAmount / durationDays) * weeklyDays) * 100) / 100
     const qtyNum = targetQty.trim() !== "" ? parseInt(targetQty, 10) : 0
-    const hasQty = !isNaN(qtyNum) && qtyNum > 0
-    const dailyQty = hasQty ? Math.round((qtyNum / durationDays) * 100) / 100 : null
-    const weeklyQty = hasQty ? Math.round(((qtyNum / durationDays) * weeklyDays) * 100) / 100 : null
+    const effectiveQty = (!isNaN(qtyNum) && qtyNum > 0 ? qtyNum : 0) + carryForwardQty
+    const hasQty = effectiveQty > 0
+    const dailyQty = hasQty ? Math.round((effectiveQty / durationDays) * 100) / 100 : null
+    const weeklyQty = hasQty ? Math.round(((effectiveQty / durationDays) * weeklyDays) * 100) / 100 : null
     return {
+      effectiveAmount,
+      effectiveQty,
       dailyAmount,
       weeklyAmount,
       dailyQty,
@@ -445,6 +454,13 @@ export function AdminTargetModal({
                 {derivedBreakdown.durationDays === 1 ? "day" : "days"}
               </span>
             </div>
+            {(carryForwardAmount > 0 || carryForwardQty > 0) && (
+              <div className="target-carry-meta">
+                Includes +{formatLkr(carryForwardAmount)}
+                {carryForwardQty > 0 ? ` & +${carryForwardQty} units` : ""} carried forward from prior period
+                {" "}(Effective Total: {formatLkr(derivedBreakdown.effectiveAmount)})
+              </div>
+            )}
             <div className="target-breakdown-grid">
               <div className="target-breakdown-item">
                 <span className="target-breakdown-label">Weekly Target (7 days)</span>

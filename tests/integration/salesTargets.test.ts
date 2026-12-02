@@ -84,7 +84,7 @@ describe("Sales Targets & Performance Calculation Engine", () => {
 
     // 2. Admin creates a Monthly target and an Annual target for 'salesrep'
     const now = new Date()
-    const today = formatLocalDate(now)
+    const monthStart = formatLocalDate(new Date(now.getFullYear(), now.getMonth(), 1))
     const daysInMonth = getDaysInMonth(now)
     const monthlyAmount = daysInMonth * 50000 // exact Rs. 50,000 / day & Rs. 350,000 / week
     const monthlyQty = daysInMonth * 2 // exact 2 units / day & 14 units / week
@@ -137,8 +137,8 @@ describe("Sales Targets & Performance Calculation Engine", () => {
     expect(repLogin.permissions).toContain("targets.view_own")
     expect(repLogin.permissions).not.toContain("targets.manage")
 
-    // Rep calls salesTarget:getMyActiveTargets -> monthly & annually are assigned, daily & weekly are auto-divided from monthly
-    const myActive = await backend.invoke("salesTarget:getMyActiveTargets")
+    // Rep calls salesTarget:getMyActiveTargets on Day 1 of the month -> monthly & annually are assigned, daily & weekly are auto-divided from monthly
+    const myActive = await backend.invoke("salesTarget:getMyActiveTargets", monthStart)
     expect(myActive.monthly).toBeDefined()
     expect(myActive.monthly.TargetID).toBe(monthlyTarget.TargetID)
     expect(myActive.annually).toBeDefined()
@@ -148,8 +148,10 @@ describe("Sales Targets & Performance Calculation Engine", () => {
     expect(myActive.daily.IsDerived).toBe(true)
     expect(myActive.daily.DerivedFromPeriodType).toBe("monthly")
     expect(myActive.daily.DerivedFromTargetID).toBe(monthlyTarget.TargetID)
-    expect(myActive.daily.StartDate).toBe(today)
-    expect(myActive.daily.EndDate).toBe(today)
+    expect(myActive.daily.StartDate).toBe(monthStart)
+    expect(myActive.daily.EndDate).toBe(monthStart)
+    expect(myActive.daily.BaseTargetAmount).toBe(50000)
+    expect(myActive.daily.CarryForwardAmount).toBe(0)
     expect(myActive.daily.TargetAmount).toBe(50000)
     expect(myActive.daily.TargetQty).toBe(2)
 
@@ -157,6 +159,8 @@ describe("Sales Targets & Performance Calculation Engine", () => {
     expect(myActive.weekly.IsDerived).toBe(true)
     expect(myActive.weekly.DerivedFromPeriodType).toBe("monthly")
     expect(myActive.weekly.DerivedFromTargetID).toBe(monthlyTarget.TargetID)
+    expect(myActive.weekly.BaseTargetAmount).toBe(350000)
+    expect(myActive.weekly.CarryForwardAmount).toBe(0)
     expect(myActive.weekly.TargetAmount).toBe(350000)
     expect(myActive.weekly.TargetQty).toBe(14)
 
@@ -211,9 +215,9 @@ describe("Sales Targets & Performance Calculation Engine", () => {
       Pattern: "Ecopia EP150",
     })
 
-    // Create an approved SO for Rs 60,000 (qty 2 tyres @ 30,000 each) credited to salesrep today
+    // Create an approved SO for Rs 60,000 (qty 2 tyres @ 30,000 each) credited to salesrep on Day 1
     const so = await backend.invoke("so:create", {
-      Date: today,
+      Date: monthStart,
       Category: "tyre",
       CustomerID: customer.CustomerID,
       SalesRepID: salesRepUser.id,
@@ -233,7 +237,7 @@ describe("Sales Targets & Performance Calculation Engine", () => {
 
     // 6. Verify SalesRep sees live progress on auto-divided daily, weekly, and assigned monthly targets
     await backend.login("salesrep", "1234")
-    const repActiveUpdated = await backend.invoke("salesTarget:getMyActiveTargets")
+    const repActiveUpdated = await backend.invoke("salesTarget:getMyActiveTargets", monthStart)
 
     // Derived daily target was Rs 50,000 / 2 units. Actual today is Rs 60,000 / 2 units -> ACHIEVED!
     expect(repActiveUpdated.daily.ActualAmount).toBe(60000)
@@ -283,9 +287,10 @@ describe("Sales Targets & Performance Calculation Engine", () => {
     expect(annual.DerivedDailyQty).toBe(1)
     expect(annual.DerivedWeeklyQty).toBe(7)
 
-    // Log in as salesrep: daily and weekly should derive equally from the annual target
+    // Log in as salesrep on Jan 1: daily and weekly should derive equally from the annual target
+    const yearStart = `${now.getFullYear()}-01-01`
     await backend.login("salesrep", "1234")
-    const activeFromAnnual = await backend.invoke("salesTarget:getMyActiveTargets")
+    const activeFromAnnual = await backend.invoke("salesTarget:getMyActiveTargets", yearStart)
     expect(activeFromAnnual.monthly).toBeNull()
     expect(activeFromAnnual.annually.TargetID).toBe(annual.TargetID)
     expect(activeFromAnnual.daily.IsDerived).toBe(true)
@@ -299,6 +304,7 @@ describe("Sales Targets & Performance Calculation Engine", () => {
 
     // Now admin assigns a monthly target -> daily and weekly should automatically switch to divide the monthly target
     await backend.login("admin", "1234")
+    const monthStart = formatLocalDate(new Date(now.getFullYear(), now.getMonth(), 1))
     const daysInMonth = getDaysInMonth(now)
     const monthly = await backend.invoke("salesTarget:create", {
       SalesRepID: rep.id,
@@ -309,7 +315,7 @@ describe("Sales Targets & Performance Calculation Engine", () => {
     })
 
     await backend.login("salesrep", "1234")
-    const activeFromMonthly = await backend.invoke("salesTarget:getMyActiveTargets")
+    const activeFromMonthly = await backend.invoke("salesTarget:getMyActiveTargets", monthStart)
     expect(activeFromMonthly.monthly.TargetID).toBe(monthly.TargetID)
     expect(activeFromMonthly.daily.DerivedFromPeriodType).toBe("monthly")
     expect(activeFromMonthly.daily.TargetAmount).toBe(20000)
@@ -581,5 +587,209 @@ describe("Sales Targets & Performance Calculation Engine", () => {
     await expect(
       backend.invoke("salesTarget:delete", managerCreatedTarget.TargetID)
     ).rejects.toThrow(/do not have permission.*targets/i)
+  })
+
+  it("carries forward unachieved shortfalls across days, weeks, months, and years without double-counting", async () => {
+    const driver = await createSqlJsDriver()
+    const backend = await bootBackend(driver)
+    await backend.login("admin", "1234")
+
+    const reps = await backend.invoke("salesTarget:getSalesReps")
+    const rep = reps.find((r: any) => r.username === "salesrep")
+
+    const customer = await backend.invoke("customers:create", {
+      CustomerCode: "CUST-CF-01",
+      Name: "Rollover Fleet Co",
+    })
+    const tyre = await backend.invoke("tyres:create", {
+      Brand: "Michelin",
+      Size: "205/55R16",
+    })
+
+    const recordApprovedSale = async (date: string, amount: number, qty: number) => {
+      const so = await backend.invoke("so:create", {
+        Date: date,
+        Category: "tyre",
+        CustomerID: customer.CustomerID,
+        SalesRepID: rep.id,
+        IsAdminApproved: 1,
+        IsCompleted: 0,
+      })
+      await backend.invoke("soTyres:create", {
+        SoID: so.SoID,
+        TyreID: tyre.Id,
+        Price: amount / qty,
+        Discount: 0,
+        Qty: qty,
+        IsAdminApproved: 1,
+      })
+    }
+
+    // ------------------------------------------------------------------
+    // 1. DAILY & WEEKLY CARRY-FORWARD WITHIN A 30-DAY MONTH (June 2026)
+    //    2026-06-01 is a Monday -> clean ISO weeks!
+    //    Base Monthly = 300,000 (Base Daily = 10,000, Base Weekly = 70,000)
+    //    Base Qty = 30 (Base Daily Qty = 1, Base Weekly Qty = 7)
+    // ------------------------------------------------------------------
+    await backend.invoke("salesTarget:create", {
+      SalesRepID: rep.id,
+      PeriodType: "monthly",
+      StartDate: "2026-06-01",
+      EndDate: "2026-06-30",
+      TargetAmount: 300000,
+      TargetQty: 30,
+      Category: "all",
+    })
+
+    // Day 1 (Mon 2026-06-01): rep sells only Rs. 4,000 (qty 1) -> Rs. 6,000 shortfall
+    await recordApprovedSale("2026-06-01", 4000, 1)
+
+    await backend.login("salesrep", "1234")
+    const day2 = await backend.invoke("salesTarget:getMyActiveTargets", "2026-06-02")
+    expect(day2.daily.BaseTargetAmount).toBe(10000)
+    expect(day2.daily.CarryForwardAmount).toBe(6000)
+    expect(day2.daily.TargetAmount).toBe(16000)
+    expect(day2.daily.BaseTargetQty).toBe(1)
+    expect(day2.daily.CarryForwardQty).toBe(0)
+    // Week 1 started on 2026-06-01 so no prior week shortfall yet
+    expect(day2.weekly.BaseTargetAmount).toBe(70000)
+    expect(day2.weekly.CarryForwardAmount).toBe(0)
+    expect(day2.weekly.TargetAmount).toBe(70000)
+
+    // Day 2 (Tue 2026-06-02): rep catches up AND surpasses by selling Rs. 20,000 (qty 2)
+    // Total Jun 1..2 = 24,000 vs expected 20,000 -> Day 3 carry-forward resets to 0!
+    await backend.login("admin", "1234")
+    await recordApprovedSale("2026-06-02", 20000, 2)
+
+    await backend.login("salesrep", "1234")
+    const day3 = await backend.invoke("salesTarget:getMyActiveTargets", "2026-06-03")
+    expect(day3.daily.CarryForwardAmount).toBe(0)
+    expect(day3.daily.TargetAmount).toBe(10000)
+
+    // No more sales in Week 1 (Jun 1..7 total = 24,000 vs 70,000 -> shortfall = 46,000; qty 3 vs 7 -> shortfall = 4)
+    // On Week 2 (Mon 2026-06-08): Weekly target rolls over the 46,000 shortfall -> 70,000 + 46,000 = 116,000!
+    const week2 = await backend.invoke("salesTarget:getMyActiveTargets", "2026-06-08")
+    expect(week2.weekly.BaseTargetAmount).toBe(70000)
+    expect(week2.weekly.CarryForwardAmount).toBe(46000)
+    expect(week2.weekly.TargetAmount).toBe(116000)
+    expect(week2.weekly.BaseTargetQty).toBe(7)
+    expect(week2.weekly.CarryForwardQty).toBe(4)
+    expect(week2.weekly.TargetQty).toBe(11)
+
+    // In Week 2, rep sells Rs. 116,000 (qty 11) -> total Jun 1..14 = 140,000 (qty 14) = 100% on pace!
+    await backend.login("admin", "1234")
+    await recordApprovedSale("2026-06-10", 116000, 11)
+
+    // On Week 3 (Mon 2026-06-15): Weekly carry-forward resets cleanly to 0!
+    await backend.login("salesrep", "1234")
+    const week3 = await backend.invoke("salesTarget:getMyActiveTargets", "2026-06-15")
+    expect(week3.weekly.CarryForwardAmount).toBe(0)
+    expect(week3.weekly.TargetAmount).toBe(70000)
+    expect(week3.weekly.CarryForwardQty).toBe(0)
+    expect(week3.weekly.TargetQty).toBe(7)
+
+    // ------------------------------------------------------------------
+    // 2. MONTHLY CARRY-FORWARD (June 2026 -> July 2026 -> August 2026 -> future Sept 2026)
+    //    June total actual = 140,000 (qty 14) vs 300,000 (qty 30)
+    //    -> June shortfall = 160,000 (qty 16) rolls into July!
+    // ------------------------------------------------------------------
+    await backend.login("admin", "1234")
+    const julyTarget = await backend.invoke("salesTarget:create", {
+      SalesRepID: rep.id,
+      PeriodType: "monthly",
+      StartDate: "2026-07-01",
+      EndDate: "2026-07-31",
+      TargetAmount: 150000,
+      TargetQty: 15,
+      Category: "all",
+    })
+    // Effective July = 150,000 base + 160,000 carry-forward = 310,000 (exact 10,000/day & 70,000/week for 31 days!)
+    expect(julyTarget.BaseTargetAmount).toBe(150000)
+    expect(julyTarget.CarryForwardAmount).toBe(160000)
+    expect(julyTarget.TargetAmount).toBe(310000)
+    expect(julyTarget.BaseTargetQty).toBe(15)
+    expect(julyTarget.CarryForwardQty).toBe(16)
+    expect(julyTarget.TargetQty).toBe(31)
+    expect(julyTarget.DerivedDailyAmount).toBe(10000)
+    expect(julyTarget.DerivedWeeklyAmount).toBe(70000)
+
+    // Editing July's base target updates BaseTargetAmount cleanly without double-counting carry-forward
+    const editedJuly = await backend.invoke("salesTarget:update", julyTarget.TargetID, {
+      TargetAmount: 150000,
+      TargetQty: 15,
+      Notes: "Confirmed base",
+    })
+    expect(editedJuly.BaseTargetAmount).toBe(150000)
+    expect(editedJuly.CarryForwardAmount).toBe(160000)
+    expect(editedJuly.TargetAmount).toBe(310000)
+
+    // July actual = 250,000 (qty 25) -> remaining shortfall = 60,000 (qty 6) cascades into August!
+    await recordApprovedSale("2026-07-15", 250000, 25)
+
+    const augustTarget = await backend.invoke("salesTarget:create", {
+      SalesRepID: rep.id,
+      PeriodType: "monthly",
+      StartDate: "2026-08-01",
+      EndDate: "2026-08-31",
+      TargetAmount: 200000,
+      TargetQty: 20,
+      Category: "all",
+    })
+    expect(augustTarget.BaseTargetAmount).toBe(200000)
+    expect(augustTarget.CarryForwardAmount).toBe(60000)
+    expect(augustTarget.TargetAmount).toBe(260000)
+    expect(augustTarget.CarryForwardQty).toBe(6)
+    expect(augustTarget.TargetQty).toBe(26)
+
+    // Unfinished period check: while July is in progress (refDate = 2026-07-15), August must NOT prematurely get July's deficit
+    await backend.login("salesrep", "1234")
+    const midJulyActive = await backend.invoke("salesTarget:getMyActiveTargets", "2026-07-01")
+    expect(midJulyActive.monthly.TargetAmount).toBe(310000)
+    expect(midJulyActive.daily.TargetAmount).toBe(10000)
+    expect(midJulyActive.weekly.TargetAmount).toBe(70000)
+
+    // ------------------------------------------------------------------
+    // 3. ANNUAL CARRY-FORWARD (2025 -> 2026)
+    // ------------------------------------------------------------------
+    await backend.login("admin", "1234")
+    await backend.invoke("salesTarget:create", {
+      SalesRepID: rep.id,
+      PeriodType: "annually",
+      StartDate: "2025-01-01",
+      EndDate: "2025-12-31",
+      TargetAmount: 1000000,
+      TargetQty: 100,
+      Category: "all",
+    })
+    // Rep sold 650,000 (qty 60) in 2025 -> shortfall = 350,000 (qty 40)
+    await recordApprovedSale("2025-08-10", 650000, 60)
+
+    const annual2026 = await backend.invoke("salesTarget:create", {
+      SalesRepID: rep.id,
+      PeriodType: "annually",
+      StartDate: "2026-01-01",
+      EndDate: "2026-12-31",
+      TargetAmount: 3300000, // + 350,000 carry-forward = 3,650,000 (exact 10,000/day & 70,000/week for 365 days!)
+      TargetQty: 325, // + 40 carry-forward = 365 (exact 1/day & 7/week!)
+      Category: "all",
+    })
+    expect(annual2026.BaseTargetAmount).toBe(3300000)
+    expect(annual2026.CarryForwardAmount).toBe(350000)
+    expect(annual2026.TargetAmount).toBe(3650000)
+    expect(annual2026.BaseTargetQty).toBe(325)
+    expect(annual2026.CarryForwardQty).toBe(40)
+    expect(annual2026.TargetQty).toBe(365)
+    expect(annual2026.DerivedDailyAmount).toBe(10000)
+    expect(annual2026.DerivedWeeklyAmount).toBe(70000)
+    expect(annual2026.DerivedDailyQty).toBe(1)
+    expect(annual2026.DerivedWeeklyQty).toBe(7)
+
+    // On Jan 1 2026 (no monthly target active for Jan), daily & weekly derive from 2026's effective annual target!
+    await backend.login("salesrep", "1234")
+    const jan1Active = await backend.invoke("salesTarget:getMyActiveTargets", "2026-01-01")
+    expect(jan1Active.annually.TargetAmount).toBe(3650000)
+    expect(jan1Active.annually.CarryForwardAmount).toBe(350000)
+    expect(jan1Active.daily.TargetAmount).toBe(10000)
+    expect(jan1Active.weekly.TargetAmount).toBe(70000)
   })
 })

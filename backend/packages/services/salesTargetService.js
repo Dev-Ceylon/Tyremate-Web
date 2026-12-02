@@ -171,21 +171,133 @@ function canViewOwnTargets(user) {
 }
 
 /**
- * Hydrates a target record with live actual sales and progress metrics.
+ * Shifts a YYYY-MM-DD date string by `deltaDays` (DST-safe via UTC).
  */
-function hydrateTargetProgress(target, referenceDate = null) {
-  if (!target) return null
+function addDaysToDateStr(dateStr, deltaDays) {
+  const [y, m, d] = String(dateStr).split("-").map(Number)
+  const utc = new Date(Date.UTC(y, m - 1, d + deltaDays))
+  const year = utc.getUTCFullYear()
+  const month = String(utc.getUTCMonth() + 1).padStart(2, "0")
+  const day = String(utc.getUTCDate()).padStart(2, "0")
+  return `${year}-${month}-${day}`
+}
 
-  const actuals = salesTargetRepo.getActualSalesForRep({
+function getActualsCached(cache, repId, startDate, endDate, category = "all") {
+  const key = `${repId}|${startDate}|${endDate}|${category}`
+  if (cache && cache.actuals.has(key)) {
+    return cache.actuals.get(key)
+  }
+  const result = salesTargetRepo.getActualSalesForRep({ repId, startDate, endDate, category })
+  if (cache) {
+    cache.actuals.set(key, result)
+  }
+  return result
+}
+
+function createHydrationCache() {
+  return {
+    actuals: new Map(),
+    carryByTargetId: new Map(),
+  }
+}
+
+/**
+ * Computes unachieved revenue & quantity shortfall carried forward from prior ended
+ * targets of the same (SalesRepID, PeriodType, Category) chain.
+ * If an immediate preceding period has not ended yet (EndDate >= today), carry-forward
+ * is 0 so unfinished shortfalls are not prematurely rolled over or double-counted.
+ */
+function computeAssignedCarryForward(target, today, cache = null) {
+  if (!target || target.IsDerived) {
+    return { carryForwardAmount: 0, carryForwardQty: 0 }
+  }
+
+  const cacheKey = `${target.TargetID}|${today}`
+  if (cache && cache.carryByTargetId.has(cacheKey)) {
+    return cache.carryByTargetId.get(cacheKey)
+  }
+
+  const priorTargets = salesTargetRepo.getPriorTargetsForChain({
     repId: target.SalesRepID,
-    startDate: target.StartDate,
-    endDate: target.EndDate,
+    periodType: target.PeriodType,
     category: target.Category || "all",
+    beforeDate: target.StartDate,
   })
 
+  if (priorTargets.length === 0 || priorTargets.some((prev) => prev.EndDate >= today)) {
+    const empty = { carryForwardAmount: 0, carryForwardQty: 0 }
+    if (cache) cache.carryByTargetId.set(cacheKey, empty)
+    return empty
+  }
+
+  let carryAmount = 0
+  let carryQty = 0
+
+  for (const prev of priorTargets) {
+    const baseAmt = Number(prev.TargetAmount) || 0
+    const baseQty = Number(prev.TargetQty) || 0
+    const effectiveAmt = round2(baseAmt + carryAmount)
+    const effectiveQty = round2(baseQty + carryQty)
+
+    const actuals = getActualsCached(
+      cache,
+      prev.SalesRepID,
+      prev.StartDate,
+      prev.EndDate,
+      prev.Category || "all"
+    )
+    const achievedAmt = round2(actuals.actualAmount)
+    const achievedQty = Number(actuals.actualQty) || 0
+
+    carryAmount = Math.max(0, round2(effectiveAmt - achievedAmt))
+    carryQty = effectiveQty > 0 ? Math.max(0, round2(effectiveQty - achievedQty)) : 0
+  }
+
+  const result = { carryForwardAmount: carryAmount, carryForwardQty: carryQty }
+  if (cache) cache.carryByTargetId.set(cacheKey, result)
+  return result
+}
+
+/**
+ * Hydrates a target record with live actual sales, carry-forward shortfall, and progress metrics.
+ */
+function hydrateTargetProgress(target, referenceDate = null, cache = null) {
+  if (!target) return null
+
   const today = referenceDate || formatLocalDate(new Date())
-  const targetAmount = Number(target.TargetAmount) || 0
-  const targetQty = Number(target.TargetQty) || 0
+  const isDerived = Boolean(target.IsDerived)
+
+  const baseTargetAmount =
+    target.BaseTargetAmount !== undefined ? Number(target.BaseTargetAmount) || 0 : Number(target.TargetAmount) || 0
+  const baseTargetQty =
+    target.BaseTargetQty !== undefined ? Number(target.BaseTargetQty) || 0 : Number(target.TargetQty) || 0
+
+  let carryForwardAmount = 0
+  let carryForwardQty = 0
+
+  if (isDerived) {
+    carryForwardAmount = Number(target.CarryForwardAmount) || 0
+    carryForwardQty = Number(target.CarryForwardQty) || 0
+  } else {
+    const carry = computeAssignedCarryForward(target, today, cache)
+    carryForwardAmount = carry.carryForwardAmount
+    carryForwardQty = carry.carryForwardQty
+  }
+
+  const targetAmount = isDerived
+    ? round2(Number(target.TargetAmount) || 0)
+    : round2(baseTargetAmount + carryForwardAmount)
+  const targetQty = isDerived
+    ? round2(Number(target.TargetQty) || 0)
+    : round2(baseTargetQty + carryForwardQty)
+
+  const actuals = getActualsCached(
+    cache,
+    target.SalesRepID,
+    target.StartDate,
+    target.EndDate,
+    target.Category || "all"
+  )
 
   const achievedAmount = round2(actuals.actualAmount)
   const achievedQty = Number(actuals.actualQty) || 0
@@ -217,11 +329,22 @@ function hydrateTargetProgress(target, referenceDate = null) {
   const diffTime = endD.getTime() - todayD.getTime()
   const daysRemaining = Math.max(0, Math.ceil(diffTime / (1000 * 60 * 60 * 24)))
 
-  const isDerived = Boolean(target.IsDerived)
-  const breakdown = isDerived ? null : computeDerivedBreakdown(target)
+  // Derived breakdown divides the effective target (base + carry-forward) equally across the period
+  const breakdown = isDerived
+    ? null
+    : computeDerivedBreakdown({
+        StartDate: target.StartDate,
+        EndDate: target.EndDate,
+        TargetAmount: targetAmount,
+        TargetQty: targetQty,
+      })
 
   return {
     ...target,
+    BaseTargetAmount: baseTargetAmount,
+    BaseTargetQty: baseTargetQty,
+    CarryForwardAmount: carryForwardAmount,
+    CarryForwardQty: carryForwardQty,
     TargetAmount: targetAmount,
     TargetQty: targetQty,
     ActualAmount: achievedAmount,
@@ -247,13 +370,57 @@ function hydrateTargetProgress(target, referenceDate = null) {
 
 /**
  * Builds a virtual daily or weekly target equally divided from an active monthly or annual target,
- * hydrated with live actual sales for today or the current ISO week.
+ * carrying forward any unachieved cumulative shortfall from earlier elapsed days/weeks within
+ * the source period, and hydrated with live actual sales for today or the current ISO week.
  */
-function buildDerivedTarget(sourceTarget, periodType, referenceDate = null) {
+function buildDerivedTarget(sourceTarget, periodType, referenceDate = null, cache = null) {
   if (!sourceTarget) return null
   const breakdown = computeDerivedBreakdown(sourceTarget)
   const { startDate, endDate } = resolvePeriodDates(periodType, referenceDate)
   const isWeekly = periodType === PERIOD_TYPES.WEEKLY
+
+  const baseAmount = isWeekly ? breakdown.weeklyAmount : breakdown.dailyAmount
+  const baseQty = isWeekly ? breakdown.weeklyQty : breakdown.dailyQty
+
+  let carryForwardAmount = 0
+  let carryForwardQty = 0
+
+  if (startDate > sourceTarget.StartDate) {
+    const priorStart = sourceTarget.StartDate
+    const rawPriorEnd = addDaysToDateStr(startDate, -1)
+    const priorEnd = rawPriorEnd > sourceTarget.EndDate ? sourceTarget.EndDate : rawPriorEnd
+
+    if (priorStart <= priorEnd) {
+      const elapsedDays = calculatePeriodDays(priorStart, priorEnd)
+      const periodDays = breakdown.periodDays
+      const expectedPriorAmount = round2((sourceTarget.TargetAmount / periodDays) * elapsedDays)
+      const expectedPriorQty =
+        sourceTarget.TargetQty > 0 ? round2((sourceTarget.TargetQty / periodDays) * elapsedDays) : 0
+
+      const priorActuals = getActualsCached(
+        cache,
+        sourceTarget.SalesRepID,
+        priorStart,
+        priorEnd,
+        sourceTarget.Category || "all"
+      )
+      const priorActualAmount = round2(priorActuals.actualAmount)
+      const priorActualQty = Number(priorActuals.actualQty) || 0
+
+      const rawCarryAmount = Math.max(0, round2(expectedPriorAmount - priorActualAmount))
+      const maxCarryAmount = Math.max(0, round2(sourceTarget.TargetAmount - priorActualAmount - baseAmount))
+      carryForwardAmount = Math.min(rawCarryAmount, maxCarryAmount)
+
+      if (expectedPriorQty > 0) {
+        const rawCarryQty = Math.max(0, round2(expectedPriorQty - priorActualQty))
+        const maxCarryQty = Math.max(0, round2(sourceTarget.TargetQty - priorActualQty - baseQty))
+        carryForwardQty = Math.min(rawCarryQty, maxCarryQty)
+      }
+    }
+  }
+
+  const effectiveAmount = round2(baseAmount + carryForwardAmount)
+  const effectiveQty = round2(baseQty + carryForwardQty)
 
   return hydrateTargetProgress(
     {
@@ -261,13 +428,18 @@ function buildDerivedTarget(sourceTarget, periodType, referenceDate = null) {
       PeriodType: periodType,
       StartDate: startDate,
       EndDate: endDate,
-      TargetAmount: isWeekly ? breakdown.weeklyAmount : breakdown.dailyAmount,
-      TargetQty: isWeekly ? breakdown.weeklyQty : breakdown.dailyQty,
+      BaseTargetAmount: baseAmount,
+      BaseTargetQty: baseQty,
+      CarryForwardAmount: carryForwardAmount,
+      CarryForwardQty: carryForwardQty,
+      TargetAmount: effectiveAmount,
+      TargetQty: effectiveQty,
       IsDerived: true,
       DerivedFromTargetID: sourceTarget.TargetID,
       DerivedFromPeriodType: sourceTarget.PeriodType,
     },
-    referenceDate
+    referenceDate,
+    cache
   )
 }
 
@@ -300,7 +472,8 @@ exports.getAllTargets = (filterOrCtx = {}, maybeCtx = {}) => {
   }
 
   const targets = salesTargetRepo.getAllTargets(queryFilter)
-  return targets.map((t) => hydrateTargetProgress(t))
+  const cache = createHydrationCache()
+  return targets.map((t) => hydrateTargetProgress(t, null, cache))
 }
 
 /**
@@ -349,8 +522,9 @@ exports.getMyActiveTargets = (referenceDateOrCtx = null, maybeCtx = {}) => {
   }
 
   const repId = Number(user.id)
+  const cache = createHydrationCache()
   const activeTargets = salesTargetRepo.getActiveTargetsForRep(repId, referenceDate)
-  const hydrated = activeTargets.map((t) => hydrateTargetProgress(t, referenceDate))
+  const hydrated = activeTargets.map((t) => hydrateTargetProgress(t, referenceDate, cache))
 
   const monthly = hydrated.find((t) => t.PeriodType === PERIOD_TYPES.MONTHLY && t.Category === "all") ||
                   hydrated.find((t) => t.PeriodType === PERIOD_TYPES.MONTHLY) || null
@@ -358,13 +532,14 @@ exports.getMyActiveTargets = (referenceDateOrCtx = null, maybeCtx = {}) => {
   const annually = hydrated.find((t) => t.PeriodType === PERIOD_TYPES.ANNUALLY && t.Category === "all") ||
                    hydrated.find((t) => t.PeriodType === PERIOD_TYPES.ANNUALLY) || null
 
-  // Equally divide the active monthly target (preferred) or annual target into daily and weekly quotas
+  // Equally divide the active monthly target (preferred) or annual target into daily and weekly quotas,
+  // carrying forward any unachieved cumulative shortfall from prior elapsed days/weeks.
   const derivationSource = monthly || annually
   const daily = derivationSource
-    ? buildDerivedTarget(derivationSource, PERIOD_TYPES.DAILY, referenceDate)
+    ? buildDerivedTarget(derivationSource, PERIOD_TYPES.DAILY, referenceDate, cache)
     : null
   const weekly = derivationSource
-    ? buildDerivedTarget(derivationSource, PERIOD_TYPES.WEEKLY, referenceDate)
+    ? buildDerivedTarget(derivationSource, PERIOD_TYPES.WEEKLY, referenceDate, cache)
     : null
 
   return {

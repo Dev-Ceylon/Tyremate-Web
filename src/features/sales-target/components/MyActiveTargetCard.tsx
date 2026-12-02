@@ -59,6 +59,10 @@ export function MyActiveTargetCard({ cadence, title, target }: MyActiveTargetCar
   const cappedPercentage = Math.min(target.AmountPercentage, 100)
   const daysLeft = target.DaysRemaining
   const surpassedAmount = Math.max(0, Math.round((target.ActualAmount - target.TargetAmount) * 100) / 100)
+  const carryForwardAmount = Number(target.CarryForwardAmount) || 0
+  const carryForwardQty = Number(target.CarryForwardQty) || 0
+  const hasCarryForward = carryForwardAmount > 0 || carryForwardQty > 0
+  const baseAmount = target.BaseTargetAmount ?? target.TargetAmount
   const derivedLabel = target.IsDerived
     ? target.DerivedFromPeriodType === "annually"
       ? "Auto-divided from Annual"
@@ -103,6 +107,19 @@ export function MyActiveTargetCard({ cadence, title, target }: MyActiveTargetCar
           Target Quota: <strong>{formatCurrency(target.TargetAmount)}</strong>
         </p>
 
+        {hasCarryForward && (
+          <div className="my-target-carry-box">
+            <span>
+              Includes{" "}
+              {carryForwardAmount > 0 ? `+${formatCurrency(carryForwardAmount)}` : ""}
+              {carryForwardAmount > 0 && carryForwardQty > 0 ? " & " : ""}
+              {carryForwardQty > 0 ? `+${carryForwardQty} units` : ""}{" "}
+              carried forward from unachieved prior {cadence === "daily" ? "days" : cadence === "weekly" ? "weeks" : cadence === "monthly" ? "months" : "years"}
+              {carryForwardAmount > 0 ? ` (Base: ${formatCurrency(baseAmount)})` : ""}
+            </span>
+          </div>
+        )}
+
         {/* Visual Progress Bar */}
         <progress
           className={`target-stat-progress-bar${isAchieved ? " is-achieved" : ""}`}
@@ -131,6 +148,11 @@ export function MyActiveTargetCard({ cadence, title, target }: MyActiveTargetCar
           {derivedLabel && (
             <span className="my-target-pill my-target-pill-derived">
               {derivedLabel}
+            </span>
+          )}
+          {hasCarryForward && (
+            <span className="my-target-pill my-target-pill-carry">
+              Carry-Forward Active
             </span>
           )}
           <span className="my-target-pill">
