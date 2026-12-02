@@ -208,4 +208,75 @@ describe("Admin vs SuperAdmin Role and Permissions RBAC", () => {
       process.env.NODE_ENV = originalNodeEnv
     }
   })
+
+  it("wipes foreign-key linked data cleanly even when driver enforces PRAGMA foreign_keys = ON on transaction begin (Turso/libSQL parity)", async () => {
+    const driver = await createSqlJsDriver()
+    // Simulate LibsqlDriver.begin(), which opens a fresh Hrana stream with PRAGMA foreign_keys = ON
+    // regardless of any earlier standalone PRAGMA foreign_keys = OFF call.
+    const originalBegin = driver.begin.bind(driver)
+    driver.begin = () => {
+      driver.query("PRAGMA foreign_keys = ON", [])
+      originalBegin()
+    }
+
+    const backend = await bootBackend(driver)
+    await backend.login("superadmin", "1234")
+
+    // Populate master data + opening stock (many parent/child FK chains across tyres, batteries, branches, locations)
+    await backend.invoke("admin:seedSampleData", { includeStock: true })
+
+    // Also add an ON DELETE RESTRICT link (WalkinCustomer <- SOWalkinLink) + SO + SalesTargets
+    const reps = await backend.invoke("salesTarget:getSalesReps")
+    const rep = reps[0]
+    await backend.invoke("salesTarget:create", {
+      SalesRepID: rep.id,
+      PeriodType: "monthly",
+      TargetAmount: 250000,
+      Category: "all",
+    })
+
+    const customer = (backend.db.prepare("SELECT CustomerID FROM CustomerM LIMIT 1").get() as any)
+    const tyre = (backend.db.prepare("SELECT Id FROM TyreM LIMIT 1").get() as any)
+
+    const so = await backend.invoke("so:create", {
+      Date: "2026-12-01",
+      Category: "tyre",
+      CustomerID: customer.CustomerID,
+      SalesRepID: rep.id,
+      IsAdminApproved: 1,
+      IsCompleted: 0,
+    })
+    await backend.invoke("soTyres:create", {
+      SoID: so.SoID,
+      TyreID: tyre.Id,
+      Price: 25000,
+      Discount: 0,
+      Qty: 2,
+      IsAdminApproved: 1,
+    })
+
+    const walkin = backend.db
+      .prepare("INSERT INTO WalkinCustomer (CustomerName, CustomerPhone, CustomerAddress) VALUES (?, ?, ?)")
+      .run("Walkin Test", "0771234567", "Kandy")
+    backend.db
+      .prepare("INSERT INTO SOWalkinLink (SoID, WalkinCustomerID) VALUES (?, ?)")
+      .run(so.SoID, walkin.lastInsertRowid)
+
+    // Wipe all data -> must succeed without FOREIGN KEY constraint failed
+    const wipeResult = await backend.invoke("admin:wipeAllData")
+    expect(wipeResult.success).toBe(true)
+    expect(wipeResult.tablesWiped).toBeGreaterThan(0)
+
+    // Verify child and parent business tables are completely empty
+    expect((backend.db.prepare("SELECT COUNT(*) AS c FROM SO").get() as any).c).toBe(0)
+    expect((backend.db.prepare("SELECT COUNT(*) AS c FROM WalkinCustomer").get() as any).c).toBe(0)
+    expect((backend.db.prepare("SELECT COUNT(*) AS c FROM CustomerM").get() as any).c).toBe(0)
+    expect((backend.db.prepare("SELECT COUNT(*) AS c FROM BatteryM").get() as any).c).toBe(0)
+    expect((backend.db.prepare("SELECT COUNT(*) AS c FROM SalesTargets").get() as any).c).toBe(0)
+
+    // Verify migrations and default system records remain intact
+    expect((backend.db.prepare("SELECT COUNT(*) AS c FROM schema_migrations").get() as any).c).toBeGreaterThan(0)
+    expect(backend.db.prepare("SELECT * FROM users WHERE username = 'superadmin'").get()).toBeDefined()
+    expect(backend.db.prepare("SELECT * FROM users WHERE username = 'admin'").get()).toBeDefined()
+  })
 })

@@ -69,8 +69,9 @@ exports.wipeAllData = async (user, options = {}) => {
 
   repo.setForeignKeys(false)
   try {
+    const preserved = new Set(["schema_migrations", "schema_repeatable_migrations"])
     const allTables = repo.getUserTableNames()
-    const tablesToWipe = allTables.filter((name) => name !== "schema_migrations")
+    const tablesToWipe = allTables.filter((name) => !preserved.has(name))
 
     repo.wipeTables(tablesToWipe)
 
