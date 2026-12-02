@@ -127,8 +127,8 @@ export function SalesRepHomeTargets() {
               </div>
               <p className="sales-rep-empty-title">No Active Targets Assigned</p>
               <p className="sales-rep-empty-desc">
-                Your sales manager has not assigned any active quotas for today or this month.
-                New targets assigned to you will track here in real time.
+                Your sales manager has not assigned any active monthly or annual quotas yet.
+                Once assigned, your monthly, annual, weekly, and daily quotas will track here in real time.
               </p>
               <Link className="secondary-action" to="/my-targets">
                 Check Target History

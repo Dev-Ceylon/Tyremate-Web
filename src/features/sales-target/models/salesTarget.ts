@@ -1,4 +1,6 @@
-export type PeriodType = "daily" | "weekly" | "monthly" | "annually"
+export type AssignablePeriodType = "monthly" | "annually"
+
+export type PeriodType = "daily" | "weekly" | AssignablePeriodType
 
 export type TargetCategory = "all" | "tyre" | "battery"
 
@@ -31,11 +33,20 @@ export interface SalesTargetRecord {
   DaysRemaining: number
   Status: TargetStatus
   IsAchieved: number
+  // Equally divided breakdown & derivation metadata
+  PeriodDays?: number
+  DerivedWeeklyAmount?: number
+  DerivedWeeklyQty?: number
+  DerivedDailyAmount?: number
+  DerivedDailyQty?: number
+  IsDerived?: boolean
+  DerivedFromTargetID?: number | null
+  DerivedFromPeriodType?: AssignablePeriodType | null
 }
 
 export interface SalesTargetPayload {
   SalesRepID: number
-  PeriodType: PeriodType
+  PeriodType: AssignablePeriodType
   StartDate?: string
   EndDate?: string
   TargetAmount: number
@@ -55,7 +66,7 @@ export interface SalesTargetUpdatePayload {
 
 export interface SalesTargetFilter {
   repId?: number
-  periodType?: PeriodType
+  periodType?: AssignablePeriodType
   category?: TargetCategory
   activeOnly?: boolean | string
   startDate?: string

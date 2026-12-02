@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { salesTargetClient } from "../services/salesTargetClient"
-import type { ActiveTargetsMap, PeriodType, SalesTargetRecord } from "../models/salesTarget"
+import type { ActiveTargetsMap, AssignablePeriodType, SalesTargetRecord } from "../models/salesTarget"
 
 export interface MyTargetSummary {
   hasAnyActive: boolean
@@ -20,7 +20,7 @@ export function useMyTargets() {
   const [historyTargets, setHistoryTargets] = useState<SalesTargetRecord[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [selectedCadence, setSelectedCadence] = useState<PeriodType | "all">("all")
+  const [selectedCadence, setSelectedCadence] = useState<AssignablePeriodType | "all">("all")
 
   const loadData = useCallback(async () => {
     setLoading(true)

@@ -8,10 +8,51 @@ const PERIOD_TYPES = {
   ANNUALLY: "annually",
 }
 
+const ASSIGNABLE_PERIOD_TYPES = {
+  MONTHLY: "monthly",
+  ANNUALLY: "annually",
+}
+
 const CATEGORIES = {
   ALL: "all",
   TYRE: "tyre",
   BATTERY: "battery",
+}
+
+function round2(value) {
+  return Math.round((Number(value) || 0) * 100) / 100
+}
+
+/**
+ * Calculates the inclusive number of calendar days between two YYYY-MM-DD dates (DST-safe).
+ */
+function calculatePeriodDays(startDate, endDate) {
+  if (!startDate || !endDate) return 1
+  const [sy, sm, sd] = String(startDate).split("-").map(Number)
+  const [ey, em, ed] = String(endDate).split("-").map(Number)
+  const startUtc = Date.UTC(sy, sm - 1, sd)
+  const endUtc = Date.UTC(ey, em - 1, ed)
+  if (Number.isNaN(startUtc) || Number.isNaN(endUtc) || endUtc < startUtc) return 1
+  return Math.round((endUtc - startUtc) / (1000 * 60 * 60 * 24)) + 1
+}
+
+/**
+ * Equally divides a monthly or annual target into daily and weekly quotas
+ * based on the total inclusive calendar days in the target period.
+ */
+function computeDerivedBreakdown(target) {
+  const totalDays = calculatePeriodDays(target.StartDate, target.EndDate)
+  const targetAmount = Number(target.TargetAmount) || 0
+  const targetQty = Number(target.TargetQty) || 0
+  const weeklyDays = Math.min(7, totalDays)
+
+  return {
+    periodDays: totalDays,
+    dailyAmount: round2(targetAmount / totalDays),
+    weeklyAmount: round2((targetAmount / totalDays) * weeklyDays),
+    dailyQty: targetQty > 0 ? round2(targetQty / totalDays) : 0,
+    weeklyQty: targetQty > 0 ? round2((targetQty / totalDays) * weeklyDays) : 0,
+  }
 }
 
 /**
@@ -146,11 +187,11 @@ function hydrateTargetProgress(target, referenceDate = null) {
   const targetAmount = Number(target.TargetAmount) || 0
   const targetQty = Number(target.TargetQty) || 0
 
-  const achievedAmount = Math.round(actuals.actualAmount * 100) / 100
+  const achievedAmount = round2(actuals.actualAmount)
   const achievedQty = Number(actuals.actualQty) || 0
 
-  const remainingAmount = Math.max(0, Math.round((targetAmount - achievedAmount) * 100) / 100)
-  const remainingQty = Math.max(0, targetQty - achievedQty)
+  const remainingAmount = Math.max(0, round2(targetAmount - achievedAmount))
+  const remainingQty = Math.max(0, round2(targetQty - achievedQty))
 
   const amountPercentage = targetAmount > 0
     ? Math.min(100, Math.round((achievedAmount / targetAmount) * 1000) / 10)
@@ -176,6 +217,9 @@ function hydrateTargetProgress(target, referenceDate = null) {
   const diffTime = endD.getTime() - todayD.getTime()
   const daysRemaining = Math.max(0, Math.ceil(diffTime / (1000 * 60 * 60 * 24)))
 
+  const isDerived = Boolean(target.IsDerived)
+  const breakdown = isDerived ? null : computeDerivedBreakdown(target)
+
   return {
     ...target,
     TargetAmount: targetAmount,
@@ -190,7 +234,41 @@ function hydrateTargetProgress(target, referenceDate = null) {
     IsAchieved: isAchieved ? 1 : 0,
     Status: status,
     DaysRemaining: daysRemaining,
+    PeriodDays: breakdown ? breakdown.periodDays : calculatePeriodDays(target.StartDate, target.EndDate),
+    DerivedWeeklyAmount: breakdown ? breakdown.weeklyAmount : undefined,
+    DerivedWeeklyQty: breakdown ? breakdown.weeklyQty : undefined,
+    DerivedDailyAmount: breakdown ? breakdown.dailyAmount : undefined,
+    DerivedDailyQty: breakdown ? breakdown.dailyQty : undefined,
+    IsDerived: isDerived,
+    DerivedFromTargetID: target.DerivedFromTargetID || null,
+    DerivedFromPeriodType: target.DerivedFromPeriodType || null,
   }
+}
+
+/**
+ * Builds a virtual daily or weekly target equally divided from an active monthly or annual target,
+ * hydrated with live actual sales for today or the current ISO week.
+ */
+function buildDerivedTarget(sourceTarget, periodType, referenceDate = null) {
+  if (!sourceTarget) return null
+  const breakdown = computeDerivedBreakdown(sourceTarget)
+  const { startDate, endDate } = resolvePeriodDates(periodType, referenceDate)
+  const isWeekly = periodType === PERIOD_TYPES.WEEKLY
+
+  return hydrateTargetProgress(
+    {
+      ...sourceTarget,
+      PeriodType: periodType,
+      StartDate: startDate,
+      EndDate: endDate,
+      TargetAmount: isWeekly ? breakdown.weeklyAmount : breakdown.dailyAmount,
+      TargetQty: isWeekly ? breakdown.weeklyQty : breakdown.dailyQty,
+      IsDerived: true,
+      DerivedFromTargetID: sourceTarget.TargetID,
+      DerivedFromPeriodType: sourceTarget.PeriodType,
+    },
+    referenceDate
+  )
 }
 
 /**
@@ -274,18 +352,20 @@ exports.getMyActiveTargets = (referenceDateOrCtx = null, maybeCtx = {}) => {
   const activeTargets = salesTargetRepo.getActiveTargetsForRep(repId, referenceDate)
   const hydrated = activeTargets.map((t) => hydrateTargetProgress(t, referenceDate))
 
-  // Group by period type for convenient dashboard card rendering
-  const daily = hydrated.find((t) => t.PeriodType === PERIOD_TYPES.DAILY && t.Category === "all") ||
-                hydrated.find((t) => t.PeriodType === PERIOD_TYPES.DAILY) || null
-
-  const weekly = hydrated.find((t) => t.PeriodType === PERIOD_TYPES.WEEKLY && t.Category === "all") ||
-                 hydrated.find((t) => t.PeriodType === PERIOD_TYPES.WEEKLY) || null
-
   const monthly = hydrated.find((t) => t.PeriodType === PERIOD_TYPES.MONTHLY && t.Category === "all") ||
                   hydrated.find((t) => t.PeriodType === PERIOD_TYPES.MONTHLY) || null
 
   const annually = hydrated.find((t) => t.PeriodType === PERIOD_TYPES.ANNUALLY && t.Category === "all") ||
                    hydrated.find((t) => t.PeriodType === PERIOD_TYPES.ANNUALLY) || null
+
+  // Equally divide the active monthly target (preferred) or annual target into daily and weekly quotas
+  const derivationSource = monthly || annually
+  const daily = derivationSource
+    ? buildDerivedTarget(derivationSource, PERIOD_TYPES.DAILY, referenceDate)
+    : null
+  const weekly = derivationSource
+    ? buildDerivedTarget(derivationSource, PERIOD_TYPES.WEEKLY, referenceDate)
+    : null
 
   return {
     daily,
@@ -315,8 +395,10 @@ exports.createTarget = (payload = {}, ctx = {}) => {
   }
 
   const periodType = (payload.PeriodType || "").toLowerCase()
-  if (!Object.values(PERIOD_TYPES).includes(periodType)) {
-    throw new Error(`PeriodType must be one of: ${Object.values(PERIOD_TYPES).join(", ")}`)
+  if (!Object.values(ASSIGNABLE_PERIOD_TYPES).includes(periodType)) {
+    throw new Error(
+      "Only 'monthly' and 'annually' targets can be assigned. Weekly and daily targets are automatically divided equally."
+    )
   }
 
   let startDate = payload.StartDate
@@ -385,14 +467,44 @@ exports.updateTarget = (id, payload = {}, ctx = {}) => {
     throw new Error("Sales target not found")
   }
 
+  const startDate = payload.StartDate !== undefined ? payload.StartDate : existing.StartDate
+  const endDate = payload.EndDate !== undefined ? payload.EndDate : existing.EndDate
+
+  if (startDate > endDate) {
+    throw new Error("StartDate cannot be after EndDate")
+  }
+
+  const category = payload.Category !== undefined ? String(payload.Category || "all").toLowerCase() : existing.Category
+  if (!Object.values(CATEGORIES).includes(category)) {
+    throw new Error(`Category must be one of: ${Object.values(CATEGORIES).join(", ")}`)
+  }
+
   const targetAmount = payload.TargetAmount !== undefined ? Number(payload.TargetAmount) : existing.TargetAmount
-  const targetQty = payload.TargetQty !== undefined ? Number(payload.TargetQty) : existing.TargetQty
+  const targetQty = payload.TargetQty !== undefined ? (payload.TargetQty === null ? 0 : Number(payload.TargetQty)) : existing.TargetQty
 
   if (targetAmount < 0 || targetQty < 0) {
     throw new Error("Target amount and quantity must be non-negative numbers")
   }
 
+  if (targetAmount === 0 && targetQty === 0) {
+    throw new Error("At least a target revenue amount or target quantity must be specified")
+  }
+
+  const duplicate = salesTargetRepo.findDuplicateTarget(
+    existing.SalesRepID,
+    existing.PeriodType,
+    startDate,
+    category,
+    targetId
+  )
+  if (duplicate) {
+    throw new Error(`A ${existing.PeriodType} target for this representative (${category}) already exists starting on ${startDate}`)
+  }
+
   const updated = salesTargetRepo.updateTarget(targetId, {
+    StartDate: startDate,
+    EndDate: endDate,
+    Category: category,
     TargetAmount: targetAmount,
     TargetQty: targetQty,
     Notes: payload.Notes !== undefined ? payload.Notes : existing.Notes,
@@ -427,5 +539,8 @@ exports.getSalesReps = () => {
 }
 
 exports.resolvePeriodDates = resolvePeriodDates
+exports.calculatePeriodDays = calculatePeriodDays
+exports.computeDerivedBreakdown = computeDerivedBreakdown
 exports.PERIOD_TYPES = PERIOD_TYPES
+exports.ASSIGNABLE_PERIOD_TYPES = ASSIGNABLE_PERIOD_TYPES
 exports.CATEGORIES = CATEGORIES

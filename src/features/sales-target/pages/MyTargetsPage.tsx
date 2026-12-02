@@ -6,12 +6,10 @@ import { useMyTargets } from "../hooks/useMyTargets"
 import { MyActiveTargetCard } from "../components/MyActiveTargetCard"
 import { MyTargetHistoryTable } from "../components/MyTargetHistoryTable"
 import { LoadingState } from "../../../shared/ui/progress"
-import type { PeriodType } from "../models/salesTarget"
+import type { AssignablePeriodType } from "../models/salesTarget"
 
-const TABS: Array<{ id: PeriodType | "all"; label: string }> = [
+const TABS: Array<{ id: AssignablePeriodType | "all"; label: string }> = [
   { id: "all", label: "All Quotas" },
-  { id: "daily", label: "Daily" },
-  { id: "weekly", label: "Weekly" },
   { id: "monthly", label: "Monthly" },
   { id: "annually", label: "Annually" },
 ]
@@ -49,7 +47,7 @@ export default function MyTargetsPage() {
           <p className="eyebrow">Personal Performance Dashboard</p>
           <h1>My Sales Targets</h1>
           <p className="hero-text">
-            Track your assigned daily, weekly, monthly, and annual sales goals in real time.
+            Track your assigned monthly and annual sales goals along with your equally divided weekly and daily quotas in real time.
             Progress updates dynamically with each approved sales order.
           </p>
         </div>

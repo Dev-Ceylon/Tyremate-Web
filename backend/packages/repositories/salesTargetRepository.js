@@ -44,13 +44,19 @@ exports.updateTarget = (id, data) => {
     .prepare(`
       UPDATE SalesTargets
       SET
+        StartDate = COALESCE(?, StartDate),
+        EndDate = COALESCE(?, EndDate),
+        Category = COALESCE(?, Category),
         TargetAmount = COALESCE(?, TargetAmount),
         TargetQty = COALESCE(?, TargetQty),
-        Notes = COALESCE(?, Notes),
+        Notes = ?,
         UpdatedAt = datetime('now', 'localtime')
       WHERE TargetID = ?
     `)
     .run(
+      data.StartDate !== undefined ? data.StartDate : null,
+      data.EndDate !== undefined ? data.EndDate : null,
+      data.Category !== undefined ? data.Category : null,
       data.TargetAmount !== undefined ? data.TargetAmount : null,
       data.TargetQty !== undefined ? data.TargetQty : null,
       data.Notes !== undefined ? data.Notes : null,
@@ -107,7 +113,7 @@ exports.findDuplicateTarget = (repId, periodType, startDate, category, excludeTa
 /**
  * Retrieves all sales targets matching optional filters.
  */
-exports.getAllTargets = ({ repId, periodType, category, fromDate, toDate } = {}) => {
+exports.getAllTargets = ({ repId, periodType, category, fromDate, toDate, activeOnly } = {}) => {
   const conditions = ["1=1"]
   const params = []
 
@@ -124,6 +130,13 @@ exports.getAllTargets = ({ repId, periodType, category, fromDate, toDate } = {})
   if (category && category !== "all") {
     conditions.push("t.Category = ?")
     params.push(category)
+  }
+
+  if (activeOnly === true || activeOnly === "true" || activeOnly === 1) {
+    const today = formatLocalDate(new Date())
+    conditions.push("t.StartDate <= ?")
+    conditions.push("t.EndDate >= ?")
+    params.push(today, today)
   }
 
   if (fromDate) {

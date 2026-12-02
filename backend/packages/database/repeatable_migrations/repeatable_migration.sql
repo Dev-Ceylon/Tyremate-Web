@@ -82,7 +82,7 @@ CREATE INDEX IF NOT EXISTS idx_inquiry_sales_rep ON Inquiry (SalesRepID);
 CREATE TABLE IF NOT EXISTS SalesTargets (
   TargetID INTEGER PRIMARY KEY AUTOINCREMENT,
   SalesRepID INTEGER NOT NULL,
-  PeriodType TEXT NOT NULL CHECK (PeriodType IN ('daily', 'weekly', 'monthly', 'annually')),
+  PeriodType TEXT NOT NULL CHECK (PeriodType IN ('monthly', 'annually')),
   StartDate TEXT NOT NULL,
   EndDate TEXT NOT NULL,
   TargetAmount REAL NOT NULL DEFAULT 0,

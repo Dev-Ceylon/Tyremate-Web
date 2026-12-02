@@ -125,9 +125,14 @@ export function MyTargetHistoryTable({ targets }: MyTargetHistoryTableProps) {
 
                 {/* Target Revenue */}
                 <td>
-                  <span className="target-progress-val">
+                  <div className="target-progress-val">
                     {formatCurrency(t.TargetAmount)}
-                  </span>
+                  </div>
+                  {t.DerivedWeeklyAmount != null && t.DerivedDailyAmount != null && (
+                    <div className="target-derived-meta">
+                      Wk: {formatCurrency(t.DerivedWeeklyAmount)} &middot; Day: {formatCurrency(t.DerivedDailyAmount)}
+                    </div>
+                  )}
                 </td>
 
                 {/* Actual Revenue */}

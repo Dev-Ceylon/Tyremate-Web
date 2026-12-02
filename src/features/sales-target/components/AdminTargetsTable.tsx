@@ -169,6 +169,11 @@ export function AdminTargetsTable({ targets, onEdit, onDelete }: AdminTargetsTab
                         <span> ({formatCurrency(t.RemainingAmount)} left)</span>
                       )}
                     </div>
+                    {t.DerivedWeeklyAmount != null && t.DerivedDailyAmount != null && (
+                      <div className="target-derived-meta">
+                        Weekly: {formatCurrency(t.DerivedWeeklyAmount)} &middot; Daily: {formatCurrency(t.DerivedDailyAmount)}
+                      </div>
+                    )}
                   </div>
                 </td>
 

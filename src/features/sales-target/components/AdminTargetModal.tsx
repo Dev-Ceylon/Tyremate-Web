@@ -12,7 +12,7 @@ import {
 } from "lucide-react"
 import { AppModal } from "../../../shared/ui/modal/AppModal"
 import type {
-  PeriodType,
+  AssignablePeriodType,
   SalesRepUser,
   SalesTargetPayload,
   SalesTargetRecord,
@@ -35,22 +35,9 @@ function formatLocalDate(d: Date): string {
   return `${year}-${month}-${day}`
 }
 
-function calculateDefaultDates(period: PeriodType, refDate = new Date()): { start: string; end: string } {
+function calculateDefaultDates(period: AssignablePeriodType, refDate = new Date()): { start: string; end: string } {
   const d = new Date(refDate)
   switch (period) {
-    case "daily": {
-      const today = formatLocalDate(d)
-      return { start: today, end: today }
-    }
-    case "weekly": {
-      const day = d.getDay()
-      const diffToMon = (day === 0 ? -6 : 1) - day
-      const monday = new Date(d)
-      monday.setDate(d.getDate() + diffToMon)
-      const sunday = new Date(monday)
-      sunday.setDate(monday.getDate() + 6)
-      return { start: formatLocalDate(monday), end: formatLocalDate(sunday) }
-    }
     case "monthly": {
       const start = new Date(d.getFullYear(), d.getMonth(), 1)
       const end = new Date(d.getFullYear(), d.getMonth() + 1, 0)
@@ -66,11 +53,22 @@ function calculateDefaultDates(period: PeriodType, refDate = new Date()): { star
 
 function calculateDurationDays(start: string, end: string): number | null {
   if (!start || !end) return null
-  const s = new Date(start + "T00:00:00")
-  const e = new Date(end + "T00:00:00")
-  const diffTime = e.getTime() - s.getTime()
-  if (isNaN(diffTime) || diffTime < 0) return null
-  return Math.round(diffTime / (1000 * 60 * 60 * 24)) + 1
+  const [sy, sm, sd] = start.split("-").map(Number)
+  const [ey, em, ed] = end.split("-").map(Number)
+  const startUtc = Date.UTC(sy, sm - 1, sd)
+  const endUtc = Date.UTC(ey, em - 1, ed)
+  if (isNaN(startUtc) || isNaN(endUtc) || endUtc < startUtc) return null
+  return Math.round((endUtc - startUtc) / (1000 * 60 * 60 * 24)) + 1
+}
+
+function formatLkr(value: number): string {
+  return (
+    "Rs. " +
+    value.toLocaleString("en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })
+  )
 }
 
 export function AdminTargetModal({
@@ -83,7 +81,7 @@ export function AdminTargetModal({
   const isEdit = Boolean(editingTarget)
 
   const [salesRepId, setSalesRepId] = useState<number>(0)
-  const [periodType, setPeriodType] = useState<PeriodType>("monthly")
+  const [periodType, setPeriodType] = useState<AssignablePeriodType>("monthly")
   const [startDate, setStartDate] = useState<string>("")
   const [endDate, setEndDate] = useState<string>("")
   const [targetAmount, setTargetAmount] = useState<string>("")
@@ -102,7 +100,7 @@ export function AdminTargetModal({
 
     if (editingTarget) {
       setSalesRepId(editingTarget.SalesRepID)
-      setPeriodType(editingTarget.PeriodType)
+      setPeriodType(editingTarget.PeriodType === "annually" ? "annually" : "monthly")
       setStartDate(editingTarget.StartDate)
       setEndDate(editingTarget.EndDate)
       setTargetAmount(String(editingTarget.TargetAmount))
@@ -123,7 +121,7 @@ export function AdminTargetModal({
     }
   }, [isOpen, editingTarget, salesReps])
 
-  const handlePeriodChange = (newPeriod: PeriodType) => {
+  const handlePeriodChange = (newPeriod: AssignablePeriodType) => {
     setPeriodType(newPeriod)
     if (!isEdit) {
       const defaults = calculateDefaultDates(newPeriod)
@@ -137,13 +135,26 @@ export function AdminTargetModal({
   const formattedRevenuePreview = (() => {
     const num = parseFloat(targetAmount)
     if (isNaN(num) || num <= 0) return null
-    return (
-      "Rs. " +
-      num.toLocaleString("en-US", {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      })
-    )
+    return formatLkr(num)
+  })()
+
+  const derivedBreakdown = (() => {
+    const amountNum = parseFloat(targetAmount)
+    if (isNaN(amountNum) || amountNum <= 0 || !durationDays || durationDays <= 0) return null
+    const weeklyDays = Math.min(7, durationDays)
+    const dailyAmount = Math.round((amountNum / durationDays) * 100) / 100
+    const weeklyAmount = Math.round(((amountNum / durationDays) * weeklyDays) * 100) / 100
+    const qtyNum = targetQty.trim() !== "" ? parseInt(targetQty, 10) : 0
+    const hasQty = !isNaN(qtyNum) && qtyNum > 0
+    const dailyQty = hasQty ? Math.round((qtyNum / durationDays) * 100) / 100 : null
+    const weeklyQty = hasQty ? Math.round(((qtyNum / durationDays) * weeklyDays) * 100) / 100 : null
+    return {
+      dailyAmount,
+      weeklyAmount,
+      dailyQty,
+      weeklyQty,
+      durationDays,
+    }
   })()
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -222,8 +233,8 @@ export function AdminTargetModal({
         <div className="target-modal-intro">
           <p className="target-modal-subtitle">
             {isEdit
-              ? "Adjust quota targets, validity dates, or directives for this representative."
-              : "Define dynamic revenue quotas and optional volume targets. Attainment is tracked in real-time."}
+              ? "Adjust monthly or annual quota targets, validity dates, or directives. Weekly and daily targets update automatically."
+              : "Assign monthly or annual revenue quotas. Weekly and daily targets are divided equally and tracked in real-time."}
           </p>
         </div>
 
@@ -286,11 +297,9 @@ export function AdminTargetModal({
                 id="target-period"
                 className="target-modal-select"
                 value={periodType}
-                onChange={(e) => handlePeriodChange(e.target.value as PeriodType)}
+                onChange={(e) => handlePeriodChange(e.target.value as AssignablePeriodType)}
                 disabled={isEdit}
               >
-                <option value="daily">Daily</option>
-                <option value="weekly">Weekly</option>
                 <option value="monthly">Monthly</option>
                 <option value="annually">Annually</option>
               </select>
@@ -425,6 +434,43 @@ export function AdminTargetModal({
             </div>
           </div>
         </div>
+
+        {/* Equally Divided Weekly & Daily Breakdown Preview */}
+        {derivedBreakdown && (
+          <div className="target-breakdown-preview" aria-live="polite">
+            <div className="target-breakdown-header">
+              <span className="target-breakdown-title">Auto-Divided Quotas</span>
+              <span className="target-breakdown-meta">
+                Equally divided across {derivedBreakdown.durationDays}{" "}
+                {derivedBreakdown.durationDays === 1 ? "day" : "days"}
+              </span>
+            </div>
+            <div className="target-breakdown-grid">
+              <div className="target-breakdown-item">
+                <span className="target-breakdown-label">Weekly Target (7 days)</span>
+                <span className="target-breakdown-value">
+                  {formatLkr(derivedBreakdown.weeklyAmount)}
+                </span>
+                {derivedBreakdown.weeklyQty !== null && (
+                  <span className="target-breakdown-qty">
+                    {derivedBreakdown.weeklyQty.toLocaleString()} units / week
+                  </span>
+                )}
+              </div>
+              <div className="target-breakdown-item">
+                <span className="target-breakdown-label">Daily Target (per day)</span>
+                <span className="target-breakdown-value">
+                  {formatLkr(derivedBreakdown.dailyAmount)}
+                </span>
+                {derivedBreakdown.dailyQty !== null && (
+                  <span className="target-breakdown-qty">
+                    {derivedBreakdown.dailyQty.toLocaleString()} units / day
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Notes */}
         <div className="target-form-group">

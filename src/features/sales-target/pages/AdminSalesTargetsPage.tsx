@@ -106,8 +106,8 @@ export default function AdminSalesTargetsPage() {
           <p className="eyebrow">Sales Performance & Targets</p>
           <h1>Sales Targets Management</h1>
           <p className="hero-text">
-            Assign, monitor, and manage daily, weekly, monthly, and annual sales quotas for representatives.
-            Progress and attainment percentages reflect real-time approved orders.
+            Assign, monitor, and manage monthly and annual sales quotas for representatives.
+            Weekly and daily targets are automatically divided equally, and progress reflects real-time approved orders.
           </p>
         </div>
       </section>

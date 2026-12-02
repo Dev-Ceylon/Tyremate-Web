@@ -1,10 +1,11 @@
--- Sales Targets: allows administrators to assign daily, weekly, monthly,
--- and annual sales targets to sales representatives, tracking revenue goals,
--- unit quantities, and product category specifics.
+-- Sales Targets: allows administrators to assign monthly and annual sales
+-- targets to sales representatives, tracking revenue goals, unit quantities,
+-- and product category specifics. Weekly and daily targets are derived equally
+-- at runtime from the active monthly or annual target.
 CREATE TABLE IF NOT EXISTS SalesTargets (
   TargetID INTEGER PRIMARY KEY AUTOINCREMENT,
   SalesRepID INTEGER NOT NULL,
-  PeriodType TEXT NOT NULL CHECK (PeriodType IN ('daily', 'weekly', 'monthly', 'annually')),
+  PeriodType TEXT NOT NULL CHECK (PeriodType IN ('monthly', 'annually')),
   StartDate TEXT NOT NULL,
   EndDate TEXT NOT NULL,
   TargetAmount REAL NOT NULL DEFAULT 0,
