@@ -2,17 +2,20 @@ import React, { useMemo } from "react"
 import { Link } from "@/lib/router"
 import {
   ArrowRight,
+  Calendar,
   CheckCircle2,
   ClipboardList,
   Clock,
   FileText,
   Plus,
   RotateCw,
+  Target,
   TrendingUp,
 } from "lucide-react"
 import PermissionGate from "../../../shared/components/PermissionGate"
 import { LoadingState } from "../../../shared/ui/progress"
 import { Icons } from "../../../shared/ui/icons/icon"
+import { useAuthContext } from "../../auth/hooks/AuthProvider"
 import { useInquiryList } from "../../inquiry/hooks/useInquiryList"
 import type { InquiryRecord } from "../../inquiry/models/inquiry"
 import { SalesRepHomeTargets } from "../../sales-target/components/SalesRepHomeTargets"
@@ -47,8 +50,21 @@ function getInquiryStatusBadge(inquiry: InquiryRecord) {
   return <span className="status-badge status-pending">Open / Pending</span>
 }
 
+function formatTodayLabel(): string {
+  return new Date().toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  })
+}
+
 export function SalesRepWorkspace(_props: SalesRepWorkspaceProps = {}) {
+  const { user } = useAuthContext()
   const { inquiries, loading, error, refresh } = useInquiryList()
+
+  const repDisplayName = user?.displayName || user?.username || "Sales Rep"
+  const todayLabel = useMemo(() => formatTodayLabel(), [])
 
   const pipeline = useMemo(() => {
     const total = inquiries.length
@@ -73,29 +89,37 @@ export function SalesRepWorkspace(_props: SalesRepWorkspaceProps = {}) {
   }, [inquiries])
 
   return (
-    <>
-      <section className="page-header panel target-section-mb">
-        <div>
-          <p className="eyebrow">Sales Representative</p>
-          <h1>Sales Dashboard</h1>
+    <div className="sales-rep-workspace">
+      <section className="page-header panel sales-rep-hero target-section-mb">
+        <div className="sales-rep-hero-copy">
+          <div className="sales-rep-hero-meta">
+            <p className="eyebrow">Sales Representative</p>
+            <span className="sales-rep-date-pill">
+              <Calendar size={12} />
+              <span>{todayLabel}</span>
+            </span>
+          </div>
+          <h1>Welcome back, {repDisplayName}</h1>
           <p className="hero-text">
-            Welcome to TyreMate. Monitor your real-time target quotas, create and track customer
-            inquiries, and follow up on quotes.
+            Monitor your real-time target quotas, log customer inquiries, and follow up on quotes.
           </p>
         </div>
 
-        <div className="header-actions">
+        <div className="header-actions sales-rep-hero-actions">
           <PermissionGate permission="inquiry.create">
-            <Link className="primary-action" to="/inquiries/new">
-              + New Inquiry
+            <Link className="primary-action sales-rep-hero-primary" to="/inquiries/new">
+              <Plus size={16} />
+              <span>New Inquiry</span>
             </Link>
           </PermissionGate>
-          <Link className="secondary-action" to="/inquiries">
-            View Inquiries
+          <Link className="secondary-action sales-rep-hero-secondary" to="/inquiries">
+            <ClipboardList size={15} />
+            <span>Inquiries</span>
           </Link>
           <PermissionGate permission="targets.view_own">
-            <Link className="secondary-action" to="/my-targets">
-              My Targets
+            <Link className="secondary-action sales-rep-hero-secondary" to="/my-targets">
+              <Target size={15} />
+              <span>My Targets</span>
             </Link>
           </PermissionGate>
         </div>
@@ -108,7 +132,7 @@ export function SalesRepWorkspace(_props: SalesRepWorkspaceProps = {}) {
 
       {/* Inquiry Pipeline Section */}
       <section className="inquiry-pipeline-card panel panel-strong target-section-mb">
-        <div className="table-panel-header">
+        <div className="table-panel-header sales-rep-section-header">
           <div>
             <p className="section-label">Inquiry Pipeline</p>
             <h2>Customer Inquiries</h2>
@@ -116,7 +140,7 @@ export function SalesRepWorkspace(_props: SalesRepWorkspaceProps = {}) {
               Track active customer quotes, monitor order conversions, and follow up on recent leads.
             </p>
           </div>
-          <div className="header-actions">
+          <div className="header-actions sales-rep-section-actions">
             <button
               type="button"
               className="secondary-action target-refresh-btn"
@@ -133,7 +157,7 @@ export function SalesRepWorkspace(_props: SalesRepWorkspaceProps = {}) {
                 <span>New Inquiry</span>
               </Link>
             </PermissionGate>
-            <Link className="secondary-action" to="/inquiries">
+            <Link className="secondary-action sales-rep-all-link-btn" to="/inquiries">
               <span>All Inquiries &rarr;</span>
             </Link>
           </div>
@@ -156,12 +180,12 @@ export function SalesRepWorkspace(_props: SalesRepWorkspaceProps = {}) {
                     <Clock size={18} />
                   </div>
                   {pipeline.open > 0 ? (
-                    <span className="status-badge status-pending">Needs Follow-up</span>
+                    <span className="status-badge status-pending">Follow-up</span>
                   ) : (
                     <span className="status-badge status-approved">All Clear</span>
                   )}
                 </div>
-                <span className="inquiry-kpi-label">Active / Open Inquiries</span>
+                <span className="inquiry-kpi-label">Active / Open</span>
                 <strong className="inquiry-kpi-value">{pipeline.open}</strong>
                 <p className="inquiry-kpi-desc">Pending quotation or Sales Order conversion.</p>
               </article>
@@ -171,9 +195,9 @@ export function SalesRepWorkspace(_props: SalesRepWorkspaceProps = {}) {
                   <div className="inquiry-kpi-icon inquiry-kpi-icon-converted">
                     <CheckCircle2 size={18} />
                   </div>
-                  <span className="status-badge status-approved">Sales Orders</span>
+                  <span className="status-badge status-approved">Orders</span>
                 </div>
-                <span className="inquiry-kpi-label">Converted to Orders</span>
+                <span className="inquiry-kpi-label">Converted</span>
                 <strong className="inquiry-kpi-value">{pipeline.converted}</strong>
                 <p className="inquiry-kpi-desc">Inquiries successfully turned into Sales Orders.</p>
               </article>
@@ -209,10 +233,10 @@ export function SalesRepWorkspace(_props: SalesRepWorkspaceProps = {}) {
                 <strong className="inquiry-kpi-value">{pipeline.total}</strong>
                 <div className="inquiry-kpi-category-row">
                   <span className="inquiry-kpi-cat-chip">
-                    <Icons.Tyre size={12} /> {pipeline.tyreCount} Tyres
+                    <Icons.Tyre size={12} /> {pipeline.tyreCount}
                   </span>
                   <span className="inquiry-kpi-cat-chip">
-                    <Icons.Battery size={12} /> {pipeline.batteryCount} Batteries
+                    <Icons.Battery size={12} /> {pipeline.batteryCount}
                   </span>
                 </div>
               </article>
@@ -305,7 +329,7 @@ export function SalesRepWorkspace(_props: SalesRepWorkspaceProps = {}) {
           </>
         )}
       </section>
-    </>
+    </div>
   )
 }
 
