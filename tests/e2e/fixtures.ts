@@ -38,22 +38,25 @@ async function simulateCloudinaryCdn(page: Page, log: ErrorLog) {
 }
 
 export const test = base.extend<{ errors: ErrorLog }>({
-  errors: async ({ page }, use) => {
-    const log: ErrorLog = { pageErrors: [], consoleErrors: [], cdnRequests: [] }
-    page.on("pageerror", (error) => log.pageErrors.push(error.message))
-    page.on("console", (msg) => {
-      if (msg.type() !== "error") return
-      const text = msg.text()
-      // Expected, user-visible failures (e.g. wrong password) are logged by the
-      // desktop renderer as IPC errors; network noise is not an app error.
-      if (/IPC error on channel|Failed to load resource|net::ERR_/i.test(text)) return
-      // Handled errors recorded by the backend error logger ("[channel] Error: ...").
-      if (/^\[[\w:.-]+\] /.test(text)) return
-      log.consoleErrors.push(text)
-    })
-    await simulateCloudinaryCdn(page, log)
-    await use(log)
-  },
+  errors: [
+    async ({ page }, use) => {
+      const log: ErrorLog = { pageErrors: [], consoleErrors: [], cdnRequests: [] }
+      page.on("pageerror", (error) => log.pageErrors.push(error.message))
+      page.on("console", (msg) => {
+        if (msg.type() !== "error") return
+        const text = msg.text()
+        // Expected, user-visible failures (e.g. wrong password) are logged by the
+        // desktop renderer as IPC errors; network noise is not an app error.
+        if (/IPC error on channel|Failed to load resource|net::ERR_/i.test(text)) return
+        // Handled errors recorded by the backend error logger ("[channel] Error: ...").
+        if (/^\[[\w:.-]+\] /.test(text)) return
+        log.consoleErrors.push(text)
+      })
+      await simulateCloudinaryCdn(page, log)
+      await use(log)
+    },
+    { auto: true },
+  ],
 })
 
 export { expect }

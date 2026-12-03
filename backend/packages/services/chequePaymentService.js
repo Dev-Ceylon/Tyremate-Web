@@ -74,3 +74,42 @@ exports.getSoIdByChequeReminderId = (
 
   return result.SoID;
 };
+
+exports.getDagIdByChequeReminderId = (chequeReminderId) => {
+  const normalizedId = normalizePositiveId(chequeReminderId, "ChequeReminderID");
+  const result = chequePaymentRepo.getDagIdByChequeReminderId(normalizedId);
+  if (!result) {
+    throw new Error("DAG not found for the given cheque reminder");
+  }
+  return result.DAGID;
+};
+
+exports.getChequeReminderEntity = (chequeReminderId) => {
+  const normalizedId = normalizePositiveId(chequeReminderId, "ChequeReminderID");
+  const row = chequePaymentRepo.getChequeReminderEntityByReminderId(normalizedId);
+  if (!row) {
+    return null;
+  }
+  if (row.SoID) {
+    return {
+      entityType: "so",
+      soId: row.SoID,
+      entityId: row.SoID,
+    };
+  }
+  if (row.DAGID) {
+    return {
+      entityType: "dag",
+      dagId: row.DAGID,
+      entityId: row.DAGID,
+    };
+  }
+  if (row.OSID) {
+    return {
+      entityType: "other_service",
+      osId: row.OSID,
+      entityId: row.OSID,
+    };
+  }
+  return null;
+};

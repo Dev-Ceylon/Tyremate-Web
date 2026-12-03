@@ -84,6 +84,11 @@ exports.reminderTypeExists = (id) => {
   return !!row;
 };
 
+exports.getReminderTypeIdByCode = (code) => {
+  const row = db.prepare("SELECT Id FROM ReminderTypes WHERE ReminderTypeCode = ?").get(code);
+  return row ? row.Id : null;
+};
+
 exports.getTodaysPendingReminders = () => {
   return db
     .prepare(

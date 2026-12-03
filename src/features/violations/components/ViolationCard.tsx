@@ -120,7 +120,7 @@ export function ViolationCard({ violation, onApprove, onViewDetails }: Violation
           {!isApprovedViolation && (
             <button
               className="primary-action"
-              onClick={() => violation.Id && window.confirm(`Approve this violation?`) && onApprove(violation.Id)}
+              onClick={() => violation.Id && window.confirm(`Approve this deviation?`) && onApprove(violation.Id)}
             >
               Approve
             </button>

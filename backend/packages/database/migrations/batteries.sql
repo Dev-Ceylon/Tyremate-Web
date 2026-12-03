@@ -167,8 +167,7 @@ CREATE TABLE IF NOT EXISTS PoBatterySuppliers (
   ExpectedDeliveryDate DATE,
   ActualDeliveryDate DATE,
   FOREIGN KEY (PoBatteriesID) REFERENCES POBatteries(ID),
-  FOREIGN KEY (SupplierID) REFERENCES SupplierM(SupplierID),
-  UNIQUE (PoBatteriesID, SupplierID)
+  FOREIGN KEY (SupplierID) REFERENCES SupplierM(SupplierID)
 );
 
 CREATE TABLE IF NOT EXISTS PoBatteryAllocations (

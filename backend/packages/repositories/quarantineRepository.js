@@ -8,8 +8,11 @@ exports.createQuarantineStock = (quarantineStock) => {
         SourceId,
         SourceLineId,
         TyreID,
+        BatteryID,
         StorageManagerID,
         StorageManagerBatchID,
+        BatteryStorageManagerID,
+        BatteryStorageManagerBatchID,
         SerialNo,
         Qty,
         UnitCost,
@@ -19,15 +22,18 @@ exports.createQuarantineStock = (quarantineStock) => {
         ReceivedBy,
         Notes
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `)
     .run(
       quarantineStock.SourceTypeId,
       quarantineStock.SourceId,
       quarantineStock.SourceLineId ?? null,
-      quarantineStock.TyreID,
+      quarantineStock.TyreID ?? null,
+      quarantineStock.BatteryID ?? null,
       quarantineStock.StorageManagerID ?? null,
       quarantineStock.StorageManagerBatchID ?? null,
+      quarantineStock.BatteryStorageManagerID ?? null,
+      quarantineStock.BatteryStorageManagerBatchID ?? null,
       quarantineStock.SerialNo ?? null,
       quarantineStock.Qty,
       quarantineStock.UnitCost ?? 0,
@@ -141,9 +147,11 @@ exports.createQuarantineMovement = (movement) => {
         MovedBy,
         Remarks,
         TargetStorageManagerID,
-        TargetStorageManagerBatchID
+        TargetStorageManagerBatchID,
+        TargetBatteryStorageManagerID,
+        TargetBatteryStorageManagerBatchID
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `)
     .run(
       movement.QuarantineID,
@@ -154,7 +162,9 @@ exports.createQuarantineMovement = (movement) => {
       movement.MovedBy ?? null,
       movement.Remarks ?? null,
       movement.TargetStorageManagerID ?? null,
-      movement.TargetStorageManagerBatchID ?? null
+      movement.TargetStorageManagerBatchID ?? null,
+      movement.TargetBatteryStorageManagerID ?? null,
+      movement.TargetBatteryStorageManagerBatchID ?? null
     )
 
   return exports.getQuarantineMovementById(result.lastInsertRowid)

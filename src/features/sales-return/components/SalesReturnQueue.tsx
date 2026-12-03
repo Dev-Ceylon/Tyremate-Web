@@ -11,11 +11,16 @@ export function SalesReturnQueue({ returns, onSelect }: Props) {
   return (
     <div className="table-scroll">
       <table className="product-table">
-        <thead><tr><th>Return</th><th>Date</th><th>Sales Order</th><th>Type</th><th className="text-right">Qty</th><th className="text-center">Status</th><th className="text-center">Actions</th></tr></thead>
+        <thead><tr><th>Return</th><th>Category</th><th>Date</th><th>Sales Order</th><th>Type</th><th className="text-right">Qty</th><th className="text-center">Status</th><th className="text-center">Actions</th></tr></thead>
         <tbody>
           {returns.map((item) => (
             <tr key={item.SalesReturnID}>
               <td className="mono-text">{item.ReturnNo}</td>
+              <td>
+                <span className={`status-badge ${item.Category === "battery" ? "type-badge-batteries" : "type-badge-tyres"}`}>
+                  {item.Category === "battery" ? "Battery" : "Tyre"}
+                </span>
+              </td>
               <td className="secondary-text">{item.RequestedDate?.slice(0, 10) || "—"}</td>
               <td className="mono-text">SO-{item.SoID}{item.InvoiceID ? <div className="secondary-text">Invoice #{item.InvoiceID}</div> : null}</td>
               <td>{item.ReturnTypeName || item.ReturnTypeCode || "—"}</td>

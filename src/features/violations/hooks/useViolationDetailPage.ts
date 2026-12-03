@@ -1,5 +1,6 @@
 import { useState, useCallback, useMemo, useEffect } from "react";
 import { useNavigate, useParams } from "@/lib/router";
+import { useToast } from "../../../shared/ui/toast/ToastProvider";
 import { violationService } from "../services/violationService";
 import type { ViolationGroup } from "../models/violation";
 import {
@@ -11,6 +12,7 @@ import {
 interface UseViolationDetailPageReturn {
   violation: ViolationGroup | null;
   loading: boolean;
+  submitting: boolean;
   error: string | null;
   isPending: boolean;
   isFSFO: boolean;
@@ -33,18 +35,20 @@ interface UseViolationDetailPageReturn {
 
 export function useViolationDetailPage(violationId?: number): UseViolationDetailPageReturn {
   const navigate = useNavigate();
+  const { showToast } = useToast();
   const params = useParams<{ violationId: string }>();
   const resolvedViolationId = violationId ?? (params.violationId ? Number(params.violationId) : NaN);
 
   const [violation, setViolation] = useState<ViolationGroup | null>(null);
   const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showRejectModal, setShowRejectModal] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
 
   const load = useCallback(async () => {
     if (isNaN(resolvedViolationId)) {
-      setError("Invalid violation ID");
+      setError("Invalid deviation ID");
       setLoading(false);
       return;
     }
@@ -54,7 +58,7 @@ export function useViolationDetailPage(violationId?: number): UseViolationDetail
       const data = await violationService.getById(resolvedViolationId);
       setViolation(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load violation");
+      setError(err instanceof Error ? err.message : "Failed to load deviation");
     } finally {
       setLoading(false);
     }
@@ -112,33 +116,60 @@ export function useViolationDetailPage(violationId?: number): UseViolationDetail
 
   const handleApprove = useCallback(async () => {
     if (!violation) return;
+    setSubmitting(true);
     try {
       await violationService.approve(violation.Id);
-      navigate("/violations");
+      showToast({
+        variant: "success",
+        title: "Deviation Approved",
+        message: `Policy deviation #${violation.Id} was approved successfully.`,
+      });
+      navigate("/deviations");
     } catch (err) {
       console.error("Failed to approve:", err);
-      alert("Failed to approve violation");
+      showToast({
+        variant: "error",
+        title: "Approval Failed",
+        message: err instanceof Error ? err.message : "Failed to approve deviation",
+      });
+    } finally {
+      setSubmitting(false);
     }
-  }, [violation, navigate]);
+  }, [violation, navigate, showToast]);
 
   const handleReject = useCallback(async (id: number, reason: string) => {
+    setSubmitting(true);
     try {
       await violationService.reject(id, reason);
       setShowRejectModal(false);
       setRejectReason("");
-      navigate("/violations");
+      showToast({
+        variant: "info",
+        title: "Deviation Rejected",
+        message: `Policy deviation #${id} was rejected.`,
+      });
+      navigate("/deviations");
     } catch (err) {
       console.error("Failed to reject:", err);
-      alert("Failed to reject violation");
+      showToast({
+        variant: "error",
+        title: "Rejection Failed",
+        message: err instanceof Error ? err.message : "Failed to reject deviation",
+      });
+    } finally {
+      setSubmitting(false);
     }
-  }, [navigate]);
+  }, [navigate, showToast]);
 
   const formatMoney = (amount: number) => {
-    return new Intl.NumberFormat("en-LK", {
-      style: "currency",
-      currency: "LKR",
-      minimumFractionDigits: 2,
-    }).format(amount);
+    const val = Number(amount || 0);
+    return (
+      "Rs. " +
+      val.toLocaleString("en-US", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })
+    );
   };
 
   const formatDate = (dateString: string | null | undefined) => {
@@ -153,6 +184,7 @@ export function useViolationDetailPage(violationId?: number): UseViolationDetail
   return {
     violation,
     loading,
+    submitting,
     error,
     isPending,
     isFSFO,

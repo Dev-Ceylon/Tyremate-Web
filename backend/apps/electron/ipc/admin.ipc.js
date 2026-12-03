@@ -3,11 +3,7 @@
 // restore, copy between databases) run in the worker host itself.
 const appSettingsService = require("../../../packages/services/appSettingsService")
 const userAdminService = require("../../../packages/services/userAdminService")
-const { runMasterDataSeed, runDevMasterDataFeed } = require("../../../packages/database/masterDataSeeder")
-const { getMigrationStatus } = require("../../../packages/database/migrationRunner")
-const { MIGRATIONS } = require("../../../platform/migrations.generated")
-const { getMigrationReport } = require("../../../platform/runtime")
-const db = require("../../../packages/database/connection")
+const adminDatabaseService = require("../../../packages/services/adminDatabaseService")
 const { sessionStore } = require("../auth/sessionStore")
 const { registerIpcHandler, registerServiceHandler } = require("./errorMiddleware")
 
@@ -35,33 +31,18 @@ registerIpcHandler("auth:changePassword", {}, async (_event, currentPassword, ne
 })
 
 registerIpcHandler("admin:getSchemaStatus", { permission: "settings.manage" }, () => {
-  const migrations = getMigrationStatus(db, MIGRATIONS)
-  const tables = db
-    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
-    .all()
-    .map((row) => row.name)
-  const report = getMigrationReport()
-  return {
-    migrations,
-    pending: migrations.filter((m) => !m.applied).length,
-    tables,
-    lastRun: { applied: report.applied || [], failed: report.failed || [] },
-  }
+  return adminDatabaseService.getSchemaStatus()
 })
 
 registerIpcHandler("admin:getTableCounts", { permission: "settings.manage" }, () => {
-  const tables = db
-    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
-    .all()
-    .map((row) => row.name)
-  return tables.map((name) => ({
-    name,
-    rows: db.prepare(`SELECT COUNT(*) AS c FROM "${name.replace(/"/g, '""')}"`).get().c,
-  }))
+  return adminDatabaseService.getTableCounts()
 })
 
 registerIpcHandler("admin:seedSampleData", { permission: "settings.manage" }, async (_event, options = {}) => {
-  const master = await runMasterDataSeed({ force: true })
-  const stock = options.includeStock ? await runDevMasterDataFeed({ force: true }) : null
-  return { master, stock }
+  return adminDatabaseService.seedSampleData(options)
+})
+
+registerIpcHandler("admin:wipeAllData", { auth: true, allowWhenLocked: true }, async (_event, options = {}) => {
+  const user = sessionStore.getUser()
+  return adminDatabaseService.wipeAllData(user, options)
 })

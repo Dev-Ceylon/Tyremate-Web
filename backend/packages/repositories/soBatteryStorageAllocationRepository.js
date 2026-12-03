@@ -38,7 +38,14 @@ exports.getAllocationsBySoBatteryId = (soBatteryId) => {
         COALESCE(bl.LocationCode, sl.LocationCode, '') AS LocationCode,
         bsmb.BatchCode,
         bsmb.ExpiryDate,
-        COALESCE((SELECT SUM(srb.Qty) FROM SoReturnBatteries srb WHERE srb.SoBatteryStorageAllocationID = a.Id), 0) AS ReturnedQty
+        COALESCE((SELECT SUM(srb.Qty) FROM SoReturnBatteries srb WHERE srb.SoBatteryStorageAllocationID = a.Id AND srb.SalesReturnID IS NULL), 0) +
+        COALESCE((
+          SELECT SUM(srl.ReturnedQty)
+          FROM SalesReturnLine srl
+          INNER JOIN SalesReturn sr ON sr.SalesReturnID = srl.SalesReturnID
+          INNER JOIN SalesReturnStatusM srs ON srs.Id = sr.StatusId
+          WHERE srl.BatteryAllocationID = a.Id AND srs.StatusCode NOT IN ('REJECTED', 'CANCELLED')
+        ), 0) AS ReturnedQty
       FROM SoBatteryStorageAllocation a
       LEFT JOIN BatteryStorageManager bsm ON bsm.Id = a.BatteryStorageManagerID
       LEFT JOIN BatteryLocationM bl ON bl.Id = bsm.LocationID
@@ -72,7 +79,14 @@ exports.getAllocationsBySoId = (soId) => {
         b.Model,
         b.Capacity,
         b.Voltage,
-        COALESCE((SELECT SUM(srb.Qty) FROM SoReturnBatteries srb WHERE srb.SoBatteryStorageAllocationID = a.Id), 0) AS ReturnedQty
+        COALESCE((SELECT SUM(srb.Qty) FROM SoReturnBatteries srb WHERE srb.SoBatteryStorageAllocationID = a.Id AND srb.SalesReturnID IS NULL), 0) +
+        COALESCE((
+          SELECT SUM(srl.ReturnedQty)
+          FROM SalesReturnLine srl
+          INNER JOIN SalesReturn sr ON sr.SalesReturnID = srl.SalesReturnID
+          INNER JOIN SalesReturnStatusM srs ON srs.Id = sr.StatusId
+          WHERE srl.BatteryAllocationID = a.Id AND srs.StatusCode NOT IN ('REJECTED', 'CANCELLED')
+        ), 0) AS ReturnedQty
       FROM SoBatteryStorageAllocation a
       INNER JOIN SoBatteries sb ON sb.ID = a.SoBatteryID
       INNER JOIN BatteryM b ON b.Id = sb.BatteryID

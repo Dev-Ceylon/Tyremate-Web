@@ -39,12 +39,16 @@ function getCategoryName(category: string) {
 
 export function MyActiveTargetCard({ cadence, title, target }: MyActiveTargetCardProps) {
   if (!target) {
+    const emptyDesc =
+      cadence === "daily" || cadence === "weekly"
+        ? `Automatically divided once a monthly or annual target is assigned.`
+        : `No active ${cadence} target assigned for this period.`
     return (
       <div className="my-target-card panel panel-strong">
         <div className="my-target-empty-card">
           <p className="my-target-empty-cadence-title">{title}</p>
           <p className="my-target-empty-desc">
-            No active {cadence} target assigned for this period.
+            {emptyDesc}
           </p>
         </div>
       </div>
@@ -54,6 +58,16 @@ export function MyActiveTargetCard({ cadence, title, target }: MyActiveTargetCar
   const isAchieved = target.IsAchieved === 1 || target.Status === "achieved"
   const cappedPercentage = Math.min(target.AmountPercentage, 100)
   const daysLeft = target.DaysRemaining
+  const surpassedAmount = Math.max(0, Math.round((target.ActualAmount - target.TargetAmount) * 100) / 100)
+  const carryForwardAmount = Number(target.CarryForwardAmount) || 0
+  const carryForwardQty = Number(target.CarryForwardQty) || 0
+  const hasCarryForward = carryForwardAmount > 0 || carryForwardQty > 0
+  const baseAmount = target.BaseTargetAmount ?? target.TargetAmount
+  const derivedLabel = target.IsDerived
+    ? target.DerivedFromPeriodType === "annually"
+      ? "Auto-divided from Annual"
+      : "Auto-divided from Monthly"
+    : null
 
   return (
     <div className={`my-target-card panel panel-strong${isAchieved ? " is-achieved" : ""}`}>
@@ -93,6 +107,19 @@ export function MyActiveTargetCard({ cadence, title, target }: MyActiveTargetCar
           Target Quota: <strong>{formatCurrency(target.TargetAmount)}</strong>
         </p>
 
+        {hasCarryForward && (
+          <div className="my-target-carry-box">
+            <span>
+              Includes{" "}
+              {carryForwardAmount > 0 ? `+${formatCurrency(carryForwardAmount)}` : ""}
+              {carryForwardAmount > 0 && carryForwardQty > 0 ? " & " : ""}
+              {carryForwardQty > 0 ? `+${carryForwardQty} units` : ""}{" "}
+              carried forward from unachieved prior {cadence === "daily" ? "days" : cadence === "weekly" ? "weeks" : cadence === "monthly" ? "months" : "years"}
+              {carryForwardAmount > 0 ? ` (Base: ${formatCurrency(baseAmount)})` : ""}
+            </span>
+          </div>
+        )}
+
         {/* Visual Progress Bar */}
         <progress
           className={`target-stat-progress-bar${isAchieved ? " is-achieved" : ""}`}
@@ -105,7 +132,9 @@ export function MyActiveTargetCard({ cadence, title, target }: MyActiveTargetCar
         <div className={`my-target-remaining-box${isAchieved ? " is-achieved" : ""}`}>
           {isAchieved ? (
             <span>
-              Goal Achieved! Surpassed by {formatCurrency(Math.abs(target.RemainingAmount))}
+              {surpassedAmount > 0
+                ? `Goal Achieved! Surpassed by ${formatCurrency(surpassedAmount)}`
+                : "Goal Achieved!"}
             </span>
           ) : (
             <span>
@@ -116,6 +145,16 @@ export function MyActiveTargetCard({ cadence, title, target }: MyActiveTargetCar
 
         {/* Target Meta Indicators */}
         <div className="my-target-meta-row">
+          {derivedLabel && (
+            <span className="my-target-pill my-target-pill-derived">
+              {derivedLabel}
+            </span>
+          )}
+          {hasCarryForward && (
+            <span className="my-target-pill my-target-pill-carry">
+              Carry-Forward Active
+            </span>
+          )}
           <span className="my-target-pill">
             {getCategoryIcon(target.Category)}
             <span>{getCategoryName(target.Category)}</span>

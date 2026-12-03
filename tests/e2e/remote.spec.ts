@@ -39,7 +39,7 @@ test.describe("shared remote database (Turso / libSQL)", () => {
     await page.getByRole("link", { name: "Continue to sign in" }).click()
     await expect(page.getByText(/Database: Remote libSQL · 127\.0\.0\.1/)).toBeVisible()
 
-    await login(page)
+    await login(page, "superadmin", "1234")
     await api(page, `await window.api.customers.createCustomer({ CustomerCode: "", Name: "Remote Customer" })`)
     // The row is in the server's database file, not in the browser.
     expect(readRemote<{ Name: string }[]>("SELECT Name FROM CustomerM")).toEqual([{ Name: "Remote Customer" }])
@@ -71,7 +71,7 @@ test.describe("shared remote database (Turso / libSQL)", () => {
   })
 
   test("pushes the local database to a remote server and switches to it", async ({ page, errors }) => {
-    await login(page)
+    await login(page, "superadmin", "1234")
     await api(page, `await window.api.admin.seedSampleData({ includeStock: true })`)
     await page.goto("admin/")
     await page.getByLabel("Target database URL").fill(server.url)
@@ -101,7 +101,7 @@ test.describe("shared remote database (Turso / libSQL)", () => {
     await page.goto("login/")
     await expect(page.getByRole("heading", { name: "Cannot open the database" })).toBeVisible()
     await expect(page.getByText("Could not reach the database server")).toBeVisible()
-    await page.getByRole("link", { name: "Database settings" }).click()
+    await page.goto("setup/")
     await page.getByLabel(/This browser \(local\)/).check()
     await page.getByRole("button", { name: "Save & connect" }).click()
     await expect(page.getByTestId("db-status")).toHaveText("Connected")

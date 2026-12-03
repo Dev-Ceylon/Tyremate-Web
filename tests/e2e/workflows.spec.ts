@@ -171,7 +171,7 @@ test.describe("business workflows in the browser", () => {
       await route.fulfill(bytes ? { status: 200, body: bytes } : { status: 404, body: "" })
     })
 
-    await login(page)
+    await login(page, "superadmin", "1234")
     await page.goto("admin/?tab=storage")
     await page.getByLabel("Unsigned upload preset").fill("tyremate_receipts")
     await page.getByRole("button", { name: "Save settings" }).click()

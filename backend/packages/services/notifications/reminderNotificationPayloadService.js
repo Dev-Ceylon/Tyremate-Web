@@ -15,6 +15,8 @@ exports.buildNotificationPayload = (reminder) => {
   const customerName = isInquiryReminder ? reminder.inquiryDetails?.CustomerName : null;
   const isChequeReminder = reminder.ReminderTypeCode === REMINDER_TYPE_CODES.CHEQUE_FOLLOW_UP;
   const chequeSoId = isChequeReminder ? reminder.chequeDetails?.SoID : null;
+  const chequeDagId = isChequeReminder ? reminder.chequeDetails?.DagID : null;
+  const chequeOsId = isChequeReminder ? reminder.chequeDetails?.OsID : null;
   const isSoFollowUp = reminder.ReminderTypeCode === REMINDER_TYPE_CODES.SO_FOLLOW_UP;
   const soId = isSoFollowUp ? reminder.soDetails?.SoID : chequeSoId;
   const isTyreExpiry = reminder.ReminderTypeCode === REMINDER_TYPE_CODES.TYRE_EXPIRY;
@@ -33,8 +35,12 @@ exports.buildNotificationPayload = (reminder) => {
       : `Pending inquiry follow-up for inquiry ${inquiryId} on ${reminderDate}`;
   } else if (isSoFollowUp && soId) {
     description = `Pending SO follow-up for sales order ${soId} on ${reminderDate}`;
-  } else if (soId) {
+  } else if (isChequeReminder && soId) {
     description = `Pending cheque follow-up for sales order ${soId} on ${reminderDate}`;
+  } else if (isChequeReminder && chequeDagId) {
+    description = `Pending cheque follow-up for DAG #${chequeDagId} on ${reminderDate}`;
+  } else if (isChequeReminder && chequeOsId) {
+    description = `Pending cheque follow-up for other service #${chequeOsId} on ${reminderDate}`;
   } else if (isTyreExpiry && tyreExpiryDetails) {
     const tyreLabel = [
       tyreExpiryDetails.Brand,
@@ -89,9 +95,13 @@ exports.buildNotificationPayload = (reminder) => {
           ? `/storage-manager/batteries`
           : inquiryId
             ? `/inquiries/${inquiryId}`
-            : soId
-              ? `/sales-orders/${soId}`
-              : `/reminders/${reminder.ID}`;
+            : chequeDagId
+              ? `/dag/${chequeDagId}`
+              : chequeOsId
+                ? `/other-service/${chequeOsId}`
+                : soId
+                  ? `/sales-orders/${soId}`
+                  : `/reminders/${reminder.ID}`;
 
   return {
     code,

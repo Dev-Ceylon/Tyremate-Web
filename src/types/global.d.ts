@@ -121,7 +121,7 @@ import type { PoPendingCount } from "../features/purchase-order/models/purchaseO
 import type { CountRecord } from "../shared/models/common/count"
 import type { SalesTrendPoint } from "../shared/models/salesTrend"
 import type { StatusRecord } from "../shared/model/status"
-import type { DevTempLockStatus } from "../features/dev-temp-lock/models/devTempLock"
+import type { DevTempLockStatus, DevTempLockConfigPayload } from "../features/dev-temp-lock/models/devTempLock"
 import type { PrinterInfo } from "../shared/models/printer"
 import type {
   NotificationCrudPayload,
@@ -216,6 +216,7 @@ declare global {
     api: {
       devTempLock: {
         getStatus: () => Promise<DevTempLockStatus>
+        configure: (payload: DevTempLockConfigPayload) => Promise<DevTempLockStatus>
       }
       //products
       products: {
@@ -696,6 +697,20 @@ declare global {
         getSoIdByChequeReminderId(
           chequeReminderId: number
         ): Promise<number>;
+
+        getDagIdByChequeReminderId(
+          chequeReminderId: number
+        ): Promise<number>;
+
+        getEntityByChequeReminderId(
+          chequeReminderId: number
+        ): Promise<{
+          entityType: "so" | "dag" | "other_service";
+          entityId: number;
+          soId?: number;
+          dagId?: number;
+          osId?: number;
+        } | null>;
       };
 
       printer: {
@@ -771,6 +786,7 @@ declare global {
         getSchemaStatus: () => Promise<any>
         getTableCounts: () => Promise<{ name: string; rows: number }[]>
         seedSampleData: (options: { includeStock?: boolean }) => Promise<any>
+        wipeAllData: () => Promise<{ success: boolean; tablesWiped: number; message: string }>
       }
 
       // Sales Targets (salesTarget.ipc.js)

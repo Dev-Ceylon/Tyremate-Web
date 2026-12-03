@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import type {
   CompleteDagChequePaymentResult,
   DagContractorApprovalRecord,
@@ -65,6 +65,11 @@ export function useDagDetails(dagId: number | undefined): UseDagDetailsResult {
   const [issuingGatePass, setIssuingGatePass] = useState(false);
   const [markingArriving, setMarkingArriving] = useState(false);
   const [updatingDeliveryDate, setUpdatingDeliveryDate] = useState(false);
+  const initialLoadCompleteRef = useRef(false);
+
+  useEffect(() => {
+    initialLoadCompleteRef.current = false;
+  }, [dagId]);
 
   const fetchDagDetails = useCallback(async () => {
     if (dagId === undefined) {
@@ -76,12 +81,14 @@ export function useDagDetails(dagId: number | undefined): UseDagDetailsResult {
       return;
     }
 
-    setLoading(true);
+    const isInitialLoad = !initialLoadCompleteRef.current;
+    if (isInitialLoad) setLoading(true);
     setError(null);
     setNotFound(false);
 
     try {
       const data = await dagService.getDetailedDAGById(dagId);
+      initialLoadCompleteRef.current = true;
       if (data) {
         setDag(data);
       } else {
@@ -91,11 +98,15 @@ export function useDagDetails(dagId: number | undefined): UseDagDetailsResult {
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to load DAG details";
-      setError(message);
-      setDag(null);
-      setSerialInputs({});
+      if (isInitialLoad) {
+        setError(message);
+        setDag(null);
+        setSerialInputs({});
+      }
     } finally {
-      setLoading(false);
+      if (isInitialLoad) {
+        setLoading(false);
+      }
     }
   }, [dagId]);
 

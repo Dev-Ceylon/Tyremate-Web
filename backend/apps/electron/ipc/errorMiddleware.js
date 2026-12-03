@@ -57,7 +57,24 @@ function buildClientError(error, { channel, silent, user }) {
 function checkPermission(user, permission) {
   if (!user || !user.permissions) return false
   if (user.permissions.includes("god")) return true
+  if (Array.isArray(permission)) {
+    return permission.some((p) => user.permissions.includes(p))
+  }
   return user.permissions.includes(permission)
+}
+
+function isSuperAdmin(user) {
+  if (!user) return false
+  if (
+    Array.isArray(user.roles) &&
+    user.roles.some((r) => Number(r.roleId) === 0 || r.roleName === "Super Admin")
+  ) {
+    return true
+  }
+  if (Array.isArray(user.roleIds) && user.roleIds.some((id) => Number(id) === 0)) {
+    return true
+  }
+  return user.username === "superadmin"
 }
 
 function registerIpcHandler(channel, options = {}, fn) {
@@ -65,8 +82,9 @@ function registerIpcHandler(channel, options = {}, fn) {
 
   ipcMain.handle(channel, async (event, ...args) => {
     const user = sessionStore.getUser() ?? null
+    const superAdmin = isSuperAdmin(user)
 
-    if (!allowWhenLocked) {
+    if (!allowWhenLocked && !superAdmin) {
       try {
         if (devTempLockService.getStatus().locked) {
           throw new Error("This application is locked because its development access period has expired.")
@@ -85,7 +103,8 @@ function registerIpcHandler(channel, options = {}, fn) {
     }
 
     if (permission && !checkPermission(user, permission)) {
-      throw buildClientError(new ForbiddenError(`You do not have permission to perform this action (${permission})`), {
+      const permLabel = Array.isArray(permission) ? permission.join(" or ") : permission
+      throw buildClientError(new ForbiddenError(`You do not have permission to perform this action (${permLabel})`), {
         channel,
         silent: true,
         user,

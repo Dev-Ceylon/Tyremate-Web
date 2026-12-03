@@ -217,6 +217,7 @@ exports.createCreditNoteLine = (line) => {
       INSERT INTO CreditNoteLineM (
         CreditNoteID,
         TyreID,
+        BatteryID,
         Description,
         Qty,
         UnitPrice,
@@ -225,13 +226,15 @@ exports.createCreditNoteLine = (line) => {
         TaxAmount,
         LineAmount,
         TyreSerialNo,
-        AllocationId
+        AllocationId,
+        BatteryAllocationId
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `)
     .run(
       line.CreditNoteID,
       line.TyreID ?? null,
+      line.BatteryID ?? null,
       line.Description,
       line.Qty,
       line.UnitPrice ?? 0,
@@ -240,7 +243,8 @@ exports.createCreditNoteLine = (line) => {
       line.TaxAmount ?? 0,
       line.LineAmount ?? 0,
       line.TyreSerialNo ?? null,
-      line.AllocationId ?? null
+      line.AllocationId ?? null,
+      line.BatteryAllocationId ?? null
     )
 
   return exports.getCreditNoteLineById(result.lastInsertRowid)
@@ -251,11 +255,15 @@ exports.getCreditNoteLineById = (id) => {
     .prepare(`
       SELECT
         cnl.*,
-        t.Brand,
+        COALESCE(t.Brand, b.Brand) AS Brand,
         t.Size,
-        t.Pattern
+        t.Pattern,
+        b.Model,
+        b.Capacity,
+        b.Voltage
       FROM CreditNoteLineM cnl
       LEFT JOIN TyreM t ON t.Id = cnl.TyreID
+      LEFT JOIN BatteryM b ON b.Id = cnl.BatteryID
       WHERE cnl.CreditNoteLineID = ?
     `)
     .get(id)
@@ -266,11 +274,15 @@ exports.getCreditNoteLines = (creditNoteId) => {
     .prepare(`
       SELECT
         cnl.*,
-        t.Brand,
+        COALESCE(t.Brand, b.Brand) AS Brand,
         t.Size,
-        t.Pattern
+        t.Pattern,
+        b.Model,
+        b.Capacity,
+        b.Voltage
       FROM CreditNoteLineM cnl
       LEFT JOIN TyreM t ON t.Id = cnl.TyreID
+      LEFT JOIN BatteryM b ON b.Id = cnl.BatteryID
       WHERE cnl.CreditNoteID = ?
       ORDER BY cnl.CreditNoteLineID ASC
     `)

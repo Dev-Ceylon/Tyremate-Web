@@ -29,7 +29,7 @@ exports.getReservedReturnQtyByAllocationId = (allocationId, excludeSalesReturnId
   const excludeCurrentReturn = excludeSalesReturnId != null
   return db.prepare(`
     SELECT
-      (SELECT COALESCE(SUM(Qty), 0) FROM SoReturnTyres WHERE SoTyreStorageAllocationID = ?) +
+      (SELECT COALESCE(SUM(Qty), 0) FROM SoReturnTyres WHERE SoTyreStorageAllocationID = ? AND SalesReturnID IS NULL) +
       (SELECT COALESCE(SUM(srl.ReturnedQty), 0)
        FROM SalesReturnLine srl
        INNER JOIN SalesReturn sr ON sr.SalesReturnID = srl.SalesReturnID
@@ -39,6 +39,34 @@ exports.getReservedReturnQtyByAllocationId = (allocationId, excludeSalesReturnId
   `).get(...(excludeCurrentReturn
     ? [allocationId, allocationId, excludeSalesReturnId]
     : [allocationId, allocationId]))?.Qty ?? 0
+}
+
+exports.getReservedReturnQtyBySoBatteryId = (soBatteryId, excludeSalesReturnId = null) => {
+  const excludeCurrentReturn = excludeSalesReturnId != null
+  return db.prepare(`
+    SELECT COALESCE(SUM(srl.ReturnedQty), 0) AS Qty
+    FROM SalesReturnLine srl
+    INNER JOIN SalesReturn sr ON sr.SalesReturnID = srl.SalesReturnID
+    INNER JOIN SalesReturnStatusM srs ON srs.Id = sr.StatusId
+    WHERE srl.SoBatteryID = ? AND srs.StatusCode NOT IN ('REJECTED', 'CANCELLED')
+    ${excludeCurrentReturn ? "AND sr.SalesReturnID != ?" : ""}
+  `).get(...(excludeCurrentReturn ? [soBatteryId, excludeSalesReturnId] : [soBatteryId]))?.Qty ?? 0
+}
+
+exports.getReservedReturnQtyByBatteryAllocationId = (batteryAllocationId, excludeSalesReturnId = null) => {
+  const excludeCurrentReturn = excludeSalesReturnId != null
+  return db.prepare(`
+    SELECT
+      (SELECT COALESCE(SUM(Qty), 0) FROM SoReturnBatteries WHERE SoBatteryStorageAllocationID = ? AND SalesReturnID IS NULL) +
+      (SELECT COALESCE(SUM(srl.ReturnedQty), 0)
+       FROM SalesReturnLine srl
+       INNER JOIN SalesReturn sr ON sr.SalesReturnID = srl.SalesReturnID
+       INNER JOIN SalesReturnStatusM srs ON srs.Id = sr.StatusId
+       WHERE srl.BatteryAllocationID = ? AND srs.StatusCode NOT IN ('REJECTED', 'CANCELLED')
+       ${excludeCurrentReturn ? "AND sr.SalesReturnID != ?" : ""}) AS Qty
+  `).get(...(excludeCurrentReturn
+    ? [batteryAllocationId, batteryAllocationId, excludeSalesReturnId]
+    : [batteryAllocationId, batteryAllocationId]))?.Qty ?? 0
 }
 
 exports.getInvoiceForSalesOrder = (soId) => {
@@ -64,6 +92,7 @@ exports.createSalesReturn = (salesReturn) => {
       INSERT INTO SalesReturn (
         ReturnNo,
         SoID,
+        Category,
         InvoiceID,
         CustomerID,
         WalkinCustomerID,
@@ -75,11 +104,12 @@ exports.createSalesReturn = (salesReturn) => {
         Notes,
         RejectionReason
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `)
     .run(
       salesReturn.ReturnNo,
       salesReturn.SoID,
+      salesReturn.Category || "tyre",
       salesReturn.InvoiceID ?? null,
       salesReturn.CustomerID ?? null,
       salesReturn.WalkinCustomerID ?? null,
@@ -218,8 +248,9 @@ exports.updateSalesReturnStatus = (salesReturnId, statusId, payload = {}) => {
     .prepare(`UPDATE SalesReturn SET ${fields.join(", ")} WHERE SalesReturnID = ?`)
     .run(...values)
 
-  // Also update linked legacy SoReturnTyres records for status tracking in SO Return History
+  // Also update linked legacy SoReturnTyres & SoReturnBatteries records for status tracking in SO Return History
   db.prepare(`UPDATE SoReturnTyres SET StatusId = ? WHERE SalesReturnID = ?`).run(statusId, salesReturnId)
+  db.prepare(`UPDATE SoReturnBatteries SET StatusId = ? WHERE SalesReturnID = ?`).run(statusId, salesReturnId)
 
   return result
 }

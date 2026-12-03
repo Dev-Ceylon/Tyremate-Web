@@ -9,7 +9,7 @@ import {
   X,
 } from "lucide-react"
 import type {
-  PeriodType,
+  AssignablePeriodType,
   SalesRepUser,
   SalesTargetFilter,
   TargetCategory,
@@ -24,10 +24,8 @@ interface AdminTargetFiltersProps {
   loading?: boolean
 }
 
-const PERIOD_OPTIONS: Array<{ value: PeriodType | ""; label: string }> = [
+const PERIOD_OPTIONS: Array<{ value: AssignablePeriodType | ""; label: string }> = [
   { value: "", label: "All Periods" },
-  { value: "daily", label: "Daily" },
-  { value: "weekly", label: "Weekly" },
   { value: "monthly", label: "Monthly" },
   { value: "annually", label: "Annually" },
 ]
@@ -97,7 +95,7 @@ export function AdminTargetFilters({
               onChange={(e) =>
                 onFilterChange({
                   ...filter,
-                  periodType: (e.target.value as PeriodType) || undefined,
+                  periodType: (e.target.value as AssignablePeriodType) || undefined,
                 })
               }
             >

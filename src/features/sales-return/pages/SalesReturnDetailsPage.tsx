@@ -33,7 +33,9 @@ function SalesReturnDetailsContent({ salesReturnId }: { salesReturnId: number })
         <div>
           <p className="eyebrow">Customer Sales / Sales Returns / Details</p>
           <h1>{salesReturn.details?.salesReturn.ReturnNo || "Sales Return Details"}</h1>
-          <p className="hero-text">Review the return, inspect tyres received into quarantine, and manage its customer settlement.</p>
+          <p className="hero-text">
+            Review the return, inspect {salesReturn.details?.salesReturn.Category === "battery" ? "batteries" : "tyres"} received into quarantine, and manage its customer settlement.
+          </p>
         </div>
         <div className="header-actions">
           <button type="button" className="secondary-action" onClick={() => navigate("/sales-returns")}>Back to Sales Returns</button>

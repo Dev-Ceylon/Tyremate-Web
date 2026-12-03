@@ -1,5 +1,4 @@
 "use client"
-import Link from "next/link"
 import { useEffect, type ReactNode } from "react"
 import { getBackendStatus, restartBackend, startBackend } from "../../../web/bridge/backendClient"
 import { describeDatabase, useBackendStatus } from "./useBackendStatus"
@@ -7,7 +6,7 @@ import { BrandLogo } from "./BrandLogo"
 
 /**
  * Starts the backend worker and blocks the UI until the database is ready.
- * When the database cannot be opened, explains why and links to setup.
+ * When the database cannot be opened, explains why and provides a retry action.
  */
 export function BackendGate({ children }: { children: ReactNode }) {
   const status = useBackendStatus()
@@ -39,11 +38,6 @@ export function BackendGate({ children }: { children: ReactNode }) {
                 Retry
               </button>
             )}
-            {status.code !== "LOCKED" && status.code !== "CODE_LOAD" ? (
-              <Link className="secondary-action" href="/setup">
-                Database settings
-              </Link>
-            ) : null}
           </div>
         </section>
       </main>
@@ -54,7 +48,7 @@ export function BackendGate({ children }: { children: ReactNode }) {
     <div className="tm-boot" role="status" aria-live="polite">
       <BrandLogo size={56} />
       <div className="tm-boot-spinner" aria-hidden="true" />
-      <p>Connecting to {status.state === "starting" ? describeDatabase(status).toLowerCase() : "the database"}…</p>
+      <p>Connecting to the database…</p>
       <p className="tm-boot-hint">First start on a new database creates the schema; this can take a few seconds.</p>
     </div>
   )

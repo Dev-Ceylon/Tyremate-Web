@@ -51,7 +51,10 @@ export function SalesReturnDetailsPanel({
         <>
           <section className="panel panel-strong rounded-lg p-5">
             <div className="table-panel-header">
-              <div><p className="eyebrow">Quarantine inspection</p><h2>Returned tyre lines</h2></div>
+              <div>
+                <p className="eyebrow">Quarantine inspection</p>
+                <h2>{details.salesReturn.Category === "battery" ? "Returned battery lines" : "Returned tyre lines"}</h2>
+              </div>
               <span className="stat-badge">{details.lines.length} line{details.lines.length === 1 ? "" : "s"}</span>
             </div>
             <SalesReturnInspectionTable lines={details.lines} inspections={inspections} canInspect={canInspect} busy={busy} onChange={onInspectionChange} />

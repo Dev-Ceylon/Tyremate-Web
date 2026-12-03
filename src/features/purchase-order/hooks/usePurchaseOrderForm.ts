@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react"
 import { inquiryService } from "../../inquiry/services/inquiryService"
 import { purchaseOrderService } from "../services/purchaseOrderService"
-import type { CreatePoPayload, PoLinePayload } from "../models/purchaseOrder"
+import type { CreatePoPayload, PoLinePayload, PoRecord } from "../models/purchaseOrder"
 import type { TyreRecord } from "../../master-data/tyres/models/tyre"
 import type { BatteryRecord } from "../../master-data/batteries/models/battery"
 import type { InquiryRecord } from "../../inquiry/models/inquiry"
@@ -15,6 +15,7 @@ export interface PurchaseOrderLineSupplier {
   Qty: number
   Price: number
   Discount: number
+  IsApproved?: number | boolean | null
 }
 
 export interface PurchaseOrderLine {
@@ -35,7 +36,7 @@ interface UsePurchaseOrderFormProps {
   poId?: number
   inquiryId?: number | null
   initialCategory?: POCategory
-  onSuccess: () => void
+  onSuccess: (savedOrder?: PoRecord) => void
   onError: (message: string) => void
 }
 
@@ -88,6 +89,7 @@ export function usePurchaseOrderForm({ poId, inquiryId, initialCategory = "tyre"
               Qty: s.Qty,
               Price: s.Price ?? 0,
               Discount: s.Discount ?? 0,
+              IsApproved: s.IsApproved,
             })),
           }))
           setLines(mappedLines.length > 0 ? mappedLines : [{ id: uuidv4(), BatteryID: 0, Price: 0, Discount: 0, Qty: 1, Suppliers: [] }])
@@ -106,6 +108,7 @@ export function usePurchaseOrderForm({ poId, inquiryId, initialCategory = "tyre"
               Qty: s.Qty,
               Price: s.Price ?? 0,
               Discount: s.Discount ?? 0,
+              IsApproved: s.IsApproved,
             })),
           }))
           setLines(mappedLines.length > 0 ? mappedLines : [{ id: uuidv4(), TyreID: 0, Price: 0, Discount: 0, Qty: 1, Suppliers: [] }])
@@ -225,10 +228,11 @@ export function usePurchaseOrderForm({ poId, inquiryId, initialCategory = "tyre"
         }
       }
 
-      const totalSupplierQty = line.Suppliers.reduce((sum, s) => sum + s.Qty, 0)
-      if (totalSupplierQty > line.Qty) {
+      const activeSuppliers = line.Suppliers.filter((s) => s.IsApproved !== 0 && s.IsApproved !== false)
+      const totalActiveQty = activeSuppliers.reduce((sum, s) => sum + s.Qty, 0)
+      if (totalActiveQty > line.Qty) {
         const itemLabel = category === "battery" ? `Battery ID ${line.BatteryID}` : `Tyre ID ${line.TyreID}`
-        onError(`Total supplier quantity for line with ${itemLabel} exceeds line quantity`)
+        onError(`Total active supplier quantity (${totalActiveQty}) for line with ${itemLabel} exceeds line quantity (${line.Qty})`)
         return
       }
       if (line.Suppliers.length === 0) {
@@ -256,7 +260,7 @@ export function usePurchaseOrderForm({ poId, inquiryId, initialCategory = "tyre"
             Qty: s.Qty,
             Price: s.Price,
             Discount: s.Discount,
-            IsApproved: null,
+            IsApproved: s.IsApproved !== undefined ? s.IsApproved : null,
           })),
         })),
       }
@@ -265,12 +269,13 @@ export function usePurchaseOrderForm({ poId, inquiryId, initialCategory = "tyre"
         payload.InquiryID = inquiryId
       }
 
+      let savedOrder: PoRecord | undefined
       if (poId) {
-        await purchaseOrderService.updatePurchaseOrder(poId, payload)
+        savedOrder = await purchaseOrderService.updatePurchaseOrder(poId, payload)
       } else {
-        await purchaseOrderService.createPurchaseOrder(payload)
+        savedOrder = await purchaseOrderService.createPurchaseOrder(payload)
       }
-      onSuccess()
+      onSuccess(savedOrder)
     } catch (err: any) {
       onError(err.message || "Failed to save purchase order")
     } finally {

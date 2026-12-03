@@ -31,6 +31,7 @@ const getLineInspections = (details: SalesReturnDetails): Record<number, SalesRe
   Object.fromEntries(details.lines.map((line) => [line.SalesReturnLineID, {
     condition: (line.ConditionCode as SalesReturnConditionCode) || SALES_RETURN_CONDITION_CODES.OTHER,
     disposition: (line.DispositionCode as SalesReturnDispositionCode) || SALES_RETURN_DISPOSITION_CODES.QUARANTINE,
+    approved: line.Inspected ? line.Approved === 1 : true,
     notes: line.InspectionNotes || "",
   }]))
 
@@ -140,18 +141,19 @@ export function useSalesReturnList(salesReturnId?: number) {
             condition: inspection?.condition || SALES_RETURN_CONDITION_CODES.OTHER,
             disposition: inspection?.disposition || SALES_RETURN_DISPOSITION_CODES.QUARANTINE,
             inspected: true,
-            approved: true,
+            approved: inspection?.approved ?? true,
             inspectionNotes: inspection?.notes || null,
           }
         }),
       })
-      if (details.lines.some((line) => inspections[line.SalesReturnLineID]?.disposition === SALES_RETURN_DISPOSITION_CODES.RESTOCK_SALEABLE)) {
+      const approvedLines = details.lines.filter((line) => (inspections[line.SalesReturnLineID]?.approved ?? true))
+      if (approvedLines.some((line) => inspections[line.SalesReturnLineID]?.disposition === SALES_RETURN_DISPOSITION_CODES.RESTOCK_SALEABLE)) {
         await salesReturnService.transferToSaleable({ salesReturnId })
       }
-      if (details.lines.some((line) => inspections[line.SalesReturnLineID]?.disposition === SALES_RETURN_DISPOSITION_CODES.SCRAP)) {
+      if (approvedLines.some((line) => inspections[line.SalesReturnLineID]?.disposition === SALES_RETURN_DISPOSITION_CODES.SCRAP)) {
         await salesReturnService.moveToScrapOrSupplier({ salesReturnId, actionCode: "SCRAP" })
       }
-      if (details.lines.some((line) => inspections[line.SalesReturnLineID]?.disposition === SALES_RETURN_DISPOSITION_CODES.RETURN_TO_SUPPLIER)) {
+      if (approvedLines.some((line) => inspections[line.SalesReturnLineID]?.disposition === SALES_RETURN_DISPOSITION_CODES.RETURN_TO_SUPPLIER)) {
         await salesReturnService.moveToScrapOrSupplier({ salesReturnId, actionCode: "RETURN_TO_SUPPLIER" })
       }
     })

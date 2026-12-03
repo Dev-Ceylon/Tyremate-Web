@@ -3,6 +3,7 @@ import type { SoLinkedInquiryRecord } from "../../inquiry/models/inquirySo"
 import type { SoDeliveryRecord } from "./delivery"
 export type { SoDeliveryRecord } from "./delivery"
 import type { SOCategory } from "../../../shared/constants/soCategoryConstants"
+export type { SOCategory }
 
 export type SoPayload = {
   Date: string
@@ -264,6 +265,8 @@ export type ReturnAllocationItem = {
   storageManagerId: number | null
   storageManagerBatchId: number | null
   dot: string | null
+  batchCode?: string | null
+  expiryDate?: string | null
   locationName: string | null
   allocatedQty: number
   alreadyReturned: number

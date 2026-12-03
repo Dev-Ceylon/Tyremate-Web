@@ -3,6 +3,7 @@ const inquiryReminderRepo = require("../repositories/inquiryReminderRepository")
 const inquiryService = require("./inquiryService");
 const tyreExpiryReminderRepo = require("../repositories/tyreExpiryReminderRepository");
 const batteryExpiryReminderRepo = require("../repositories/batteryExpiryReminderRepository");
+const chequePaymentRepo = require("../repositories/chequePaymentRepository");
 const reminderEvents = require("../events/reminderEvents"); // Import the event bus
 const { REMINDER_TYPE_CODES } = require("../constants/reminderTypeConstants");
 
@@ -137,9 +138,11 @@ exports.markReminderCompleted = (id, isCompleted = true) => {
     if (isCompleted) {
       tyreExpiryReminderRepo.markReminderDone(normalizedId);
       batteryExpiryReminderRepo.markReminderDone(normalizedId);
+      chequePaymentRepo.markChequeReminderDoneByReminderId(normalizedId);
     } else {
       tyreExpiryReminderRepo.unmarkReminderDone(normalizedId);
       batteryExpiryReminderRepo.unmarkReminderDone(normalizedId);
+      chequePaymentRepo.unmarkChequeReminderDoneByReminderId(normalizedId);
     }
   } catch (syncError) {
     console.error("Failed to sync reminder done state", syncError);
@@ -202,9 +205,26 @@ exports.getReminderDetails = (reminderId) => {
   let inquiryReminderDetails = null;
   let tyreExpiryDetails = null;
   let batteryDetails = null;
+  let chequeDetails = null;
 
   if (reminderDetails.ReminderTypeCode === REMINDER_TYPE_CODES.INQUIRY_FOLLOW_UP) {
     inquiryReminderDetails = inquiryReminderRepo.getInquiryReminderByReminderId(normalizedId);
+  }
+
+  if (reminderDetails.ReminderTypeCode === REMINDER_TYPE_CODES.CHEQUE_FOLLOW_UP) {
+    try {
+      const chequePaymentService = require("./chequePaymentService");
+      const entity = chequePaymentService.getChequeReminderEntity(normalizedId);
+      if (entity?.soId) {
+        chequeDetails = { SoID: entity.soId, entityType: "so" };
+      } else if (entity?.dagId) {
+        chequeDetails = { DagID: entity.dagId, entityType: "dag" };
+      } else if (entity?.osId) {
+        chequeDetails = { OsID: entity.osId, entityType: "other_service" };
+      }
+    } catch (e) {
+      console.error(`Failed to load cheque details for reminder ${normalizedId}`, e);
+    }
   }
 
   if (reminderDetails.ReminderTypeCode === REMINDER_TYPE_CODES.TYRE_EXPIRY) {
@@ -222,6 +242,7 @@ exports.getReminderDetails = (reminderId) => {
   return {
     ...reminderDetails,
     inquiryDetails: inquiryReminderDetails,
+    chequeDetails,
     tyreExpiryDetails,
     batteryDetails,
   };

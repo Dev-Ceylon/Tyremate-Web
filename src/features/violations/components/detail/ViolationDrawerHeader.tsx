@@ -11,7 +11,7 @@ export function ViolationDrawerHeader({
 }: ViolationDrawerHeaderProps) {
   return (
     <div className="drawer-header">
-      <h2 id="drawer-title">Violation #{violationId}</h2>
+      <h2 id="drawer-title">Deviation #{violationId}</h2>
       <button className="btn-icon" onClick={onClose} aria-label="Close drawer">
         <X size={20} />
       </button>

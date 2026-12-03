@@ -28,6 +28,8 @@ const invoiceService = require("./invoiceService")
 const invoiceSettlementService = require("./invoiceSettlementService")
 const invoiceLinkRepo = require("../repositories/invoicePaymentLinkRepository")
 const bankDetailsRepo = require("../repositories/bankDetailsRepository")
+const reminderRepo = require("../repositories/reminderRepository")
+const { REMINDER_TYPE_CODES, getReminderTypeId } = require("../constants/reminderTypeConstants")
 const { PAYMENT_TYPE_CODES, PAYMENT_TYPE_NAMES, getPaymentTypeIdByCode } = require("../constants/paymentTypeConstants")
 const { STATUS_CODES, getStatusId } = require("../constants/statusConstants")
 const { getStorageSourceId } = require("../constants/storageSourceConstants")
@@ -182,20 +184,53 @@ const normalizePaymentPayload = (rawPaymentPayload) => {
     CashPayment: rawPaymentPayload.CashPayment ? {
       PaymentTypeCode: String(rawPaymentPayload.CashPayment.PaymentTypeCode || PAYMENT_TYPE_CODES.CASH).trim(),
       AmountReceived: normalizeNumber(rawPaymentPayload.CashPayment.AmountReceived, "AmountReceived"),
-      BalanceToReturn: normalizeNumber(rawPaymentPayload.CashPayment.BalanceToReturn, "BalanceToReturn")
+      BalanceToReturn: normalizeNumber(rawPaymentPayload.CashPayment.BalanceToReturn, "BalanceToReturn"),
+      ReceiptPath: rawPaymentPayload.CashPayment.ReceiptPath
+        ? String(rawPaymentPayload.CashPayment.ReceiptPath).trim()
+        : null,
+      ReceiptEncIV: rawPaymentPayload.CashPayment.ReceiptEncIV
+        ? String(rawPaymentPayload.CashPayment.ReceiptEncIV).trim()
+        : null,
+      ReceiptEncAuthTag: rawPaymentPayload.CashPayment.ReceiptEncAuthTag
+        ? String(rawPaymentPayload.CashPayment.ReceiptEncAuthTag).trim()
+        : null,
+      ReceiptEncKey: rawPaymentPayload.CashPayment.ReceiptEncKey
+        ? String(rawPaymentPayload.CashPayment.ReceiptEncKey).trim()
+        : null,
     } : null,
     ChequePayment: rawPaymentPayload.ChequePayment ? {
-          PaymentTypeCode: String(rawPaymentPayload.ChequePayment.PaymentTypeCode || PAYMENT_TYPE_CODES.CHEQUE).trim(),
-          ChequeNumber: String(rawPaymentPayload.ChequePayment.ChequeNumber || "").trim(),
-          ChequeDate: normalizeRequiredDate(rawPaymentPayload.ChequePayment.ChequeDate, "ChequeDate"),
-          BankName: String(rawPaymentPayload.ChequePayment.BankName || "").trim(),
-          Amount: normalizeNumber(rawPaymentPayload.ChequePayment.Amount, "Amount"),
-          Collected: normalizeBooleanFlag(rawPaymentPayload.ChequePayment.Collected, "Collected"),
-        } : null,
+      PaymentTypeCode: String(rawPaymentPayload.ChequePayment.PaymentTypeCode || PAYMENT_TYPE_CODES.CHEQUE).trim(),
+      ChequeNumber: String(rawPaymentPayload.ChequePayment.ChequeNumber || "").trim(),
+      ChequeDate: normalizeRequiredDate(rawPaymentPayload.ChequePayment.ChequeDate, "ChequeDate"),
+      BankName: String(rawPaymentPayload.ChequePayment.BankName || "").trim(),
+      Amount: normalizeNumber(rawPaymentPayload.ChequePayment.Amount, "Amount"),
+      Collected: normalizeBooleanFlag(rawPaymentPayload.ChequePayment.Collected, "Collected"),
+      Receipts: Array.isArray(rawPaymentPayload.ChequePayment.Receipts)
+        ? rawPaymentPayload.ChequePayment.Receipts.map((receipt) => ({
+            ReceiptPath: receipt.ReceiptPath ? String(receipt.ReceiptPath).trim() : null,
+            ReceiptEncIV: receipt.ReceiptEncIV ? String(receipt.ReceiptEncIV).trim() : null,
+            ReceiptEncAuthTag: receipt.ReceiptEncAuthTag ? String(receipt.ReceiptEncAuthTag).trim() : null,
+            ReceiptEncKey: receipt.ReceiptEncKey ? String(receipt.ReceiptEncKey).trim() : null,
+            OriginalFileName: receipt.OriginalFileName ? String(receipt.OriginalFileName).trim() : null,
+          }))
+        : [],
+    } : null,
     BankTransferPayment: rawPaymentPayload.BankTransferPayment ? {
       PaymentTypeCode: String(rawPaymentPayload.BankTransferPayment.PaymentTypeCode || PAYMENT_TYPE_CODES.BANK_TRANSFER).trim(),
       BankDetailsID: normalizeId(rawPaymentPayload.BankTransferPayment.BankDetailsID, "BankDetailsID"),
-      Amount: normalizeNumber(rawPaymentPayload.BankTransferPayment.Amount, "Amount")
+      Amount: normalizeNumber(rawPaymentPayload.BankTransferPayment.Amount, "Amount"),
+      ReceiptPath: rawPaymentPayload.BankTransferPayment.ReceiptPath
+        ? String(rawPaymentPayload.BankTransferPayment.ReceiptPath).trim()
+        : null,
+      ReceiptEncIV: rawPaymentPayload.BankTransferPayment.ReceiptEncIV
+        ? String(rawPaymentPayload.BankTransferPayment.ReceiptEncIV).trim()
+        : null,
+      ReceiptEncAuthTag: rawPaymentPayload.BankTransferPayment.ReceiptEncAuthTag
+        ? String(rawPaymentPayload.BankTransferPayment.ReceiptEncAuthTag).trim()
+        : null,
+      ReceiptEncKey: rawPaymentPayload.BankTransferPayment.ReceiptEncKey
+        ? String(rawPaymentPayload.BankTransferPayment.ReceiptEncKey).trim()
+        : null,
     } : null
   };
 
@@ -369,6 +404,8 @@ const getDAGPaymentDetails = (paymentId) => {
       // Include receipts for cheque payments
       const chequeReceipts = chequePaymentReceiptRepo.getChequePaymentReceiptsByChequePaymentId(chequePayment.ID)
       paymentItem.Receipts = chequeReceipts.map((r) => ({
+        ID: r.ID,
+        SortOrder: r.SortOrder,
         ReceiptPath: r.ReceiptPath,
         ReceiptEncIV: r.ReceiptEncIV,
         ReceiptEncAuthTag: r.ReceiptEncAuthTag,
@@ -423,14 +460,37 @@ const processChequePayment = (paymentId, paymentData) => {
   if (!paymentData || !paymentData.PaymentTypeCode) return
   if (paymentData.PaymentTypeCode !== PAYMENT_TYPE_CODES.CHEQUE) return
 
+  const isCollected = paymentData.Collected === 1 || paymentData.Collected === true ? 1 : 0
+
   const chequePayment = chequePaymentRepo.createChequePayment({
     PaymentID: paymentId,
     ChequeNumber: paymentData.ChequeNumber,
     ChequeDate: paymentData.ChequeDate,
     BankName: paymentData.BankName,
     Amount: paymentData.Amount,
-    Collected: paymentData.Collected,
+    Collected: isCollected,
   })
+
+  const reminderTypeId =
+    getReminderTypeId("CHEQUE_FOLLOW_UP") ||
+    reminderRepo.getReminderTypeIdByCode(REMINDER_TYPE_CODES.CHEQUE_FOLLOW_UP)
+
+  if (reminderTypeId && paymentData.ChequeDate) {
+    const reminder = reminderRepo.createReminder({
+      ReminderTypeID: reminderTypeId,
+      Date: paymentData.ChequeDate,
+      IsCompleted: isCollected,
+    })
+
+    chequePaymentRepo.createChequeReminder({
+      ChequeID: chequePayment.ID,
+      ReminderID: reminder.ID,
+      ReminderDate: paymentData.ChequeDate,
+      ReminderNote: `Cheque ${paymentData.ChequeNumber || chequePayment.ID} due`,
+      ReminderAction: "Cheque Due",
+      IsDone: isCollected,
+    })
+  }
 
   if (Array.isArray(paymentData.Receipts)) {
     paymentData.Receipts.forEach((receipt, index) => {
@@ -1543,6 +1603,21 @@ exports.deleteDAG = (id) => {
     dagTyresRepo.deleteDAGTyresByDAGId(normalizedId)
     dagGatePassRepo.deleteDAGGatePassByDAGId(normalizedId)
     dagContractorApprovalRepo.deleteDAGContractorApprovalsByDAGId(normalizedId)
+
+    const dagPayments = dagPaymentRepo.getDAGPaymentsByDAGId(normalizedId)
+    dagPayments.forEach((p) => {
+      const cheque = chequePaymentRepo.getChequePaymentByPaymentId(p.PaymentID)
+      if (cheque) {
+        const chequeReminders = chequePaymentRepo.getChequeReminderByChequeId(cheque.ID)
+        chequePaymentRepo.deleteChequeReminderByChequeId(cheque.ID)
+        chequeReminders.forEach((cr) => {
+          if (cr.ReminderID) {
+            reminderRepo.deleteReminder(cr.ReminderID)
+          }
+        })
+      }
+    })
+
     dagPaymentRepo.deleteDAGPaymentsByDAGId(normalizedId)
 
     dagWalkinLinkRepo.unlinkDagWalkin(normalizedId)
@@ -1766,6 +1841,21 @@ exports.completeChequePayment = (dagId, paymentId, ctx) => {
       chequePaymentRepo.updateChequePaymentByPaymentId(normalizedPaymentId, {
         ...chequePayment,
         Collected: 1,
+      })
+
+      const chequeReminders = chequePaymentRepo.getChequeReminderByChequeId(chequePayment.ID)
+      chequePaymentRepo.markChequeReminderDoneByChequeId(chequePayment.ID)
+      chequeReminders.forEach((cr) => {
+        if (cr.ReminderID) {
+          const reminderRow = reminderRepo.getReminderById(cr.ReminderID)
+          if (reminderRow) {
+            reminderRepo.updateReminder(cr.ReminderID, {
+              ReminderTypeID: reminderRow.ReminderTypeID,
+              Date: reminderRow.Date,
+              IsCompleted: 1,
+            })
+          }
+        }
       })
     }
 

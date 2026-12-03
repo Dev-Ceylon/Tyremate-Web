@@ -1,17 +1,16 @@
+import { StatusBadge } from "../../../shared/ui/StatusBadge";
 import { useViolationDetailPage } from "../hooks/useViolationDetailPage";
 import { ViolationSummaryCard } from "../components/ViolationSummaryCard";
-import { ViolationFinancialOverview } from "../components/ViolationFinancialOverview";
 import { ViolationFSFOTable } from "../components/ViolationFSFOTable";
 import { ViolationDiscountDetails } from "../components/ViolationDiscountDetails";
 import { ViolationAdditionalDetails } from "../components/ViolationAdditionalDetails";
 import { ViolationActionsSidebar } from "../components/ViolationActionsSidebar";
-import { ViolationSummarySidebar } from "../components/ViolationSummarySidebar";
-import { ViolationMetaSidebar } from "../components/ViolationMetaSidebar";
 
 export function ViolationDetailPage() {
   const {
     violation,
     loading,
+    submitting,
     error,
     isPending,
     isFSFO,
@@ -35,7 +34,10 @@ export function ViolationDetailPage() {
     return (
       <main className="app-shell">
         <section className="page-header panel">
-          <div className="loading-header">Loading violation details...</div>
+          <div className="loading-header">
+            <span className="tm-spinner tm-spinner-sm" aria-hidden="true" />
+            <span>Loading policy deviation details...</span>
+          </div>
         </section>
       </main>
     );
@@ -46,10 +48,14 @@ export function ViolationDetailPage() {
       <main className="app-shell">
         <section className="page-header panel">
           <div className="error-state">
-            <h1>Violation Not Found</h1>
-            <p>{error || "The requested violation could not be found."}</p>
-            <button className="secondary-action" onClick={() => navigate("/violations")}>
-              Back to Violations
+            <h1>Policy Deviation Not Found</h1>
+            <p className="hero-text">{error || "The requested deviation record could not be loaded."}</p>
+            <button
+              type="button"
+              className="secondary-action"
+              onClick={() => navigate("/deviations")}
+            >
+              ← Back to Deviations
             </button>
           </div>
         </section>
@@ -57,126 +63,254 @@ export function ViolationDetailPage() {
     );
   }
 
+  const statusLabel = getStatusLabel(violation.IsApproved);
+  const getBadgeTone = (status: string) => {
+    if (status === "Approved") return "approved" as const;
+    if (status === "Rejected") return "rejected" as const;
+    return "pending" as const;
+  };
+
+  const tyreDesc = [violation.TyreSize, violation.TyrePattern].filter(Boolean).join(" - ");
+
   return (
     <main className="app-shell">
-      {/* Standard page-header panel - matches SalesOrderDetailsPage, InvoiceDetailsPage */}
-      <section className="page-header panel">
-        <div>
-          <p className="eyebrow">Policy Violation</p>
-          <h1>Violation #{violation.Id}</h1>
-          <p className="hero-text">{violationTypeName}</p>
-        </div>
-        <div className="header-actions">
-          {isPending && (
-            <div className="flex-row-gap-8">
-              <button className="primary-action" onClick={handleApprove} disabled={!isPending}>
-                Approve
+      {/* Unified Executive Header & Stat Strip */}
+      <section className="page-header panel violation-hero-panel">
+        <div className="violation-hero-top">
+          <div>
+            <p className="eyebrow">Governance &amp; Policy Audit</p>
+            <div className="violation-detail-header-identity">
+              <h1 className="violation-hero-title">Deviation #{violation.Id}</h1>
+              <div className="violation-header-badge-group">
+                <span className={`badge badge-violation ${violation.ViolationTypeCode}`}>
+                  {isOVMAX ? "Exceeds Max Discount" : isFSFO ? "Skipped Old Stock" : violationTypeLabel}
+                </span>
+                <StatusBadge label={statusLabel} tone={getBadgeTone(statusLabel)} />
+              </div>
+            </div>
+            <p className="hero-text">
+              {violationTypeName} &bull; Sales Order #{violation.SoID} &bull; Recorded on {formatDate(violation.CreatedDateTime)}
+            </p>
+          </div>
+
+          <div className="header-actions violation-header-actions">
+            {isPending && (
+              <div className="violation-action-btn-group">
+                <button
+                  type="button"
+                  className="primary-action violation-btn-approve"
+                  onClick={handleApprove}
+                  disabled={submitting}
+                >
+                  <span className="violation-btn-icon" aria-hidden="true">✓</span>
+                  <span>{submitting ? "Processing..." : "Approve Deviation"}</span>
+                </button>
+                <button
+                  type="button"
+                  className="secondary-action danger violation-btn-reject"
+                  onClick={() => setShowRejectModal(true)}
+                  disabled={submitting}
+                >
+                  <span className="violation-btn-icon" aria-hidden="true">✕</span>
+                  <span>Reject Deviation</span>
+                </button>
+              </div>
+            )}
+            <div className="violation-nav-btn-group">
+              <button
+                type="button"
+                className="secondary-action violation-btn-nav"
+                onClick={() => navigate(`/sales-orders/${violation.SoID}`)}
+                title={`Open Sales Order #${violation.SoID}`}
+              >
+                <span>Open Order #{violation.SoID}</span>
+                <span className="violation-arrow-icon" aria-hidden="true">↗</span>
               </button>
-              <button className="secondary-action danger" onClick={() => setShowRejectModal(true)}>
-                Reject
+              <button
+                type="button"
+                className="secondary-action violation-btn-nav"
+                onClick={() => navigate("/deviations")}
+              >
+                Back to List
               </button>
             </div>
-          )}
-          <button className="secondary-action" onClick={() => navigate("/violations")}>
-            Back to List
-          </button>
+          </div>
+        </div>
+
+        {/* Integrated Stat Ribbon */}
+        <div className="violation-stat-ribbon">
+          <div className="violation-stat-tile">
+            <div className="violation-tile-header">
+              <span className="violation-tile-icon" aria-hidden="true">📋</span>
+              <span className="violation-tile-label">Sales Order</span>
+            </div>
+            <div className="violation-tile-value">
+              <button
+                type="button"
+                className="violation-pill-link"
+                onClick={() => navigate(`/sales-orders/${violation.SoID}`)}
+                title={`Open Sales Order #${violation.SoID}`}
+              >
+                <span>SO-#{violation.SoID}</span>
+                <span className="violation-arrow-icon" aria-hidden="true">↗</span>
+              </button>
+            </div>
+            <span className="violation-tile-hint">Order #{violation.SoID}</span>
+          </div>
+
+          <div className="violation-stat-tile">
+            <div className="violation-tile-header">
+              <span className="violation-tile-icon" aria-hidden="true">🛞</span>
+              <span className="violation-tile-label">Affected Item</span>
+            </div>
+            <div className="violation-tile-value" title={tyreDesc || undefined}>
+              Tyre #{violation.TyreID}
+            </div>
+            <span className="violation-tile-hint">{tyreDesc || "Tyre Record"}</span>
+          </div>
+
+          <div className="violation-stat-tile">
+            <div className="violation-tile-header">
+              <span className="violation-tile-icon" aria-hidden="true">🏷️</span>
+              <span className="violation-tile-label">Unit Price</span>
+            </div>
+            <div className="violation-tile-value">
+              {formatMoney(violation.Price)}
+            </div>
+            <span className="violation-tile-hint">MRP with VAT</span>
+          </div>
+
+          <div className="violation-stat-tile">
+            <div className="violation-tile-header">
+              <span className="violation-tile-icon" aria-hidden="true">📦</span>
+              <span className="violation-tile-label">Order Quantity</span>
+            </div>
+            <div className="violation-tile-value">
+              {violation.Qty} {violation.Qty === 1 ? "unit" : "units"}
+            </div>
+            <span className="violation-tile-hint">Allocated to order</span>
+          </div>
+
+          <div className="violation-stat-tile">
+            <div className="violation-tile-header">
+              <span className="violation-tile-icon" aria-hidden="true">💰</span>
+              <span className="violation-tile-label">Total Line Value</span>
+            </div>
+            <div className="violation-tile-value violation-tile-value-highlight">
+              {formatMoney(totalValue)}
+            </div>
+            <span className="violation-tile-hint">{violation.Qty} × {formatMoney(violation.Price)}</span>
+          </div>
+
+          <div className="violation-stat-tile">
+            <div className="violation-tile-header">
+              <span className="violation-tile-icon" aria-hidden="true">👤</span>
+              <span className="violation-tile-label">Sales Rep</span>
+            </div>
+            <div className="violation-tile-value">
+              <div className="violation-rep-chip">
+                <span className="violation-rep-avatar">
+                  {(violation.ResponsibleUser || "U").charAt(0).toUpperCase()}
+                </span>
+                <span>{violation.ResponsibleUser || "—"}</span>
+              </div>
+            </div>
+            <span className="violation-tile-hint">Responsible User</span>
+          </div>
         </div>
       </section>
 
-      {/* Reject Modal */}
+      {/* Rejection Modal Dialog */}
       {showRejectModal && (
         <div className="modal-overlay" onClick={() => setShowRejectModal(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h3>Reject Violation</h3>
-            <p>Enter a reason for rejecting this violation:</p>
+          <div
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="reject-dialog-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 id="reject-dialog-title">Reject Policy Deviation #{violation.Id}</h3>
+            <p className="secondary-text">
+              Specify the administrative reason for rejecting this policy deviation. This note will be recorded permanently in the audit trail:
+            </p>
             <textarea
               value={rejectReason}
               onChange={(e) => setRejectReason(e.target.value)}
-              placeholder="Rejection reason..."
+              placeholder="e.g. Unauthorized discount exceeded branch quota; sales rep instructed to adjust pricing."
               rows={4}
               className="modal-textarea"
+              autoFocus
             />
             <div className="modal-actions">
-              <button className="secondary-action" onClick={() => setShowRejectModal(false)}>
+              <button
+                type="button"
+                className="secondary-action"
+                onClick={() => setShowRejectModal(false)}
+                disabled={submitting}
+              >
                 Cancel
               </button>
               <button
+                type="button"
                 className="primary-action danger"
-                onClick={() => handleReject(violation.Id, rejectReason)}
-                disabled={!rejectReason.trim()}
+                onClick={() => void handleReject(violation.Id, rejectReason)}
+                disabled={submitting || !rejectReason.trim()}
               >
-                Reject
+                {submitting ? "Rejecting..." : "Confirm Rejection"}
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Main content grid - matches SalesOrderDetailsPage structure */}
+      {/* Main Content Grid */}
       <section className="content-grid">
         <div className="content-main">
-          {/* VIOLATION SUMMARY CARD */}
+          {/* Policy-specific Analysis Card */}
+          {isOVMAX && (
+            <ViolationDiscountDetails
+              violation={violation}
+              isOVMAX={isOVMAX}
+              totalValue={totalValue}
+              formatMoney={formatMoney}
+            />
+          )}
+
+          {isFSFO && (
+            <ViolationFSFOTable
+              violation={violation}
+              isFSFO={isFSFO}
+            />
+          )}
+
+          {/* Transactional Order Context */}
           <ViolationSummaryCard
             violation={violation}
-            violationTypeLabel={violationTypeLabel}
-            violationTypeName={violationTypeName}
             totalValue={totalValue}
             formatMoney={formatMoney}
             formatDate={formatDate}
-            getStatusLabel={getStatusLabel}
+            onViewSO={(soId) => navigate(`/sales-orders/${soId}`)}
           />
 
-          {/* FINANCIAL OVERVIEW */}
-          <ViolationFinancialOverview
-            violation={violation}
-            totalValue={totalValue}
-            formatMoney={formatMoney}
-          />
-
-          {/* DOTs Table for FSFO */}
-          <ViolationFSFOTable
-            violation={violation}
-            isFSFO={isFSFO}
-          />
-
-          {/* Discount Details for OVMAX */}
-          <ViolationDiscountDetails
-            violation={violation}
-            isOVMAX={isOVMAX}
-          />
-
-          {/* Additional Details */}
+          {/* Audit History & Timeline */}
           <ViolationAdditionalDetails
             violation={violation}
-            isFSFO={isFSFO}
+            formatDate={formatDate}
           />
         </div>
 
-        {/* SIDEBAR - Quick Actions & Summary */}
+        {/* Sidebar: Unified Governance Action Panel */}
         <div className="content-sidebar">
-          {/* Quick Actions - Primary Actions */}
           <ViolationActionsSidebar
             isPending={isPending}
+            submitting={submitting}
             handleApprove={handleApprove}
-            handleReject={handleReject}
             setShowRejectModal={setShowRejectModal}
             violation={violation}
             navigate={navigate}
-          />
-
-          {/* Summary Card */}
-          <ViolationSummarySidebar
-            violation={violation}
-            totalValue={totalValue}
-            isFSFO={isFSFO}
-            formatMoney={formatMoney}
-            getStatusLabel={getStatusLabel}
-          />
-
-          {/* Meta Info Card */}
-          <ViolationMetaSidebar
-            violation={violation}
             formatDate={formatDate}
+            getStatusLabel={getStatusLabel}
           />
         </div>
       </section>

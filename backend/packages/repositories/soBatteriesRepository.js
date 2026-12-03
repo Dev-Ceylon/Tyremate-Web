@@ -43,14 +43,26 @@ exports.getSoBatteriesBySoId = (soId) => {
         b.Voltage,
         b.Application,
         b.Technology,
-        COALESCE(SUM(srb.Qty), 0) AS returnedQty,
+        COALESCE(SUM(srb.Qty), 0) + COALESCE((
+          SELECT SUM(srl.ReturnedQty)
+          FROM SalesReturnLine srl
+          INNER JOIN SalesReturn sr ON sr.SalesReturnID = srl.SalesReturnID
+          INNER JOIN SalesReturnStatusM srs ON srs.Id = sr.StatusId
+          WHERE srl.SoBatteryID = sb.ID AND srs.StatusCode NOT IN ('REJECTED', 'CANCELLED')
+        ), 0) AS returnedQty,
         CASE 
-          WHEN sb.Qty > 0 AND sb.Qty <= COALESCE(SUM(srb.Qty), 0) THEN 1 
+          WHEN sb.Qty > 0 AND sb.Qty <= COALESCE(SUM(srb.Qty), 0) + COALESCE((
+            SELECT SUM(srl.ReturnedQty)
+            FROM SalesReturnLine srl
+            INNER JOIN SalesReturn sr ON sr.SalesReturnID = srl.SalesReturnID
+            INNER JOIN SalesReturnStatusM srs ON srs.Id = sr.StatusId
+            WHERE srl.SoBatteryID = sb.ID AND srs.StatusCode NOT IN ('REJECTED', 'CANCELLED')
+          ), 0) THEN 1 
           ELSE 0 
         END AS reTurnCompleted
       FROM SoBatteries sb
       INNER JOIN BatteryM b ON b.Id = sb.BatteryID
-      LEFT JOIN SoReturnBatteries srb ON srb.SoBatteryID = sb.ID
+      LEFT JOIN SoReturnBatteries srb ON srb.SoBatteryID = sb.ID AND srb.SalesReturnID IS NULL
       WHERE sb.SoID = ?
       GROUP BY
         sb.ID, sb.SoID, sb.BatteryID, sb.Price, sb.Discount, sb.Qty, sb.NeedToOrderQty, sb.IsAdminApproved,

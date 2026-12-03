@@ -180,7 +180,7 @@ export function useReminderList() {
       try {
         await openSalesOrderByChequeReminderId(reminder.ID)
       } catch (err) {
-        alert(err instanceof Error ? err.message : "Failed to open linked sales order")
+        alert(err instanceof Error ? err.message : "Failed to open linked order")
       }
       return
     }

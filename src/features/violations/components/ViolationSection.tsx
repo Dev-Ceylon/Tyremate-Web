@@ -214,8 +214,8 @@ export function ViolationSection({ violations, onApprove, onViewDetails }: Viola
     <section className="table-panel panel panel-strong mt-6">
       <div className="table-panel-header">
         <div>
-          <p className="eyebrow">Policy Violations</p>
-          <h2>Violations</h2>
+          <p className="eyebrow">Policy Deviations</p>
+          <h2>Deviations</h2>
         </div>
         <div className="header-actions">
           <span className="stat-badge">{violations.length} total</span>

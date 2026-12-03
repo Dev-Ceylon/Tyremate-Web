@@ -34,8 +34,7 @@ CREATE TABLE IF NOT EXISTS PoTyresSuppliers (
   ExpectedDeliveryDate DATE,
   ActualDeliveryDate DATE,
   FOREIGN KEY (PoTyresID) REFERENCES POTyres(ID),
-  FOREIGN KEY (SupplierID) REFERENCES SupplierM(SupplierID),
-  UNIQUE (PoTyresID, SupplierID)
+  FOREIGN KEY (SupplierID) REFERENCES SupplierM(SupplierID)
 );
 
 CREATE TABLE IF NOT EXISTS PoTyreAllocations (

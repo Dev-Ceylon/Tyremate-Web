@@ -1,10 +1,17 @@
-import React from "react"
+import React, { useState } from "react"
 import { Link } from "@/lib/router"
 import { Award, RotateCw, Target, TrendingUp } from "lucide-react"
 import { useMyTargets } from "../hooks/useMyTargets"
 import { MyActiveTargetCard } from "./MyActiveTargetCard"
 import { LoadingState } from "../../../shared/ui/progress"
 import type { PeriodType, SalesTargetRecord } from "../models/salesTarget"
+
+const CADENCE_SHORT_LABEL: Record<PeriodType, string> = {
+  daily: "Today",
+  weekly: "Week",
+  monthly: "Month",
+  annually: "Annual",
+}
 
 export function SalesRepHomeTargets() {
   const {
@@ -15,7 +22,9 @@ export function SalesRepHomeTargets() {
     refresh,
   } = useMyTargets()
 
-  // Collect only the active targets currently assigned
+  const [selectedCadence, setSelectedCadence] = useState<PeriodType | "all">("all")
+
+  // Collect only the active targets currently assigned/derived
   const activeList: Array<{ cadence: PeriodType; title: string; target: SalesTargetRecord }> = []
   if (activeTargets.daily) {
     activeList.push({ cadence: "daily", title: "Today's Target", target: activeTargets.daily })
@@ -30,9 +39,19 @@ export function SalesRepHomeTargets() {
     activeList.push({ cadence: "annually", title: "Annual Target", target: activeTargets.annually })
   }
 
+  const effectiveSelected =
+    selectedCadence === "all" || activeList.some((item) => item.cadence === selectedCadence)
+      ? selectedCadence
+      : "all"
+
+  const visibleList =
+    effectiveSelected === "all"
+      ? activeList
+      : activeList.filter((item) => item.cadence === effectiveSelected)
+
   return (
     <section className="sales-rep-home-targets-card panel panel-strong">
-      <div className="table-panel-header">
+      <div className="table-panel-header sales-rep-section-header">
         <div>
           <p className="section-label">Sales Targets & Performance</p>
           <h2>My Active Quotas</h2>
@@ -40,7 +59,7 @@ export function SalesRepHomeTargets() {
             Real-time revenue tracking and quota attainment from approved sales orders.
           </p>
         </div>
-        <div className="header-actions">
+        <div className="header-actions sales-rep-section-actions">
           <button
             type="button"
             className="secondary-action target-refresh-btn"
@@ -51,7 +70,7 @@ export function SalesRepHomeTargets() {
             <RotateCw size={14} className={loading ? "target-spin-icon" : ""} />
             <span>Refresh</span>
           </button>
-          <Link className="secondary-action" to="/my-targets">
+          <Link className="secondary-action sales-rep-all-link-btn" to="/my-targets">
             <span>View All Targets &rarr;</span>
           </Link>
         </div>
@@ -68,7 +87,7 @@ export function SalesRepHomeTargets() {
         <>
           {/* Summary Strip */}
           <div className="sales-rep-summary-strip">
-            <div className="sales-rep-summary-item">
+            <div className="sales-rep-summary-item sales-rep-summary-featured">
               <div className="sales-rep-summary-icon-wrap">
                 <TrendingUp size={18} />
               </div>
@@ -108,10 +127,42 @@ export function SalesRepHomeTargets() {
             </div>
           </div>
 
-          {/* Active Cards Grid */}
-          {activeList.length > 0 ? (
-            <div className="my-targets-grid">
+          {/* Quick Cadence Pill Switcher (ideal for mobile quick-focus without endless scrolling) */}
+          {activeList.length > 1 && (
+            <div
+              className="sales-rep-cadence-pills"
+              role="tablist"
+              aria-label="Filter active quota cadence"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={effectiveSelected === "all"}
+                className={`sales-rep-cadence-pill${effectiveSelected === "all" ? " is-active" : ""}`}
+                onClick={() => setSelectedCadence("all")}
+              >
+                All ({activeList.length})
+              </button>
               {activeList.map((item) => (
+                <button
+                  key={item.cadence}
+                  type="button"
+                  role="tab"
+                  aria-selected={effectiveSelected === item.cadence}
+                  className={`sales-rep-cadence-pill${effectiveSelected === item.cadence ? " is-active" : ""}`}
+                  onClick={() => setSelectedCadence(item.cadence)}
+                >
+                  <span>{CADENCE_SHORT_LABEL[item.cadence]}</span>
+                  <span className="sales-rep-cadence-pill-pct">{item.target.AmountPercentage}%</span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Active Cards Grid */}
+          {visibleList.length > 0 ? (
+            <div className="my-targets-grid">
+              {visibleList.map((item) => (
                 <MyActiveTargetCard
                   key={item.cadence}
                   cadence={item.cadence}
@@ -127,8 +178,8 @@ export function SalesRepHomeTargets() {
               </div>
               <p className="sales-rep-empty-title">No Active Targets Assigned</p>
               <p className="sales-rep-empty-desc">
-                Your sales manager has not assigned any active quotas for today or this month.
-                New targets assigned to you will track here in real time.
+                Your sales manager has not assigned any active monthly or annual quotas yet.
+                Once assigned, your monthly, annual, weekly, and daily quotas will track here in real time.
               </p>
               <Link className="secondary-action" to="/my-targets">
                 Check Target History

@@ -39,7 +39,7 @@ export default function PurchaseOrderDetailsPage() {
 
   const statusCode = (order.StatusCode as StatusCode) ?? STATUS_CODES.PENDING
 
-  const handleEditPoClick = () => navigate(`/purchase-orders/${order.ID}/edit`)
+  const handleAssignSuppliersClick = () => navigate(`/purchase-orders/${order.ID}/edit`)
   const handleAllocateLocationClick = () => navigate(`/purchase-orders/${order.ID}/allocate`)
   const handleBackToListClick = () => navigate("/purchase-orders")
   const handleToggleExpansion = (rowKey: string) => {
@@ -68,8 +68,8 @@ export default function PurchaseOrderDetailsPage() {
             <span className="secondary-text">Awaiting supplier feedback before sending</span>
           )}
           {PO_EDITABLE_STATUSES.includes(statusCode) && (
-            <button className="secondary-action" onClick={handleEditPoClick}>
-              Edit PO
+            <button className="secondary-action" onClick={handleAssignSuppliersClick}>
+              Assign Suppliers
             </button>
           )}
           {PO_LOCATION_ALLOCATABLE_STATUSES.includes(statusCode) && (
@@ -107,6 +107,11 @@ export default function PurchaseOrderDetailsPage() {
         <div className="table-panel-header">
           <h2>{order.Category === "battery" ? "Battery Line Items" : "Tyre Line Items"}</h2>
           <div className="header-actions">
+            {PO_EDITABLE_STATUSES.includes(statusCode) && (
+              <button className="secondary-action" onClick={handleAssignSuppliersClick}>
+                Assign Suppliers
+              </button>
+            )}
             <span className="stat-badge">{displayRows.length} allocation{displayRows.length !== 1 ? "s" : ""}</span>
             <span className="stat-badge">Rs {totals.netTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
           </div>

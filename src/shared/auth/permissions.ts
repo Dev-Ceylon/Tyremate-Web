@@ -28,3 +28,19 @@ export function hasRole(roles: UserRole[], roleName: string): boolean {
 export function hasGodPermission(permissions: string[]): boolean {
   return permissions?.includes(GOD_PERMISSION) ?? false
 }
+
+export function isSuperAdmin(
+  user?: { roles?: UserRole[]; roleIds?: number[]; username?: string } | null,
+): boolean {
+  if (!user) return false
+  if (
+    Array.isArray(user.roles) &&
+    user.roles.some((r) => Number(r.roleId) === 0 || r.roleName === "Super Admin")
+  ) {
+    return true
+  }
+  if (Array.isArray(user.roleIds) && user.roleIds.some((id) => Number(id) === 0)) {
+    return true
+  }
+  return user.username === "superadmin"
+}

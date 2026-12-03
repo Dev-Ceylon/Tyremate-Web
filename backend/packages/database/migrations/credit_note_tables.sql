@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS CreditNoteLineM (
   CreditNoteLineID INTEGER PRIMARY KEY AUTOINCREMENT,
   CreditNoteID INTEGER NOT NULL,
   TyreID INTEGER,
+  BatteryID INTEGER,
   Description TEXT NOT NULL,
   Qty INTEGER NOT NULL DEFAULT 1,
   UnitPrice REAL NOT NULL DEFAULT 0,
@@ -50,9 +51,12 @@ CREATE TABLE IF NOT EXISTS CreditNoteLineM (
   LineAmount REAL NOT NULL DEFAULT 0,
   TyreSerialNo TEXT,
   AllocationId INTEGER,
+  BatteryAllocationId INTEGER,
   FOREIGN KEY (CreditNoteID) REFERENCES CreditNoteM(CreditNoteID) ON DELETE CASCADE,
   FOREIGN KEY (TyreID) REFERENCES TyreM(Id),
-  FOREIGN KEY (AllocationId) REFERENCES SoTyreStorageAllocation(Id)
+  FOREIGN KEY (BatteryID) REFERENCES BatteryM(Id),
+  FOREIGN KEY (AllocationId) REFERENCES SoTyreStorageAllocation(Id),
+  FOREIGN KEY (BatteryAllocationId) REFERENCES SoBatteryStorageAllocation(Id)
 );
 
 -- Refund
@@ -122,6 +126,7 @@ CREATE INDEX IF NOT EXISTS idx_credit_note_created ON CreditNoteM (CreatedAt);
 
 CREATE INDEX IF NOT EXISTS idx_credit_note_line_cn ON CreditNoteLineM (CreditNoteID);
 CREATE INDEX IF NOT EXISTS idx_credit_note_line_tyre ON CreditNoteLineM (TyreID);
+CREATE INDEX IF NOT EXISTS idx_credit_note_line_battery ON CreditNoteLineM (BatteryID);
 CREATE INDEX IF NOT EXISTS idx_credit_note_line_allocation ON CreditNoteLineM (AllocationId);
 
 CREATE INDEX IF NOT EXISTS idx_refund_credit_note ON RefundM (CreditNoteID);

@@ -121,9 +121,18 @@ const buildCreditNoteFromSalesReturn = (salesReturnId) => {
     subTotal += lineSubTotal
     taxAmount += lineTaxAmount
 
+    const isBatteryLine = Boolean(line.BatteryID || line.SoBatteryID)
+    const defaultDescription = isBatteryLine
+      ? [line.BatteryBrand || line.Brand, line.BatteryModel, line.Capacity, line.Voltage]
+          .filter(Boolean)
+          .join(" ")
+          .trim() || `Battery #${line.BatteryID}`
+      : `${line.Brand || ""} ${line.Size || ""} ${line.Pattern || ""}`.trim() || `Tyre #${line.TyreID}`
+
     creditNoteLines.push({
-      TyreID: line.TyreID,
-      Description: line.Description || `${line.Brand || ''} ${line.Size || ''} ${line.Pattern || ''}`.trim(),
+      TyreID: isBatteryLine ? null : line.TyreID ?? null,
+      BatteryID: isBatteryLine ? line.BatteryID ?? null : null,
+      Description: line.Description || defaultDescription,
       Qty: qty,
       UnitPrice: unitPrice,
       Discount: discount,
@@ -131,7 +140,8 @@ const buildCreditNoteFromSalesReturn = (salesReturnId) => {
       TaxAmount: lineTaxAmount,
       LineAmount: lineSubTotal + lineTaxAmount,
       TyreSerialNo: line.SerialNo || null,
-      AllocationId: line.AllocationId || null,
+      AllocationId: isBatteryLine ? null : line.AllocationID ?? line.AllocationId ?? null,
+      BatteryAllocationId: isBatteryLine ? line.BatteryAllocationID ?? line.BatteryAllocationId ?? null : null,
     })
   }
 
@@ -181,7 +191,8 @@ exports.createCreditNoteFromSalesReturn = (salesReturnId, requestedBy = null) =>
     for (const line of cnPayload.Lines) {
       creditNoteRepo.createCreditNoteLine({
         CreditNoteID: creditNote.CreditNoteID,
-        TyreID: line.TyreID,
+        TyreID: line.TyreID ?? null,
+        BatteryID: line.BatteryID ?? null,
         Description: line.Description,
         Qty: line.Qty,
         UnitPrice: line.UnitPrice,
@@ -190,7 +201,8 @@ exports.createCreditNoteFromSalesReturn = (salesReturnId, requestedBy = null) =>
         TaxAmount: line.TaxAmount,
         LineAmount: line.LineAmount,
         TyreSerialNo: line.TyreSerialNo,
-        AllocationId: line.AllocationId,
+        AllocationId: line.AllocationId ?? null,
+        BatteryAllocationId: line.BatteryAllocationId ?? null,
       })
     }
 
@@ -236,6 +248,7 @@ exports.createCreditNote = (payload) => {
         creditNoteRepo.createCreditNoteLine({
           CreditNoteID: creditNote.CreditNoteID,
           TyreID: line.TyreID ?? null,
+          BatteryID: line.BatteryID ?? null,
           Description: line.Description,
           Qty: line.Qty,
           UnitPrice: line.UnitPrice ?? 0,
@@ -245,6 +258,7 @@ exports.createCreditNote = (payload) => {
           LineAmount: line.LineAmount ?? 0,
           TyreSerialNo: line.TyreSerialNo ?? null,
           AllocationId: line.AllocationId ?? null,
+          BatteryAllocationId: line.BatteryAllocationId ?? null,
         })
       }
     }

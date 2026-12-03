@@ -7,34 +7,46 @@ exports.createSalesReturnLine = (line) => {
         SalesReturnID,
         SoTyreID,
         TyreID,
+        SoBatteryID,
+        BatteryID,
         SerialNo,
         ReturnedQty,
         UnitPrice,
+        Discount,
         LineAmount,
         ReturnReason,
         AllocationID,
         StorageManagerID,
         StorageManagerBatchID,
+        BatteryAllocationID,
+        BatteryStorageManagerID,
+        BatteryStorageManagerBatchID,
         ConditionId,
         DispositionId,
         Inspected,
         Approved,
         InspectionNotes
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `)
     .run(
       line.SalesReturnID,
-      line.SoTyreID,
-      line.TyreID,
+      line.SoTyreID ?? null,
+      line.TyreID ?? null,
+      line.SoBatteryID ?? null,
+      line.BatteryID ?? null,
       line.SerialNo ?? null,
       line.ReturnedQty,
       line.UnitPrice,
+      line.Discount ?? 0,
       line.LineAmount,
       line.ReturnReason ?? null,
       line.AllocationID ?? null,
       line.StorageManagerID ?? null,
       line.StorageManagerBatchID ?? null,
+      line.BatteryAllocationID ?? null,
+      line.BatteryStorageManagerID ?? null,
+      line.BatteryStorageManagerBatchID ?? null,
       line.ConditionId ?? null,
       line.DispositionId ?? null,
       line.Inspected ?? 0,
@@ -45,50 +57,43 @@ exports.createSalesReturnLine = (line) => {
   return exports.getSalesReturnLineById(result.lastInsertRowid)
 }
 
+const SALES_RETURN_LINE_SELECT = `
+  SELECT
+    srl.*,
+    COALESCE(t.Brand, b.Brand) AS Brand,
+    t.Size,
+    t.Pattern,
+    b.Brand AS BatteryBrand,
+    b.Model AS BatteryModel,
+    b.Capacity,
+    b.Voltage,
+    b.Application,
+    b.Technology,
+    smb.DOT,
+    bsmb.BatchCode,
+    bsmb.ExpiryDate,
+    src.ConditionCode,
+    src.ConditionName,
+    srd.DispositionCode,
+    srd.DispositionName
+  FROM SalesReturnLine srl
+  LEFT JOIN TyreM t ON t.Id = srl.TyreID
+  LEFT JOIN BatteryM b ON b.Id = srl.BatteryID
+  LEFT JOIN StorageManagerBatch smb ON smb.Id = srl.StorageManagerBatchID
+  LEFT JOIN BatteryStorageManagerBatch bsmb ON bsmb.Id = srl.BatteryStorageManagerBatchID
+  LEFT JOIN SalesReturnConditionM src ON src.Id = srl.ConditionId
+  LEFT JOIN SalesReturnDispositionM srd ON srd.Id = srl.DispositionId
+`
+
 exports.getSalesReturnLineById = (id) => {
   return db
-    .prepare(`
-      SELECT 
-        srl.*,
-        t.Brand,
-        t.Size,
-        t.Pattern,
-        smb.DOT,
-        src.ConditionCode,
-        src.ConditionName,
-        srd.DispositionCode,
-        srd.DispositionName
-      FROM SalesReturnLine srl
-      LEFT JOIN TyreM t ON t.Id = srl.TyreID
-      LEFT JOIN StorageManagerBatch smb ON smb.Id = srl.StorageManagerBatchID
-      LEFT JOIN SalesReturnConditionM src ON src.Id = srl.ConditionId
-      LEFT JOIN SalesReturnDispositionM srd ON srd.Id = srl.DispositionId
-      WHERE srl.SalesReturnLineID = ?
-    `)
+    .prepare(`${SALES_RETURN_LINE_SELECT} WHERE srl.SalesReturnLineID = ?`)
     .get(id)
 }
 
 exports.getSalesReturnLinesBySalesReturnId = (salesReturnId) => {
   return db
-    .prepare(`
-      SELECT 
-        srl.*,
-        t.Brand,
-        t.Size,
-        t.Pattern,
-        smb.DOT,
-        src.ConditionCode,
-        src.ConditionName,
-        srd.DispositionCode,
-        srd.DispositionName
-      FROM SalesReturnLine srl
-      LEFT JOIN TyreM t ON t.Id = srl.TyreID
-      LEFT JOIN StorageManagerBatch smb ON smb.Id = srl.StorageManagerBatchID
-      LEFT JOIN SalesReturnConditionM src ON src.Id = srl.ConditionId
-      LEFT JOIN SalesReturnDispositionM srd ON srd.Id = srl.DispositionId
-      WHERE srl.SalesReturnID = ?
-      ORDER BY srl.SalesReturnLineID ASC
-    `)
+    .prepare(`${SALES_RETURN_LINE_SELECT} WHERE srl.SalesReturnID = ? ORDER BY srl.SalesReturnLineID ASC`)
     .all(salesReturnId)
 }
 
@@ -144,22 +149,28 @@ exports.createSalesReturnStockMovement = (movement) => {
         SalesReturnID,
         SalesReturnLineID,
         TyreID,
+        BatteryID,
         StorageManagerID,
         StorageManagerBatchID,
+        BatteryStorageManagerID,
+        BatteryStorageManagerBatchID,
         Qty,
         MovementType,
         LocationType,
         MovedBy,
         Notes
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `)
     .run(
       movement.SalesReturnID,
       movement.SalesReturnLineID,
-      movement.TyreID,
+      movement.TyreID ?? null,
+      movement.BatteryID ?? null,
       movement.StorageManagerID ?? null,
       movement.StorageManagerBatchID ?? null,
+      movement.BatteryStorageManagerID ?? null,
+      movement.BatteryStorageManagerBatchID ?? null,
       movement.Qty,
       movement.MovementType,
       movement.LocationType,

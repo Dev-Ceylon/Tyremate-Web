@@ -105,3 +105,94 @@ exports.getSoIdsByChequeReminderIds = (chequeReminderIds) => {
     WHERE cr.ReminderID IN (${placeholders})
   `).all(...chequeReminderIds);
 };
+
+exports.getDagIdByChequeReminderId = (chequeReminderId) => {
+  return db.prepare(`
+    SELECT
+      dp.DAGID
+    FROM ChequeReminder cr
+    INNER JOIN ChequePayments cp
+      ON cp.ID = cr.ChequeID
+    INNER JOIN DAGPayments dp
+      ON dp.PaymentID = cp.PaymentID
+    WHERE cr.ReminderID = ?
+  `).get(chequeReminderId);
+};
+
+exports.getDagIdsByChequeReminderIds = (chequeReminderIds) => {
+  if (!chequeReminderIds.length) return [];
+  const placeholders = chequeReminderIds.map(() => "?").join(",");
+  return db.prepare(`
+    SELECT
+      cr.ReminderID,
+      dp.DAGID
+    FROM ChequeReminder cr
+    INNER JOIN ChequePayments cp
+      ON cp.ID = cr.ChequeID
+    INNER JOIN DAGPayments dp
+      ON dp.PaymentID = cp.PaymentID
+    WHERE cr.ReminderID IN (${placeholders})
+  `).all(...chequeReminderIds);
+};
+
+exports.getChequeReminderEntityByReminderId = (chequeReminderId) => {
+  return db.prepare(`
+    SELECT
+      cr.ID AS ChequeReminderID,
+      cr.ReminderID,
+      cr.ChequeID,
+      cr.IsDone,
+      cp.PaymentID,
+      sop.SoID,
+      dp.DAGID,
+      osp.OSID
+    FROM ChequeReminder cr
+    INNER JOIN ChequePayments cp
+      ON cp.ID = cr.ChequeID
+    LEFT JOIN SOPayments sop
+      ON sop.PaymentID = cp.PaymentID
+    LEFT JOIN DAGPayments dp
+      ON dp.PaymentID = cp.PaymentID
+    LEFT JOIN OtherServicePayments osp
+      ON osp.PaymentID = cp.PaymentID
+    WHERE cr.ReminderID = ?
+  `).get(chequeReminderId);
+};
+
+exports.getChequeReminderEntitiesByReminderIds = (reminderIds) => {
+  if (!reminderIds.length) return [];
+  const placeholders = reminderIds.map(() => "?").join(",");
+  return db.prepare(`
+    SELECT
+      cr.ID AS ChequeReminderID,
+      cr.ReminderID,
+      cr.ChequeID,
+      cr.IsDone,
+      cp.PaymentID,
+      sop.SoID,
+      dp.DAGID,
+      osp.OSID
+    FROM ChequeReminder cr
+    INNER JOIN ChequePayments cp
+      ON cp.ID = cr.ChequeID
+    LEFT JOIN SOPayments sop
+      ON sop.PaymentID = cp.PaymentID
+    LEFT JOIN DAGPayments dp
+      ON dp.PaymentID = cp.PaymentID
+    LEFT JOIN OtherServicePayments osp
+      ON osp.PaymentID = cp.PaymentID
+    WHERE cr.ReminderID IN (${placeholders})
+  `).all(...reminderIds);
+};
+
+exports.markChequeReminderDoneByReminderId = (reminderId) => {
+  return db.prepare("UPDATE ChequeReminder SET IsDone = 1 WHERE ReminderID = ?").run(reminderId);
+};
+
+exports.unmarkChequeReminderDoneByReminderId = (reminderId) => {
+  return db.prepare("UPDATE ChequeReminder SET IsDone = 0 WHERE ReminderID = ?").run(reminderId);
+};
+
+exports.markChequeReminderDoneByChequeId = (chequeId) => {
+  return db.prepare("UPDATE ChequeReminder SET IsDone = 1 WHERE ChequeID = ?").run(chequeId);
+};

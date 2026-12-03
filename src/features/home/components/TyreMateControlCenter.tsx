@@ -128,7 +128,7 @@ export function TyreMateControlCenter({ onSignOut }: TyreMateControlCenterProps)
 
         <PermissionGate permission="violations.view">
           <article className="metric-card panel">
-            <span className="metric-label">Policy violations pending</span>
+            <span className="metric-label">Policy deviations pending</span>
             <strong>{pendingViolationsCount}</strong>
             <p>Sales orders awaiting discount or credit approval.</p>
           </article>

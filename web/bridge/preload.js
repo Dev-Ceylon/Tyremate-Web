@@ -108,6 +108,7 @@ ipcRenderer.invoke = invokeWithAuthGuard
 const api = {
   devTempLock: {
     getStatus: () => ipcRenderer.invoke("devTempLock:getStatus"),
+    configure: (payload) => ipcRenderer.invoke("devTempLock:configure", payload),
   },
   products: {
     getProducts: () => ipcRenderer.invoke("get-products")
@@ -633,6 +634,22 @@ const api = {
         "cheque-payment:getSoIdByChequeReminderId",
         chequeReminderId
       ),
+
+    getDagIdByChequeReminderId: (
+      chequeReminderId
+    ) =>
+      ipcRenderer.invoke(
+        "cheque-payment:getDagIdByChequeReminderId",
+        chequeReminderId
+      ),
+
+    getEntityByChequeReminderId: (
+      chequeReminderId
+    ) =>
+      ipcRenderer.invoke(
+        "cheque-payment:getEntityByChequeReminderId",
+        chequeReminderId
+      ),
   },
 
   printer: {
@@ -764,6 +781,7 @@ const api = {
     getSchemaStatus: () => ipcRenderer.invoke("admin:getSchemaStatus"),
     getTableCounts: () => ipcRenderer.invoke("admin:getTableCounts"),
     seedSampleData: (options) => ipcRenderer.invoke("admin:seedSampleData", options ?? {}),
+    wipeAllData: () => ipcRenderer.invoke("admin:wipeAllData"),
   },
 
   onError: registerErrorListener

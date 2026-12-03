@@ -5,6 +5,10 @@ const soRepo = require("../repositories/soRepository")
 const soTyresRepo = require("../repositories/soTyresRepository")
 const soTyreReturnRepo = require("../repositories/soTyreReturnRepository")
 const allocationRepo = require("../repositories/soTyreStorageAllocationRepository")
+const soBatteriesRepo = require("../repositories/soBatteriesRepository")
+const soBatteryReturnRepo = require("../repositories/soBatteryReturnRepository")
+const batteryAllocationRepo = require("../repositories/soBatteryStorageAllocationRepository")
+const batteryStorageManagerBatchRepo = require("../repositories/batteryStorageManagerBatchRepository")
 const quarantineService = require("./quarantineService")
 const creditNoteService = require("./creditNoteService")
 const {
@@ -60,6 +64,7 @@ exports.createRequest = (payload = {}, ctx = {}) => {
     if (!so) {
       throw new Error(`Sales Order with ID ${soId} not found`)
     }
+    const category = so.Category === "battery" ? "battery" : "tyre"
 
     const returnTypeId = getSalesReturnTypeIdByCode(returnType)
     if (!returnTypeId) {
@@ -79,6 +84,7 @@ exports.createRequest = (payload = {}, ctx = {}) => {
     const temp = salesReturnRepo.createSalesReturn({
       ReturnNo: `SR-TEMP-${Date.now()}`,
       SoID: soId,
+      Category: category,
       InvoiceID: invoiceId,
       CustomerID: customerId,
       WalkinCustomerID: walkinCustomerId,
@@ -95,6 +101,132 @@ exports.createRequest = (payload = {}, ctx = {}) => {
     const lines = Array.isArray(payload.lines) ? payload.lines : []
     if (lines.length === 0) {
       throw new Error("At least one return line is required")
+    }
+
+    if (category === "battery") {
+      const requestedBySoBattery = new Map()
+      const requestedByBatteryAllocation = new Map()
+
+      for (const line of lines) {
+        const soBatteryId = normalizeId(line.soBatteryId || line.SoBatteryID, "SoBatteryID")
+        const soBattery = soBatteriesRepo.getSoBatteryById(soBatteryId)
+        if (!soBattery || Number(soBattery.SoID) !== soId) {
+          throw new Error(`SoBattery with ID ${soBatteryId} not found for SO ${soId}`)
+        }
+
+        const returnedQty = normalizeQty(line.returnedQty || line.ReturnedQty || line.Qty, "ReturnedQty")
+        const batteryAllocationIdRaw =
+          line.batteryAllocationId || line.BatteryAllocationID || line.allocationId || line.AllocationID
+        const batteryAllocationId = batteryAllocationIdRaw ? normalizeId(batteryAllocationIdRaw, "BatteryAllocationID") : null
+        if (!batteryAllocationId) {
+          throw new Error("Each battery return line must identify its original stock allocation")
+        }
+
+        const allocation = batteryAllocationRepo.getAllocationById(batteryAllocationId)
+        if (!allocation || Number(allocation.SoBatteryID) !== soBatteryId) {
+          throw new Error(`Battery allocation ${batteryAllocationId} does not belong to SoBatteryID ${soBatteryId}`)
+        }
+
+        const expectedBsmId = line.batteryStorageManagerId ?? line.BatteryStorageManagerID ?? line.storageManagerId ?? line.StorageManagerID ?? allocation.BatteryStorageManagerID
+        const expectedBsmBatchId = line.batteryStorageManagerBatchId ?? line.BatteryStorageManagerBatchID ?? line.storageManagerBatchId ?? line.StorageManagerBatchID ?? allocation.BatteryStorageManagerBatchID
+        if (
+          Number(expectedBsmId) !== Number(allocation.BatteryStorageManagerID) ||
+          Number(expectedBsmBatchId) !== Number(allocation.BatteryStorageManagerBatchID)
+        ) {
+          throw new Error(`Battery allocation ${batteryAllocationId} stock location does not match the source allocation`)
+        }
+
+        requestedBySoBattery.set(soBatteryId, (requestedBySoBattery.get(soBatteryId) || 0) + returnedQty)
+        requestedByBatteryAllocation.set(
+          batteryAllocationId,
+          (requestedByBatteryAllocation.get(batteryAllocationId) || 0) + returnedQty
+        )
+
+        const unitPrice = Number(line.unitPrice ?? line.UnitPrice ?? soBattery.Price ?? 0)
+        const discount = Number(line.discount ?? line.Discount ?? soBattery.Discount ?? 0)
+        const lineAmount = Math.round(returnedQty * unitPrice * (1 - discount / 100) * 100) / 100
+
+        salesReturnLineRepo.createSalesReturnLine({
+          SalesReturnID: temp.SalesReturnID,
+          SoTyreID: null,
+          TyreID: null,
+          SoBatteryID: soBatteryId,
+          BatteryID: soBattery.BatteryID,
+          SerialNo: line.serialNo || line.SerialNo || null,
+          ReturnedQty: returnedQty,
+          UnitPrice: unitPrice,
+          Discount: discount,
+          LineAmount: lineAmount,
+          ReturnReason: line.returnReason || line.ReturnReason || null,
+          AllocationID: null,
+          StorageManagerID: null,
+          StorageManagerBatchID: null,
+          BatteryAllocationID: batteryAllocationId,
+          BatteryStorageManagerID: allocation.BatteryStorageManagerID ?? null,
+          BatteryStorageManagerBatchID: allocation.BatteryStorageManagerBatchID ?? null,
+          ConditionId: null,
+          DispositionId: null,
+          Inspected: 0,
+          Approved: 0,
+          InspectionNotes: null,
+        })
+      }
+
+      for (const [soBatteryId, requestedQty] of requestedBySoBattery) {
+        const soldLine = soBatteriesRepo.getSoBatteryById(soBatteryId)
+        const legacyReturned = soBatteryReturnRepo.getLegacyReturnedQtyBySoBatteryId(soBatteryId)
+        const alreadyReserved = salesReturnRepo.getReservedReturnQtyBySoBatteryId(soBatteryId, temp.SalesReturnID)
+        const remaining = Number(soldLine.Qty) - Number(legacyReturned) - Number(alreadyReserved)
+        if (requestedQty > remaining) {
+          throw new Error(
+            `Return quantity (${requestedQty}) exceeds remaining returnable quantity (${Math.max(0, remaining)}) for SoBatteryID ${soBatteryId}`
+          )
+        }
+      }
+      for (const [batteryAllocationId, requestedQty] of requestedByBatteryAllocation) {
+        const allocation = batteryAllocationRepo.getAllocationById(batteryAllocationId)
+        const alreadyReserved = salesReturnRepo.getReservedReturnQtyByBatteryAllocationId(
+          batteryAllocationId,
+          temp.SalesReturnID
+        )
+        const remaining = Number(allocation.Qty) - Number(alreadyReserved)
+        if (requestedQty > remaining) {
+          throw new Error(
+            `Return quantity (${requestedQty}) exceeds remaining quantity (${Math.max(0, remaining)}) for battery allocation ${batteryAllocationId}`
+          )
+        }
+      }
+
+      // Returned batteries are always physically received into quarantine before inspection.
+      quarantineService.receiveToQuarantine({ salesReturnId: temp.SalesReturnID, receivedBy: requestedBy })
+
+      // Record linked SoReturnBatteries rows for status tracking in SO Return History
+      for (const line of lines) {
+        const soBatteryId = normalizeId(line.soBatteryId || line.SoBatteryID, "SoBatteryID")
+        const returnedQty = normalizeQty(line.returnedQty || line.ReturnedQty || line.Qty, "ReturnedQty")
+        const batteryAllocationIdRaw =
+          line.batteryAllocationId || line.BatteryAllocationID || line.allocationId || line.AllocationID
+        const batteryAllocationId = batteryAllocationIdRaw ? normalizeId(batteryAllocationIdRaw, "BatteryAllocationID") : null
+        const allocation = batteryAllocationId ? batteryAllocationRepo.getAllocationById(batteryAllocationId) : null
+        const batchRow = allocation?.BatteryStorageManagerBatchID
+          ? batteryStorageManagerBatchRepo.getBatchById(allocation.BatteryStorageManagerBatchID)
+          : null
+
+        soBatteryReturnRepo.createSoReturnBatteries({
+          SoBatteryID: soBatteryId,
+          Qty: returnedQty,
+          ReturnDate: temp.RequestedDate || temp.CreatedAt || new Date().toISOString().split("T")[0],
+          Reason: line.returnReason || line.ReturnReason || payload.notes || payload.Notes || null,
+          AllocationId: batteryAllocationId,
+          BatteryStorageManagerID: allocation?.BatteryStorageManagerID ?? null,
+          BatteryStorageManagerBatchID: allocation?.BatteryStorageManagerBatchID ?? null,
+          BatchCode: batchRow?.BatchCode ?? line.batchCode ?? null,
+          SalesReturnID: temp.SalesReturnID,
+          StatusId: statusRequestedId,
+        })
+      }
+
+      return salesReturnRepo.getSalesReturnById(temp.SalesReturnID)
     }
 
     const requestedBySoTyre = new Map()
@@ -120,21 +252,28 @@ exports.createRequest = (payload = {}, ctx = {}) => {
       requestedBySoTyre.set(soTyreId, (requestedBySoTyre.get(soTyreId) || 0) + returnedQty)
       requestedByAllocation.set(allocationId, (requestedByAllocation.get(allocationId) || 0) + returnedQty)
 
-      const unitPrice = Number(line.unitPrice || line.UnitPrice || soTyre.Price || 0)
-      const lineAmount = returnedQty * unitPrice
+      const unitPrice = Number(line.unitPrice ?? line.UnitPrice ?? soTyre.Price ?? 0)
+      const discount = Number(line.discount ?? line.Discount ?? soTyre.Discount ?? 0)
+      const lineAmount = Math.round(returnedQty * unitPrice * (1 - discount / 100) * 100) / 100
 
       salesReturnLineRepo.createSalesReturnLine({
         SalesReturnID: temp.SalesReturnID,
         SoTyreID: soTyreId,
         TyreID: soTyre.TyreID,
+        SoBatteryID: null,
+        BatteryID: null,
         SerialNo: line.serialNo || line.SerialNo || null,
         ReturnedQty: returnedQty,
         UnitPrice: unitPrice,
+        Discount: discount,
         LineAmount: lineAmount,
         ReturnReason: line.returnReason || line.ReturnReason || null,
         AllocationID: allocationId,
         StorageManagerID: allocation?.StorageManagerID ?? line.storageManagerId ?? line.StorageManagerID ?? null,
         StorageManagerBatchID: allocation?.StorageManagerBatchID ?? line.storageManagerBatchId ?? line.StorageManagerBatchID ?? null,
+        BatteryAllocationID: null,
+        BatteryStorageManagerID: null,
+        BatteryStorageManagerBatchID: null,
         ConditionId: null,
         DispositionId: null,
         Inspected: 0,
@@ -239,7 +378,7 @@ exports.inspectAndApprove = async (payload = {}, ctx = {}) => {
       const dispositionId = getSalesReturnDispositionIdByCode(disposition)
       if (!conditionId || !dispositionId) throw new Error(`Invalid inspection condition or disposition for SalesReturnLineID ${line.SalesReturnLineID}`)
       if (disposition === SALES_RETURN_DISPOSITION_CODES.RESTOCK_SALEABLE && condition !== SALES_RETURN_CONDITION_CODES.NEW_UNUSED) {
-        throw new Error("Only new, unused tyres can be released to saleable stock")
+        throw new Error("Only new, unused items can be released to saleable stock")
       }
       const approved = update.approved ? 1 : 0
       approvedCount += approved

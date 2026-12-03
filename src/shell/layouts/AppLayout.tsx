@@ -97,7 +97,7 @@ export default function AppLayout() {
                 hasPermission("inquiry.view") && { label: "Inquiries", to: "/inquiries" },
                 hasPermission("so.view") && { label: "SO", to: "/sales-orders" },
                 hasPermission("so.view") && { label: "Sales Returns", to: "/sales-returns" },
-                hasPermission("violations.view") && { label: "Policy Violations", to: "/violations" },
+                hasPermission("violations.view") && { label: "Policy Deviations", to: "/deviations" },
                 hasPermission("dag.view") && { label: "DAG", to: "/dag" },
                 hasPermission("so.view") && { label: "Used Tyre Sales", to: "/used-tyres" },
                 hasPermission("reports.view") && { label: "Sales Reports", to: "/reports/sales" },

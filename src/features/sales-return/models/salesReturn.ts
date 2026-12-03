@@ -1,16 +1,22 @@
 import type { SalesReturnConditionCode, SalesReturnDispositionCode } from "../constants/salesReturnInspectionConstants"
 import type { SalesReturnStatusCode } from "../constants/salesReturnStatusConstants"
 
+export type SalesReturnCategory = "tyre" | "battery"
+
 export interface SalesReturnLinePayload {
-  soTyreId: number
+  soTyreId?: number | null
+  soBatteryId?: number | null
   returnedQty: number
   unitPrice?: number
   discount?: number
   returnReason?: string
   serialNo?: string | null
-  allocationId: number
+  allocationId?: number | null
   storageManagerId?: number | null
   storageManagerBatchId?: number | null
+  batteryAllocationId?: number | null
+  batteryStorageManagerId?: number | null
+  batteryStorageManagerBatchId?: number | null
 }
 
 export interface CreateSalesReturnPayload {
@@ -69,12 +75,20 @@ export interface RejectSalesReturnPayload {
 export interface SalesReturnLineRecord {
   SalesReturnLineID: number
   SalesReturnID: number
-  SoTyreID: number
-  TyreID: number
+  SoTyreID?: number | null
+  TyreID?: number | null
+  SoBatteryID?: number | null
+  BatteryID?: number | null
   Brand?: string | null
   Size?: string | null
   Pattern?: string | null
+  BatteryBrand?: string | null
+  BatteryModel?: string | null
+  Capacity?: string | null
+  Voltage?: string | null
   DOT?: string | null
+  BatchCode?: string | null
+  ExpiryDate?: string | null
   SerialNo?: string | null
   ReturnedQty: number
   UnitPrice: number
@@ -89,6 +103,9 @@ export interface SalesReturnLineRecord {
   AllocationID?: number | null
   StorageManagerID?: number | null
   StorageManagerBatchID?: number | null
+  BatteryAllocationID?: number | null
+  BatteryStorageManagerID?: number | null
+  BatteryStorageManagerBatchID?: number | null
   ConditionCode?: string | null
   ConditionName?: string | null
   DispositionCode?: string | null
@@ -99,6 +116,7 @@ export interface SalesReturnRecord {
   SalesReturnID: number
   ReturnNo: string
   SoID: number
+  Category?: SalesReturnCategory
   InvoiceID?: number | null
   CustomerID?: number | null
   WalkinCustomerID?: number | null
@@ -151,6 +169,7 @@ export interface SalesReturnStockMovementRecord {
 export interface SalesReturnLineInspection {
   condition: SalesReturnConditionCode
   disposition: SalesReturnDispositionCode
+  approved: boolean
   notes: string
 }
 

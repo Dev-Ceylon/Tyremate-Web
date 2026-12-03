@@ -108,6 +108,25 @@ export const calculateDiscountAmount = (line: LineAmountInput) => {
   return (line.MRP_WithVAT * line.Qty * line.Discount) / 100
 }
 
+export const calculateMaxDiscountAmount = (line: LineAmountInput): number | null => {
+  if (line.MaxDiscount == null || Number.isNaN(Number(line.MaxDiscount))) {
+    return null
+  }
+  const maxPercent = Number(line.MaxDiscount)
+  const mrp = Number(line.MRP_WithVAT) || 0
+  const qty = Number(line.Qty) || 0
+  return (Math.max(0, mrp) * Math.max(0, qty) * Math.max(0, maxPercent)) / 100
+}
+
+export const calculateUnitMaxDiscountAmount = (line: LineAmountInput): number | null => {
+  if (line.MaxDiscount == null || Number.isNaN(Number(line.MaxDiscount))) {
+    return null
+  }
+  const maxPercent = Number(line.MaxDiscount)
+  const mrp = Number(line.MRP_WithVAT) || 0
+  return (Math.max(0, mrp) * Math.max(0, maxPercent)) / 100
+}
+
 export const calculateLineTotal = (line: LineAmountInput) => {
   if (line.LineTotal != null) return line.LineTotal
   return getMaxLineTotal(line)

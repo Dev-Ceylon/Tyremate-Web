@@ -28,8 +28,14 @@ exports.enrichReminder = (reminder) => {
 
   if (reminder.ReminderTypeCode === REMINDER_TYPE_CODES.CHEQUE_FOLLOW_UP) {
     try {
-      const soId = chequePaymentService.getSoIdByChequeReminderId(reminder.ID);
-      chequeDetails = { SoID: soId };
+      const entity = chequePaymentService.getChequeReminderEntity(reminder.ID);
+      if (entity?.soId) {
+        chequeDetails = { SoID: entity.soId, entityType: "so" };
+      } else if (entity?.dagId) {
+        chequeDetails = { DagID: entity.dagId, entityType: "dag" };
+      } else if (entity?.osId) {
+        chequeDetails = { OsID: entity.osId, entityType: "other_service" };
+      }
     } catch (error) {
       console.error(
         `Failed to load cheque details for reminder ${reminder.ID}`,
@@ -158,9 +164,15 @@ exports.batchEnrichReminders = (reminders) => {
   if (chequeReminders.length > 0) {
     try {
       const reminderIds = chequeReminders.map((r) => r.ID);
-      const results = chequePaymentRepo.getSoIdsByChequeReminderIds(reminderIds);
-      for (const row of results) {
-        enrichmentMap[row.ReminderID] = { chequeDetails: { SoID: row.SoID } };
+      const rows = chequePaymentRepo.getChequeReminderEntitiesByReminderIds(reminderIds);
+      for (const row of rows) {
+        if (row.SoID) {
+          enrichmentMap[row.ReminderID] = { chequeDetails: { SoID: row.SoID, entityType: "so" } };
+        } else if (row.DAGID) {
+          enrichmentMap[row.ReminderID] = { chequeDetails: { DagID: row.DAGID, entityType: "dag" } };
+        } else if (row.OSID) {
+          enrichmentMap[row.ReminderID] = { chequeDetails: { OsID: row.OSID, entityType: "other_service" } };
+        }
       }
     } catch (error) {
       console.error("Failed to batch enrich cheque reminders", error);

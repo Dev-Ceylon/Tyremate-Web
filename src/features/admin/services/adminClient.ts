@@ -110,6 +110,7 @@ export const adminApi = {
   getSchemaStatus: (): Promise<SchemaStatus> => window.api.admin.getSchemaStatus(),
   getTableCounts: (): Promise<{ name: string; rows: number }[]> => window.api.admin.getTableCounts(),
   seedSampleData: (options: { includeStock?: boolean }) => window.api.admin.seedSampleData(options),
+  wipeAllData: () => window.api.admin.wipeAllData(),
   changePassword: (currentPassword: string, newPassword: string) =>
     window.api.auth.changePassword(currentPassword, newPassword),
 }

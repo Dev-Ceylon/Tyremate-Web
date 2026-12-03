@@ -9,7 +9,6 @@ import "./web/apiInstall"
 import { usePathname } from "next/navigation"
 import { useEffect, useState, type ReactNode } from "react"
 import { ErrorBoundary } from "../shared/errors/ErrorBoundary"
-import { DevTempLockGate } from "../features/dev-temp-lock/components/DevTempLockGate"
 import { AppProviders } from "./providers/AppProviders"
 import { useAppInitializer } from "../shared/state/useAppInitializer"
 import { useGlobalErrorHandlers } from "../shared/errors/useGlobalErrorHandlers"
@@ -56,12 +55,10 @@ export default function ClientRoot({ children }: { children: ReactNode }) {
   return (
     <ErrorBoundary>
       <BackendGate>
-        <DevTempLockGate>
-          <AppProviders>
-            <AppInitializer />
-            {isLogin ? children : <AuthGuardLayout>{children}</AuthGuardLayout>}
-          </AppProviders>
-        </DevTempLockGate>
+        <AppProviders>
+          <AppInitializer />
+          {isLogin ? children : <AuthGuardLayout>{children}</AuthGuardLayout>}
+        </AppProviders>
       </BackendGate>
     </ErrorBoundary>
   )

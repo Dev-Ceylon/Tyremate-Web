@@ -20,7 +20,6 @@ import { useSalesOrderDeliveries } from "../hooks/useSalesOrderDeliveries"
 import { useRecordDeliveryInvoice } from "../hooks/useRecordDeliveryInvoice"
 import { useGenerateDeliveryInvoice } from "../hooks/useGenerateDeliveryInvoice"
 import { LinkedInquiriesCard } from "../components/LinkedInquiriesCard"
-import { useGenerateInvoice } from "../../invoice/hooks/useGenerateInvoice"
 import { usePrintSOPaymentReceipt } from "../hooks/usePrintSOPaymentReceipt"
 import { LoadingState } from "../../../shared/ui/progress"
 
@@ -66,11 +65,6 @@ export default function SalesOrderDetailsPage() {
     handleDownloadPdf: handleDownloadWarehouse,
     closePrinterModal: closeWarehousePrinterModal,
   } = usePrintWarehouseDispatch(order?.SoID ?? null)
-
-  const { isGenerating: isGeneratingInvoice, generate: handleGenerateInvoice } = useGenerateInvoice({
-    type: "salesOrder",
-    id: order?.SoID ?? null,
-  })
 
   const {
     progress: deliveryProgress,
@@ -169,9 +163,6 @@ export default function SalesOrderDetailsPage() {
           <button className="secondary-action" onClick={() => void openWarehouseNote()} disabled={isLoadingDispatch}>
             {isLoadingDispatch ? "Loading..." : "Warehouse Issue Note"}
           </button>
-          <button className="secondary-action" onClick={() => void handleGenerateInvoice()} disabled={isGeneratingInvoice}>
-            {isGeneratingInvoice ? "Generating..." : "Invoice"}
-          </button>
           <button className="secondary-action" onClick={() => navigate("/sales-orders")}>
             Back to List
           </button>
@@ -264,6 +255,7 @@ export default function SalesOrderDetailsPage() {
         onClose={handleCloseReturnModal}
         onConfirm={handleConfirmReturn}
         tyre={tyreToReturn}
+        category={order.Category === "battery" ? "battery" : "tyre"}
         maxReturnQty={getMaxReturnQty(tyreToReturn)}
         submitting={isSubmittingPayment}
       />

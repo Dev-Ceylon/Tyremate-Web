@@ -1,25 +1,37 @@
 import { useCallback, useState } from "react"
 import { AppModal } from "../../../shared/ui/modal/AppModal"
-import { SALES_RETURN_TYPE_CODES, SALES_RETURN_TYPE_OPTIONS, type SalesReturnTypeCode } from "../../sales-return/constants/salesReturnTypeConstants"
-import type { SoTyreRecord } from "../models/salesOrder"
+import {
+  SALES_RETURN_TYPE_CODES,
+  SALES_RETURN_TYPE_OPTIONS,
+  type SalesReturnTypeCode,
+} from "../../sales-return/constants/salesReturnTypeConstants"
+import type {
+  ReturnAllocationItem,
+  SOCategory,
+  SoBatteryRecord,
+  SoTyreRecord,
+} from "../models/salesOrder"
 import { useTyreReturnAllocations } from "../hooks/useTyreReturnAllocations"
+
+type ReturnableLine = SoTyreRecord | SoBatteryRecord
 
 interface ReturnTyreModalProps {
   isOpen: boolean
   onClose: () => void
-  onConfirm: (items: Array<{
-    allocationId: number
-    storageManagerId: number | null
-    storageManagerBatchId: number | null
-    dot: string | null
-    locationName: string | null
-    allocatedQty: number
-    alreadyReturned: number
-    returnQty: number
-  }>, reason?: string, returnType?: SalesReturnTypeCode) => void
-  tyre: SoTyreRecord | null
+  onConfirm: (items: ReturnAllocationItem[], reason?: string, returnType?: SalesReturnTypeCode) => void
+  tyre: ReturnableLine | null
+  category?: SOCategory
   maxReturnQty: number
   submitting?: boolean
+}
+
+function formatLineLabel(line: ReturnableLine, isBattery: boolean): string {
+  if (isBattery) {
+    const b = line as SoBatteryRecord
+    return `${b.Brand || "NA"} / ${b.Model || "NA"} - ${b.Capacity || "NA"} ${b.Voltage || ""}`.trim()
+  }
+  const t = line as SoTyreRecord
+  return `${t.Brand || "NA"} / ${t.Size || "NA"} - ${t.Pattern || "NA"}`
 }
 
 export function ReturnTyreModal({
@@ -27,9 +39,11 @@ export function ReturnTyreModal({
   onClose,
   onConfirm,
   tyre,
+  category = "tyre",
   maxReturnQty,
   submitting = false,
 }: ReturnTyreModalProps) {
+  const isBattery = category === "battery"
   const [returnType, setReturnType] = useState<SalesReturnTypeCode>(SALES_RETURN_TYPE_CODES.UNUSED)
   const {
     allocations,
@@ -42,6 +56,7 @@ export function ReturnTyreModal({
     validateAndGetItems,
   } = useTyreReturnAllocations({
     tyreId: tyre?.ID ?? null,
+    category,
     isOpen,
     maxReturnQty,
   })
@@ -54,14 +69,20 @@ export function ReturnTyreModal({
 
   if (!tyre) return null
 
+  const lineLabel = formatLineLabel(tyre, isBattery)
+
   return (
-    <AppModal isOpen={isOpen} title={`Return Tyre: ${tyre.Brand} / ${tyre.Size} - ${tyre.Pattern}`} onClose={onClose}>
+    <AppModal
+      isOpen={isOpen}
+      title={isBattery ? `Return Battery: ${lineLabel}` : `Return Tyre: ${lineLabel}`}
+      onClose={onClose}
+    >
       <div className="quick-order-modal-content">
         <div className="login-form">
           <div className="details-summary details-summary-full">
             <div className="summary-item">
-              <span className="label">Tyre:</span>
-              <span className="value">{tyre.Brand} / {tyre.Size} - {tyre.Pattern}</span>
+              <span className="label">{isBattery ? "Battery:" : "Tyre:"}</span>
+              <span className="value">{lineLabel}</span>
             </div>
             <div className="summary-item">
               <span className="label">Original Qty:</span>
@@ -76,12 +97,21 @@ export function ReturnTyreModal({
           {loading ? (
             <p className="secondary-text">Loading allocations...</p>
           ) : allocations.length === 0 ? (
-            <p className="error-text">No stock allocations found for this tyre line.</p>
+            <p className="error-text">
+              {isBattery
+                ? "No stock allocations found for this battery line."
+                : "No stock allocations found for this tyre line."}
+            </p>
           ) : (
             <>
               <label className="field-label login-form-full-span">
                 Return Type
-                <select className="text-input" value={returnType} onChange={(e) => setReturnType(e.target.value as SalesReturnTypeCode)} disabled={submitting}>
+                <select
+                  className="text-input"
+                  value={returnType}
+                  onChange={(e) => setReturnType(e.target.value as SalesReturnTypeCode)}
+                  disabled={submitting}
+                >
                   {SALES_RETURN_TYPE_OPTIONS.map((option) => (
                     <option key={option.code} value={option.code}>{option.label}</option>
                   ))}
@@ -92,7 +122,7 @@ export function ReturnTyreModal({
                   <thead>
                     <tr>
                       <th>Location</th>
-                      <th>DOT / Batch</th>
+                      <th>{isBattery ? "Batch / Expiry" : "DOT / Batch"}</th>
                       <th className="text-right">Allocated</th>
                       <th className="text-right">Already Returned</th>
                       <th className="text-right">Can Return</th>
@@ -103,7 +133,11 @@ export function ReturnTyreModal({
                     {returnItems.map((item, index) => (
                       <tr key={item.allocationId}>
                         <td>{item.locationName || "N/A"}</td>
-                        <td>{item.dot || "-"}</td>
+                        <td>
+                          {isBattery
+                            ? [item.batchCode, item.expiryDate].filter(Boolean).join(" · ") || "-"
+                            : item.dot || "-"}
+                        </td>
                         <td className="text-right">{item.allocatedQty}</td>
                         <td className="text-right">{item.alreadyReturned}</td>
                         <td className="text-right">{item.allocatedQty - item.alreadyReturned}</td>
@@ -145,7 +179,7 @@ export function ReturnTyreModal({
             type="button"
             className="primary-action"
             onClick={handleConfirmClick}
-            disabled={submitting || loading}
+            disabled={submitting || loading || allocations.length === 0}
           >
             {submitting ? "Returning..." : "Confirm Return"}
           </button>

@@ -81,11 +81,19 @@ registerIpcHandler("paymentReceipt:delete", {}, (_event, receiptMeta) => {
 
 // Attaches encrypted receipt metadata to a persisted payment.
 // Cash/Bank Transfer replaces the stored single receipt; Cheque appends rows.
-registerIpcHandler("paymentReceipt:attach", { permission: "so.edit" }, (_event, payload) => {
-  return paymentAttachmentService.attachPaymentReceipts(payload)
-})
+registerIpcHandler(
+  "paymentReceipt:attach",
+  { permission: ["so.edit", "so.create", "dag.edit", "dag.create", "invoice.edit", "invoice.create"] },
+  (_event, payload) => {
+    return paymentAttachmentService.attachPaymentReceipts(payload)
+  }
+)
 
 // Removes a single stored receipt from a cheque payment (row + encrypted file).
-registerIpcHandler("paymentReceipt:remove", { permission: "so.edit" }, (_event, payload) => {
-  return paymentAttachmentService.removePaymentReceipt(payload)
-})
+registerIpcHandler(
+  "paymentReceipt:remove",
+  { permission: ["so.edit", "dag.edit", "invoice.edit"] },
+  (_event, payload) => {
+    return paymentAttachmentService.removePaymentReceipt(payload)
+  }
+)

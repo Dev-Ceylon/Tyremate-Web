@@ -3,7 +3,7 @@ import { api, expect, expectNoAppErrors, login, test } from "./fixtures"
 
 test.describe("admin panel", () => {
   test("shows the database status and schema", async ({ page, errors }) => {
-    await login(page)
+    await login(page, "superadmin", "1234")
     await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Admin" }).click()
     await expect(page.getByRole("heading", { name: "Admin panel" })).toBeVisible()
     await expect(page.getByTestId("db-status")).toHaveText("Connected")
@@ -12,7 +12,7 @@ test.describe("admin panel", () => {
   })
 
   test("backs up, restores and exports SQL", async ({ page, errors }) => {
-    await login(page)
+    await login(page, "superadmin", "1234")
     await api(page, `await window.api.customers.createCustomer({ CustomerCode: "", Name: "Before Backup" })`)
     await page.goto("admin/")
 
@@ -36,7 +36,7 @@ test.describe("admin panel", () => {
     await page.getByRole("button", { name: "Replace database" }).click()
     // Restoring requires signing in again.
     await expect(page.getByRole("heading", { name: "Sign in to TyreMate" })).toBeVisible()
-    await login(page)
+    await login(page, "superadmin", "1234")
     await page.goto("master-data/customers/")
     await expect(page.getByText("Before Backup")).toBeVisible()
     await expect(page.getByText("After Backup")).toHaveCount(0)
@@ -44,7 +44,7 @@ test.describe("admin panel", () => {
   })
 
   test("rejects a file that is not a TyreMate database", async ({ page }) => {
-    await login(page)
+    await login(page, "superadmin", "1234")
     await page.goto("admin/")
     page.once("filechooser", (chooser) =>
       chooser.setFiles({ name: "notes.sqlite", mimeType: "application/octet-stream", buffer: Buffer.from("hello") }),
@@ -55,7 +55,7 @@ test.describe("admin panel", () => {
   })
 
   test("manages users, roles and passwords", async ({ page, errors }) => {
-    await login(page)
+    await login(page, "superadmin", "1234")
     await page.goto("admin/?tab=users")
     await expect(page.getByRole("tab", { name: "Users" })).toHaveAttribute("aria-selected", "true")
     await page.getByRole("button", { name: "New user" }).click()
@@ -102,7 +102,7 @@ test.describe("admin panel", () => {
   })
 
   test("loads sample data and erases the local database", async ({ page, errors }) => {
-    await login(page)
+    await login(page, "superadmin", "1234")
     await page.goto("admin/")
     await page.getByLabel("Include opening stock").check()
     await page.getByRole("button", { name: "Load sample master data" }).click()
@@ -112,9 +112,9 @@ test.describe("admin panel", () => {
     await expect(page.getByText("Kandy City Cabs")).toBeVisible()
 
     await page.goto("admin/")
-    await page.getByRole("button", { name: "Erase local database" }).click()
+    await page.getByRole("button", { name: "Erase local browser database" }).click()
     await page.getByRole("button", { name: "Erase local data", exact: true }).click()
-    await login(page)
+    await login(page, "superadmin", "1234")
     await page.goto("master-data/customers/")
     await expect(page.getByText("Kandy City Cabs")).toHaveCount(0)
     expectNoAppErrors(errors)

@@ -27,13 +27,13 @@ export function ViolationsListPage() {
       <main className="app-shell">
         <section className="page-header panel">
           <div>
-            <p className="eyebrow">Policy Violations</p>
-            <h1>All Violations</h1>
-            <p className="hero-text">View and manage all policy violations across sales orders.</p>
+            <p className="eyebrow">Policy Deviations</p>
+            <h1>All Deviations</h1>
+            <p className="hero-text">View and manage all policy deviations across sales orders.</p>
           </div>
         </section>
         <section className="table-panel panel panel-strong">
-          <div className="loading-state">Loading violations...</div>
+          <div className="loading-state">Loading deviations...</div>
         </section>
       </main>
     );
@@ -43,9 +43,9 @@ export function ViolationsListPage() {
     <main className="app-shell">
       <section className="page-header panel">
         <div>
-          <p className="eyebrow">Policy Violations</p>
-          <h1>All Violations</h1>
-          <p className="hero-text">View and manage all policy violations across sales orders.</p>
+          <p className="eyebrow">Policy Deviations</p>
+          <h1>All Deviations</h1>
+          <p className="hero-text">View and manage all policy deviations across sales orders.</p>
         </div>
         <div className="header-actions">
           <button className="secondary-action" onClick={() => void refresh()}>
@@ -86,7 +86,7 @@ export function ViolationsListPage() {
 
       <section className="table-panel panel panel-strong">
         <div className="table-panel-header">
-          <h2>Violations</h2>
+          <h2>Deviations</h2>
         </div>
 
         {/* Filters - using table-filter-controls pattern */}
@@ -130,7 +130,7 @@ export function ViolationsListPage() {
             </select>
           </div>
           <div className="filters-summary secondary-text">
-            Showing <strong>{filteredViolations.length}</strong> of <strong>{violations.length}</strong> violations
+            Showing <strong>{filteredViolations.length}</strong> of <strong>{violations.length}</strong> deviations
           </div>
         </div>
 
@@ -140,8 +140,8 @@ export function ViolationsListPage() {
           {filteredViolations.length === 0 ? (
             <div className="table-empty">
               <div className="empty-icon">⚠️</div>
-              <h3>No violations found</h3>
-              <p>{isFiltering ? "Try adjusting your filters" : "No policy violations recorded yet"}</p>
+              <h3>No deviations found</h3>
+              <p>{isFiltering ? "Try adjusting your filters" : "No policy deviations recorded yet"}</p>
             </div>
           ) : (
             <ViolationTable
