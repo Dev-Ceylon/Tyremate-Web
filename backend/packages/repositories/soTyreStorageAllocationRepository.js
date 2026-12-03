@@ -36,7 +36,7 @@ exports.getAllocationsBySoTyreId = (soTyreId) => {
         a.CreatedAt,
         sl.LocationName,
         smb.DOT,
-        COALESCE((SELECT SUM(srt.Qty) FROM SoReturnTyres srt WHERE srt.SoTyreStorageAllocationID = a.Id), 0) +
+        COALESCE((SELECT SUM(srt.Qty) FROM SoReturnTyres srt WHERE srt.SoTyreStorageAllocationID = a.Id AND srt.SalesReturnID IS NULL), 0) +
         COALESCE((
           SELECT SUM(srl.ReturnedQty)
           FROM SalesReturnLine srl

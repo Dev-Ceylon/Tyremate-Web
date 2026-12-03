@@ -7,6 +7,7 @@ export function SalesReturnSummaryCard({ salesReturn }: { salesReturn: SalesRetu
       <p className="section-label">Return Summary</p>
       <div className="detail-card-grid">
         <div className="detail-card-row"><span className="detail-card-key">Return Number</span><span className="detail-card-val">{salesReturn.ReturnNo}</span></div>
+        <div className="detail-card-row"><span className="detail-card-key">Category</span><span className="detail-card-val">{salesReturn.Category === "battery" ? "Batteries" : "Tyres"}</span></div>
         <div className="detail-card-row"><span className="detail-card-key">Return Type</span><span className="detail-card-val">{salesReturn.ReturnTypeName || salesReturn.ReturnTypeCode || "—"}</span></div>
         <div className="detail-card-row"><span className="detail-card-key">Status</span><span className="detail-card-val"><StatusBadge label={salesReturn.StatusName || salesReturn.StatusCode || "Unknown"} /></span></div>
         <div className="detail-card-row"><span className="detail-card-key">Sales Order</span><span className="detail-card-val">SO-{salesReturn.SoID}</span></div>

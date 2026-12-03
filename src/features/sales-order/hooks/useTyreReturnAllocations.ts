@@ -1,15 +1,21 @@
 import { useCallback, useEffect, useState } from "react"
-import type { SoTyreStorageAllocationRecord, ReturnAllocationItem } from "../models/salesOrder"
+import type {
+  ReturnAllocationItem,
+  SOCategory,
+  SoBatteryStorageAllocationRecord,
+  SoTyreStorageAllocationRecord,
+} from "../models/salesOrder"
 import { salesOrderService } from "../services/salesOrderService"
 
 interface UseTyreReturnAllocationsOptions {
   tyreId: number | null
+  category?: SOCategory
   isOpen: boolean
   maxReturnQty: number
 }
 
 interface UseTyreReturnAllocationsReturn {
-  allocations: SoTyreStorageAllocationRecord[]
+  allocations: Array<SoTyreStorageAllocationRecord | SoBatteryStorageAllocationRecord>
   returnItems: ReturnAllocationItem[]
   loading: boolean
   error: string | null
@@ -22,10 +28,13 @@ interface UseTyreReturnAllocationsReturn {
 
 export function useTyreReturnAllocations({
   tyreId,
+  category = "tyre",
   isOpen,
   maxReturnQty,
 }: UseTyreReturnAllocationsOptions): UseTyreReturnAllocationsReturn {
-  const [allocations, setAllocations] = useState<SoTyreStorageAllocationRecord[]>([])
+  const [allocations, setAllocations] = useState<
+    Array<SoTyreStorageAllocationRecord | SoBatteryStorageAllocationRecord>
+  >([])
   const [returnItems, setReturnItems] = useState<ReturnAllocationItem[]>([])
   const [reason, setReason] = useState("")
   const [error, setError] = useState<string | null>(null)
@@ -45,28 +54,60 @@ export function useTyreReturnAllocations({
       setReturnItems([])
       setReason("")
       setError(null)
-      salesOrderService.getAllocationsBySoTyreId(tyreId)
-        .then((data: SoTyreStorageAllocationRecord[]) => {
-          setAllocations(data)
-          setReturnItems(data.map((a) => ({
-            allocationId: a.AllocationID ?? a.Id,
-            storageManagerId: a.StorageManagerID,
-            storageManagerBatchId: a.StorageManagerBatchID,
-            dot: a.DOT ?? null,
-            locationName: a.LocationName ?? null,
-            allocatedQty: a.Qty,
-            alreadyReturned: a.ReturnedQty ?? 0,
-            returnQty: 0,
-          })))
-        })
-        .catch((err) => {
-          setError("Failed to load allocations: " + (err instanceof Error ? err.message : String(err)))
-        })
-        .finally(() => setLoading(false))
+
+      if (category === "battery") {
+        salesOrderService
+          .getAllocationsBySoBatteryId(tyreId)
+          .then((data: SoBatteryStorageAllocationRecord[]) => {
+            setAllocations(data)
+            setReturnItems(
+              data.map((a) => ({
+                allocationId: a.AllocationID ?? a.Id,
+                storageManagerId: a.BatteryStorageManagerID,
+                storageManagerBatchId: a.BatteryStorageManagerBatchID,
+                dot: null,
+                batchCode: a.BatchCode ?? null,
+                expiryDate: a.ExpiryDate ?? null,
+                locationName: a.LocationName ?? null,
+                allocatedQty: a.Qty,
+                alreadyReturned: a.ReturnedQty ?? 0,
+                returnQty: 0,
+              }))
+            )
+          })
+          .catch((err) => {
+            setError("Failed to load battery allocations: " + (err instanceof Error ? err.message : String(err)))
+          })
+          .finally(() => setLoading(false))
+      } else {
+        salesOrderService
+          .getAllocationsBySoTyreId(tyreId)
+          .then((data: SoTyreStorageAllocationRecord[]) => {
+            setAllocations(data)
+            setReturnItems(
+              data.map((a) => ({
+                allocationId: a.AllocationID ?? a.Id,
+                storageManagerId: a.StorageManagerID,
+                storageManagerBatchId: a.StorageManagerBatchID,
+                dot: a.DOT ?? null,
+                batchCode: null,
+                expiryDate: null,
+                locationName: a.LocationName ?? null,
+                allocatedQty: a.Qty,
+                alreadyReturned: a.ReturnedQty ?? 0,
+                returnQty: 0,
+              }))
+            )
+          })
+          .catch((err) => {
+            setError("Failed to load allocations: " + (err instanceof Error ? err.message : String(err)))
+          })
+          .finally(() => setLoading(false))
+      }
     } else if (!isOpen) {
       reset()
     }
-  }, [isOpen, tyreId, reset])
+  }, [isOpen, tyreId, category, reset])
 
   const updateReturnQty = useCallback((index: number, value: number) => {
     const maxForThis = returnItems[index].allocatedQty - returnItems[index].alreadyReturned

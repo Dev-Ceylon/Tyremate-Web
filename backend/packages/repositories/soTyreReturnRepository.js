@@ -50,7 +50,7 @@ exports.getReturnedQtyBySoTyreId = (soTyreId) => {
     .prepare(`
       SELECT COALESCE(SUM(Qty), 0) AS totalReturned
       FROM SoReturnTyres
-      WHERE SoTyreID = ?
+      WHERE SoTyreID = ? AND SalesReturnID IS NULL
     `)
     .get(soTyreId)
   return row?.totalReturned ?? 0
@@ -61,7 +61,7 @@ exports.getReturnedQtyByAllocationId = (allocationId) => {
     .prepare(`
       SELECT COALESCE(SUM(Qty), 0) AS totalReturned
       FROM SoReturnTyres
-      WHERE SoTyreStorageAllocationID = ?
+      WHERE SoTyreStorageAllocationID = ? AND SalesReturnID IS NULL
     `)
     .get(allocationId)
   return row?.totalReturned ?? 0

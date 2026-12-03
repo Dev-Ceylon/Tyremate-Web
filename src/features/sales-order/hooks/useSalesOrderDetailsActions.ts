@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react"
 import type { SalesOrderPaymentPayload } from "../models/payment"
-import type { SoDetailedRecord, SoTyreRecord, ReturnAllocationItem } from "../models/salesOrder"
+import type { SoBatteryRecord, SoDetailedRecord, SoTyreRecord, ReturnAllocationItem } from "../models/salesOrder"
 import type { SoDeliveryRecord } from "../models/delivery"
 import { PAYMENT_TYPE_CODES } from "../../../shared/payment/constants/paymentTypeConstants"
 import { useConfirm } from "../../../shared/ui/confirm/ConfirmProvider"
@@ -32,7 +32,7 @@ export function useSalesOrderDetailsActions({
   const { showToast } = useToast()
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false)
   const [isReturnModalOpen, setIsReturnModalOpen] = useState(false)
-  const [tyreToReturn, setTyreToReturn] = useState<SoTyreRecord | null>(null)
+  const [tyreToReturn, setTyreToReturn] = useState<(SoTyreRecord | SoBatteryRecord) | null>(null)
   const [isSubmittingPayment, setIsSubmittingPayment] = useState(false)
   const [issuingGatePassId, setIssuingGatePassId] = useState<number | null>(null)
 
@@ -73,11 +73,11 @@ export function useSalesOrderDetailsActions({
     }
   }, [makePayment, refreshDeliveries, refreshDeliveryInvoices, showToast])
 
-  const handleOpenReturnModal = useCallback(async (tyre: SoTyreRecord) => {
+  const handleOpenReturnModal = useCallback(async (line: SoTyreRecord | SoBatteryRecord) => {
     if (!order?.SoID) return
     try {
-      const alreadyReturned = Number(tyre.returnedQty) || 0
-      const maxQty = Math.max(0, (Number(tyre.Qty) || 0) - alreadyReturned)
+      const alreadyReturned = Number(line.returnedQty) || 0
+      const maxQty = Math.max(0, (Number(line.Qty) || 0) - alreadyReturned)
       if (maxQty <= 0) {
         showToast({
           variant: "info",
@@ -86,7 +86,7 @@ export function useSalesOrderDetailsActions({
         })
         return
       }
-      setTyreToReturn({ ...tyre, maxReturnQty: maxQty } as SoTyreRecord & { maxReturnQty?: number })
+      setTyreToReturn({ ...line, maxReturnQty: maxQty } as (SoTyreRecord | SoBatteryRecord) & { maxReturnQty?: number })
       setIsReturnModalOpen(true)
     } catch (err) {
       showToast({
@@ -105,9 +105,15 @@ export function useSalesOrderDetailsActions({
   const handleConfirmReturn = useCallback(async (items: ReturnAllocationItem[], reason?: string, returnType = "UNUSED") => {
     if (!order || !tyreToReturn) return
 
+    const isBattery = order.Category === "battery"
+    const totalReturnQty = items.reduce((sum, i) => sum + i.returnQty, 0)
+    const itemLabel = isBattery
+      ? `${(tyreToReturn as SoBatteryRecord).Brand || "NA"} / ${(tyreToReturn as SoBatteryRecord).Model || "NA"}`
+      : `${(tyreToReturn as SoTyreRecord).Brand || "NA"} / ${(tyreToReturn as SoTyreRecord).Size || "NA"} - ${(tyreToReturn as SoTyreRecord).Pattern || "NA"}`
+
     const confirmed = await confirm({
-      title: "Confirm Return",
-      message: `Receive ${items.reduce((sum, i) => sum + i.returnQty, 0)} tyre(s) from ${tyreToReturn.Brand} / ${tyreToReturn.Size} - ${tyreToReturn.Pattern} into quarantine for inspection?`,
+      title: isBattery ? "Confirm Battery Return" : "Confirm Return",
+      message: `Receive ${totalReturnQty} ${isBattery ? "battery(ies)" : "tyre(s)"} from ${itemLabel} into quarantine for inspection?`,
       confirmLabel: "Receive into Quarantine",
       danger: false,
     })
@@ -120,17 +126,31 @@ export function useSalesOrderDetailsActions({
         soId: order.SoID,
         returnType,
         notes: reason,
-        lines: items.map((item) => ({
-          soTyreId: tyreToReturn.ID,
-          returnedQty: item.returnQty,
-          unitPrice: tyreToReturn.Price,
-          discount: tyreToReturn.Discount,
-          returnReason: reason,
-          allocationId: item.allocationId,
-          storageManagerId: item.storageManagerId,
-          storageManagerBatchId: item.storageManagerBatchId,
-          serialNo: null,
-        })),
+        lines: items.map((item) =>
+          isBattery
+            ? {
+                soBatteryId: tyreToReturn.ID,
+                returnedQty: item.returnQty,
+                unitPrice: tyreToReturn.Price,
+                discount: tyreToReturn.Discount,
+                returnReason: reason,
+                batteryAllocationId: item.allocationId,
+                batteryStorageManagerId: item.storageManagerId,
+                batteryStorageManagerBatchId: item.storageManagerBatchId,
+                serialNo: null,
+              }
+            : {
+                soTyreId: tyreToReturn.ID,
+                returnedQty: item.returnQty,
+                unitPrice: tyreToReturn.Price,
+                discount: tyreToReturn.Discount,
+                returnReason: reason,
+                allocationId: item.allocationId,
+                storageManagerId: item.storageManagerId,
+                storageManagerBatchId: item.storageManagerBatchId,
+                serialNo: null,
+              }
+        ),
       })
       if (!created?.SalesReturnID) throw new Error("Return request was not created")
       setIsReturnModalOpen(false)

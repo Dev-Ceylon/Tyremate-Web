@@ -1,6 +1,7 @@
 CREATE TABLE IF NOT EXISTS SalesReturn (
   SalesReturnID INTEGER PRIMARY KEY AUTOINCREMENT,
   ReturnNo TEXT UNIQUE NOT NULL,
+  Category TEXT NOT NULL DEFAULT 'tyre' CHECK (Category IN ('tyre', 'battery')),
   SoID INTEGER NOT NULL,
   InvoiceID INTEGER,
   CustomerID INTEGER,
@@ -35,8 +36,10 @@ CREATE INDEX IF NOT EXISTS idx_salesreturn_status ON SalesReturn(StatusId);
 CREATE TABLE IF NOT EXISTS SalesReturnLine (
   SalesReturnLineID INTEGER PRIMARY KEY AUTOINCREMENT,
   SalesReturnID INTEGER NOT NULL,
-  SoTyreID INTEGER NOT NULL,
-  TyreID INTEGER NOT NULL,
+  SoTyreID INTEGER,
+  TyreID INTEGER,
+  SoBatteryID INTEGER,
+  BatteryID INTEGER,
   SerialNo TEXT,
   ReturnedQty INTEGER NOT NULL CHECK(ReturnedQty > 0),
   UnitPrice REAL NOT NULL,
@@ -46,6 +49,9 @@ CREATE TABLE IF NOT EXISTS SalesReturnLine (
   AllocationID INTEGER,
   StorageManagerID INTEGER,
   StorageManagerBatchID INTEGER,
+  BatteryAllocationID INTEGER,
+  BatteryStorageManagerID INTEGER,
+  BatteryStorageManagerBatchID INTEGER,
   ConditionId INTEGER,
   DispositionId INTEGER,
   Inspected INTEGER NOT NULL DEFAULT 0 CHECK(Inspected IN (0,1)),
@@ -58,20 +64,30 @@ CREATE TABLE IF NOT EXISTS SalesReturnLine (
   FOREIGN KEY (StorageManagerID) REFERENCES StorageManager(Id),
   FOREIGN KEY (StorageManagerBatchID) REFERENCES StorageManagerBatch(Id),
   FOREIGN KEY (SoTyreID) REFERENCES SoTyres(ID),
-  FOREIGN KEY (TyreID) REFERENCES TyreM(Id)
+  FOREIGN KEY (TyreID) REFERENCES TyreM(Id),
+  FOREIGN KEY (SoBatteryID) REFERENCES SoBatteries(ID),
+  FOREIGN KEY (BatteryID) REFERENCES BatteryM(Id),
+  FOREIGN KEY (BatteryAllocationID) REFERENCES SoBatteryStorageAllocation(Id),
+  FOREIGN KEY (BatteryStorageManagerID) REFERENCES BatteryStorageManager(Id),
+  FOREIGN KEY (BatteryStorageManagerBatchID) REFERENCES BatteryStorageManagerBatch(Id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_salesreturnline_return ON SalesReturnLine(SalesReturnID);
 CREATE INDEX IF NOT EXISTS idx_salesreturnline_sotyre ON SalesReturnLine(SoTyreID);
 CREATE INDEX IF NOT EXISTS idx_salesreturnline_allocation ON SalesReturnLine(AllocationID);
+CREATE INDEX IF NOT EXISTS idx_salesreturnline_sobattery ON SalesReturnLine(SoBatteryID);
+CREATE INDEX IF NOT EXISTS idx_salesreturnline_battery_allocation ON SalesReturnLine(BatteryAllocationID);
 
 CREATE TABLE IF NOT EXISTS SalesReturnStockMovement (
   MovementID INTEGER PRIMARY KEY AUTOINCREMENT,
   SalesReturnID INTEGER NOT NULL,
   SalesReturnLineID INTEGER NOT NULL,
-  TyreID INTEGER NOT NULL,
+  TyreID INTEGER,
+  BatteryID INTEGER,
   StorageManagerID INTEGER,
   StorageManagerBatchID INTEGER,
+  BatteryStorageManagerID INTEGER,
+  BatteryStorageManagerBatchID INTEGER,
   Qty INTEGER NOT NULL CHECK(Qty > 0),
   MovementType TEXT NOT NULL CHECK(MovementType IN ('RECEIVE_SALEABLE','RECEIVE_QUARANTINE','MOVE_TO_SCRAP','MOVE_TO_SUPPLIER')),
   LocationType TEXT NOT NULL CHECK(LocationType IN ('SALEABLE','QUARANTINE','SCRAP','SUPPLIER_RETURN')),
@@ -80,7 +96,8 @@ CREATE TABLE IF NOT EXISTS SalesReturnStockMovement (
   Notes TEXT,
   FOREIGN KEY (SalesReturnID) REFERENCES SalesReturn(SalesReturnID),
   FOREIGN KEY (SalesReturnLineID) REFERENCES SalesReturnLine(SalesReturnLineID),
-  FOREIGN KEY (TyreID) REFERENCES TyreM(Id)
+  FOREIGN KEY (TyreID) REFERENCES TyreM(Id),
+  FOREIGN KEY (BatteryID) REFERENCES BatteryM(Id)
 );
 
 CREATE TABLE IF NOT EXISTS SalesReturnRefund (

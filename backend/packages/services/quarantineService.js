@@ -6,6 +6,11 @@ const soTyresRepo = require("../repositories/soTyresRepository")
 const soAllocationRepo = require("../repositories/soTyreStorageAllocationRepository")
 const storageManagerRepo = require("../repositories/storageManagerRepository")
 const storageManagerService = require("./storageManagerService")
+const soBatteriesRepo = require("../repositories/soBatteriesRepository")
+const soBatteryAllocationRepo = require("../repositories/soBatteryStorageAllocationRepository")
+const batteryStorageManagerRepo = require("../repositories/batteryStorageManagerRepository")
+const batteryStorageManagerBatchRepo = require("../repositories/batteryStorageManagerBatchRepository")
+const batteryStorageManagerService = require("./batteryStorageManagerService")
 const { getStorageSourceId } = require("../constants/storageSourceConstants")
 const {
   QUARANTINE_SOURCE_CODES,
@@ -75,18 +80,73 @@ exports.receiveToQuarantine = (payload = {}, ctx = {}) => {
         continue
       }
 
+      const isBatteryLine = Boolean(line.SoBatteryID || line.BatteryID)
+      const qty = normalizeQty(line.ReturnedQty || line.Qty, "ReturnedQty")
+
+      if (isBatteryLine) {
+        const soBattery = soBatteriesRepo.getSoBatteryById(line.SoBatteryID)
+        if (!soBattery) {
+          throw new Error(`SoBattery with ID ${line.SoBatteryID} not found`)
+        }
+
+        const created = quarantineRepo.createQuarantineStock({
+          SourceTypeId: sourceTypeId,
+          SourceId: salesReturnId,
+          SourceLineId: line.SalesReturnLineID,
+          TyreID: null,
+          BatteryID: line.BatteryID || soBattery.BatteryID,
+          StorageManagerID: null,
+          StorageManagerBatchID: null,
+          BatteryStorageManagerID: line.BatteryStorageManagerID ?? null,
+          BatteryStorageManagerBatchID: line.BatteryStorageManagerBatchID ?? null,
+          SerialNo: line.SerialNo ?? null,
+          Qty: qty,
+          UnitCost: 0,
+          UnitPrice: line.UnitPrice || soBattery.Price || 0,
+          StatusId: statusHoldId,
+          Reason: line.ReturnReason || salesReturn.Notes || null,
+          ReceivedBy: receivedBy,
+          Notes: null,
+        })
+
+        quarantineRepo.createQuarantineMovement({
+          QuarantineID: created.QuarantineID,
+          FromStatusId: null,
+          ToStatusId: statusHoldId,
+          ActionId: actionReceiveId,
+          Qty: qty,
+          MovedBy: receivedBy,
+          Remarks: "Battery return received into quarantine for inspection",
+        })
+        salesReturnLineRepo.createSalesReturnStockMovement({
+          SalesReturnID: salesReturnId,
+          SalesReturnLineID: line.SalesReturnLineID,
+          TyreID: null,
+          BatteryID: line.BatteryID || soBattery.BatteryID,
+          BatteryStorageManagerID: line.BatteryStorageManagerID ?? null,
+          BatteryStorageManagerBatchID: line.BatteryStorageManagerBatchID ?? null,
+          Qty: qty,
+          MovementType: "RECEIVE_QUARANTINE",
+          LocationType: "QUARANTINE",
+          MovedBy: receivedBy,
+          Notes: "Customer battery return received into quarantine for inspection",
+        })
+
+        results.push(created)
+        continue
+      }
+
       const soTyre = soTyresRepo.getSoTyreById(line.SoTyreID)
       if (!soTyre) {
         throw new Error(`SoTyre with ID ${line.SoTyreID} not found`)
       }
-
-      const qty = normalizeQty(line.ReturnedQty || line.Qty, "ReturnedQty")
 
       const created = quarantineRepo.createQuarantineStock({
         SourceTypeId: sourceTypeId,
         SourceId: salesReturnId,
         SourceLineId: line.SalesReturnLineID,
         TyreID: line.TyreID || soTyre.TyreID,
+        BatteryID: null,
         StorageManagerID: line.StorageManagerID ?? null,
         StorageManagerBatchID: line.StorageManagerBatchID ?? null,
         SerialNo: line.SerialNo ?? null,
@@ -228,12 +288,86 @@ exports.transferToSaleable = (payload = {}, ctx = {}) => {
         continue
       }
 
+      const isBatteryLine = Boolean(line.SoBatteryID || line.BatteryID)
+      const qty = normalizeQty(line.ReturnedQty, "ReturnedQty")
+
+      if (isBatteryLine) {
+        const soBattery = soBatteriesRepo.getSoBatteryById(line.SoBatteryID)
+        if (!soBattery) {
+          throw new Error(`SoBattery with ID ${line.SoBatteryID} not found`)
+        }
+        if (!line.BatteryAllocationID) {
+          throw new Error(`Original battery allocation missing for SalesReturnLineID ${line.SalesReturnLineID}`)
+        }
+        const allocation = soBatteryAllocationRepo.getAllocationById(line.BatteryAllocationID)
+        if (!allocation || Number(allocation.SoBatteryID) !== Number(soBattery.ID)) {
+          throw new Error(`Original battery allocation ${line.BatteryAllocationID} is invalid for SalesReturnLineID ${line.SalesReturnLineID}`)
+        }
+        const originalBatteryStorageManagerId = line.BatteryStorageManagerID ?? allocation.BatteryStorageManagerID
+        const originalLot = originalBatteryStorageManagerId
+          ? batteryStorageManagerRepo.getBatteryStorageManagerById(originalBatteryStorageManagerId)
+          : null
+        if (!originalLot) {
+          throw new Error(`Original battery storage lot not found for SalesReturnLineID ${line.SalesReturnLineID}`)
+        }
+
+        const originalBatchId = line.BatteryStorageManagerBatchID ?? allocation.BatteryStorageManagerBatchID
+        const originalBatch = originalBatchId ? batteryStorageManagerBatchRepo.getBatchById(originalBatchId) : null
+
+        const saleableLot = batteryStorageManagerService.addInternalStorageLot({
+          batteryId: soBattery.BatteryID,
+          locationId: originalLot.LocationID,
+          qty,
+          sourceTypeId: salesReturnStorageSourceId,
+          sourceId: salesReturnId,
+          batch: {
+            BatchCode: originalBatch?.BatchCode ?? line.BatchCode ?? null,
+            MfgDate: originalBatch?.MfgDate ?? null,
+            ExpiryDate: originalBatch?.ExpiryDate ?? line.ExpiryDate ?? null,
+            Qty: qty,
+          },
+        })
+
+        quarantineRepo.updateQuarantineStockStatus(quarantine.QuarantineID, statusReleasedId, {
+          ReleasedBy: releasedBy,
+          setReleasedAt: true,
+          ReleaseRef: salesReturn.ReturnNo || String(salesReturnId),
+        })
+
+        quarantineRepo.createQuarantineMovement({
+          QuarantineID: quarantine.QuarantineID,
+          FromStatusId: quarantine.StatusId || statusHoldId,
+          ToStatusId: statusReleasedId,
+          ActionId: actionTransferId,
+          Qty: qty,
+          MovedBy: releasedBy,
+          Remarks: "Battery transferred to saleable stock",
+          TargetBatteryStorageManagerID: saleableLot.Id,
+          TargetBatteryStorageManagerBatchID: saleableLot.BatteryStorageManagerBatch?.Id ?? null,
+        })
+        salesReturnLineRepo.createSalesReturnStockMovement({
+          SalesReturnID: salesReturnId,
+          SalesReturnLineID: line.SalesReturnLineID,
+          TyreID: null,
+          BatteryID: soBattery.BatteryID,
+          BatteryStorageManagerID: saleableLot.Id,
+          BatteryStorageManagerBatchID: saleableLot.BatteryStorageManagerBatch?.Id ?? null,
+          Qty: qty,
+          MovementType: "RECEIVE_SALEABLE",
+          LocationType: "SALEABLE",
+          MovedBy: releasedBy,
+          Notes: "Approved customer battery return released to saleable stock",
+        })
+
+        results.push(quarantine)
+        continue
+      }
+
       const soTyre = soTyresRepo.getSoTyreById(line.SoTyreID)
       if (!soTyre) {
         throw new Error(`SoTyre with ID ${line.SoTyreID} not found`)
       }
 
-      const qty = normalizeQty(line.ReturnedQty, "ReturnedQty")
       if (!line.AllocationID) {
         throw new Error(`Original allocation missing for SalesReturnLineID ${line.SalesReturnLineID}`)
       }
@@ -364,9 +498,12 @@ exports.moveToScrapOrSupplier = (payload = {}, ctx = {}) => {
       salesReturnLineRepo.createSalesReturnStockMovement({
         SalesReturnID: salesReturnId,
         SalesReturnLineID: line.SalesReturnLineID,
-        TyreID: line.TyreID,
-        StorageManagerID: line.StorageManagerID,
-        StorageManagerBatchID: line.StorageManagerBatchID,
+        TyreID: line.TyreID ?? null,
+        BatteryID: line.BatteryID ?? null,
+        StorageManagerID: line.StorageManagerID ?? null,
+        StorageManagerBatchID: line.StorageManagerBatchID ?? null,
+        BatteryStorageManagerID: line.BatteryStorageManagerID ?? null,
+        BatteryStorageManagerBatchID: line.BatteryStorageManagerBatchID ?? null,
         Qty: line.ReturnedQty,
         MovementType: actionCode === QUARANTINE_MOVEMENT_ACTION_CODES.SCRAP ? "MOVE_TO_SCRAP" : "MOVE_TO_SUPPLIER",
         LocationType: actionCode === QUARANTINE_MOVEMENT_ACTION_CODES.SCRAP ? "SCRAP" : "SUPPLIER_RETURN",

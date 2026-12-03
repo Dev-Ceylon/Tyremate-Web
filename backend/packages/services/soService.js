@@ -33,6 +33,7 @@ const chequePaymentRepo = require("../repositories/chequePaymentRepository")
 const chequePaymentReceiptRepo = require("../repositories/chequePaymentReceiptRepository")
 const bankTransferPaymentService = require("./bankTransferPaymentService")
 const soTyreReturnService = require("./soTyreReturnService")
+const soBatteryReturnRepo = require("../repositories/soBatteryReturnRepository")
 const salesReturnService = require("./salesReturnService")
 const inquirySoService = require("./inquirySoService")
 const soTyreReturnRepo = require("../repositories/soTyreReturnRepository")
@@ -670,7 +671,9 @@ exports.getSOById = (soId) => {
   let returns = []
   let salesReturns = []
   try {
-    returns = soTyreReturnService.getReturnsBySoId(normalizedId)
+    returns = isBattery
+      ? soBatteryReturnRepo.getReturnsBySoId(normalizedId)
+      : soTyreReturnService.getReturnsBySoId(normalizedId)
     salesReturns = salesReturnRepo.getSalesReturnsBySoId(normalizedId)
   } catch (error) {
     console.error(`Failed to fetch return history for SO ${normalizedId}`, error)
@@ -2562,6 +2565,7 @@ exports.deleteSO = (soId, ctx) => {
     soCustomerRepo.deleteSoCustomersBySoId(normalizedId)
     soWalkinLinkRepo.unlinkSoWalkin(normalizedId)
     soTyreReturnRepo.deleteReturnsBySoId(normalizedId)
+    soBatteryReturnRepo.deleteReturnsBySoId(normalizedId)
     soTyresRepo.deleteSoTyresBySoId(normalizedId)
 
     soAuditLogService.recordSOAction({

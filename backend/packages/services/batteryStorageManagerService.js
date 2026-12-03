@@ -560,3 +560,67 @@ exports.restoreBatteryStockToStorage = (batteryId, qty, options = {}) => {
 
   return updated
 }
+
+/**
+ * Adds an internal battery storage lot (e.g., from an approved customer Sales Return)
+ * directly to a battery storage location with its batch metadata preserved.
+ */
+exports.addInternalStorageLot = ({ batteryId, locationId, qty, sourceTypeId, sourceId, batch = null }) => {
+  const normalizedBatteryId = normalizeId(batteryId, "BatteryId")
+  const normalizedLocationId = normalizeId(locationId, "LocationID")
+  const normalizedQty = normalizeInteger(qty, "Qty")
+  const normalizedSourceTypeId = normalizeId(sourceTypeId, "SourceTypeId")
+
+  if (normalizedQty <= 0) {
+    throw new Error("Qty must be greater than 0")
+  }
+
+  if (!batteryRepo.getBatteryById(normalizedBatteryId)) {
+    throw new Error("Battery not found")
+  }
+
+  if (!batteryStorageManagerRepo.getStorageLocationByIdForBatteries(normalizedLocationId)) {
+    throw new Error("Battery storage location not found")
+  }
+
+  const normalizedBatch = batch
+    ? {
+        BatchCode: normalizeText(batch.BatchCode),
+        MfgDate: normalizeText(batch.MfgDate),
+        ExpiryDate: normalizeText(batch.ExpiryDate),
+        Qty: normalizeInteger(batch.Qty ?? normalizedQty, "Batch.Qty"),
+      }
+    : { BatchCode: null, MfgDate: null, ExpiryDate: null, Qty: normalizedQty }
+
+  if (normalizedBatch.Qty !== normalizedQty) {
+    throw new Error("Internal battery batch quantity must equal the stock lot quantity")
+  }
+
+  const addTransaction = db.transaction(() => {
+    const lot = batteryStorageManagerRepo.createBatteryStorageManager({
+      BatteryId: normalizedBatteryId,
+      LocationID: normalizedLocationId,
+      Qty: normalizedQty,
+      OrderID: null,
+      SourceTypeId: normalizedSourceTypeId,
+      SourceId: normalizeOptionalId(sourceId, "SourceId"),
+      CreatedBy: null,
+    })
+
+    const createdBatch = batteryStorageManagerBatchRepo.createBatteryStorageManagerBatch({
+      BatteryStorageManagerID: lot.Id,
+      BatchCode: normalizedBatch.BatchCode,
+      MfgDate: normalizedBatch.MfgDate,
+      ExpiryDate: normalizedBatch.ExpiryDate,
+      Qty: normalizedBatch.Qty,
+      CreatedBy: null,
+    })
+
+    return {
+      ...lot,
+      BatteryStorageManagerBatch: createdBatch,
+    }
+  })
+
+  return addTransaction()
+}

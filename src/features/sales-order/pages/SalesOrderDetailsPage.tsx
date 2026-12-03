@@ -255,6 +255,7 @@ export default function SalesOrderDetailsPage() {
         onClose={handleCloseReturnModal}
         onConfirm={handleConfirmReturn}
         tyre={tyreToReturn}
+        category={order.Category === "battery" ? "battery" : "tyre"}
         maxReturnQty={getMaxReturnQty(tyreToReturn)}
         submitting={isSubmittingPayment}
       />

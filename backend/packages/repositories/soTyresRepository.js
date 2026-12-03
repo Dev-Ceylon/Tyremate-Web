@@ -52,7 +52,7 @@ exports.getSoTyresBySoId = (soId) => {
         END AS reTurnCompleted
       FROM SoTyres st
       INNER JOIN TyreM t ON t.Id = st.TyreID
-      LEFT JOIN SoReturnTyres srt ON srt.SoTyreID = st.ID
+      LEFT JOIN SoReturnTyres srt ON srt.SoTyreID = st.ID AND srt.SalesReturnID IS NULL
       WHERE st.SoID = ?
       GROUP BY st.ID, st.SoID, st.TyreID, st.Price, st.Discount, st.Qty, st.NeedToOrderQty, st.IsAdminApproved, t.Size, t.Pattern, t.Brand
       ORDER BY st.ID DESC;
