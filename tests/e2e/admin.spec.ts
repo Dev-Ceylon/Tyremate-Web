@@ -6,8 +6,9 @@ test.describe("admin panel", () => {
     await login(page, "superadmin", "1234")
     await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Admin" }).click()
     await expect(page.getByRole("heading", { name: "Admin panel" })).toBeVisible()
-    await expect(page.getByTestId("db-status")).toHaveText("Connected")
+    await expect(page.getByRole("heading", { name: "Migrations & tables" })).toBeVisible()
     await expect(page.getByTestId("schema-migrations")).toContainText(/^(\d+) \/ \1 applied/)
+    await expect(page.getByRole("heading", { name: "Where this browser stores TyreMate data" })).toHaveCount(0)
     expectNoAppErrors(errors)
   })
 
