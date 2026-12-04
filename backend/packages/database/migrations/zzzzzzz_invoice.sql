@@ -57,6 +57,7 @@ CREATE TABLE IF NOT EXISTS Invoice (
 CREATE INDEX IF NOT EXISTS idx_invoice_source ON Invoice (SourceTypeId, SourceID);
 CREATE INDEX IF NOT EXISTS idx_invoice_status ON Invoice (StatusId, InvoiceDate DESC);
 CREATE INDEX IF NOT EXISTS idx_invoice_customer ON Invoice (CustomerID);
+CREATE INDEX IF NOT EXISTS idx_invoice_customer_due ON Invoice (CustomerID, StatusId, DueDate);
 
 -- One row per sold item. LineType distinguishes tyre lines (with a serial) from
 -- service/consumable/other lines so a single invoice shape covers every source.

@@ -7,7 +7,11 @@ CREATE TABLE IF NOT EXISTS CustomerM (
   NoOfInquiries INTEGER NOT NULL DEFAULT 0,
   NoOfActualOrders INTEGER NOT NULL DEFAULT 0,
   TotalPurchasedValue REAL NOT NULL DEFAULT 0,
-  Birthday TEXT
+  Birthday TEXT,
+  CreditLimit REAL DEFAULT NULL CHECK (CreditLimit IS NULL OR CreditLimit >= 0),
+  CreditPeriodDays INTEGER NOT NULL DEFAULT 0 CHECK (CreditPeriodDays >= 0),
+  CreditHold INTEGER NOT NULL DEFAULT 0 CHECK (CreditHold IN (0, 1)),
+  CreditHoldReason TEXT
 );
 
 CREATE TABLE IF NOT EXISTS CustomerContact (
