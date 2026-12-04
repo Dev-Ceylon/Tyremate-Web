@@ -192,20 +192,30 @@ describe("Admin vs SuperAdmin Role and Permissions RBAC", () => {
     expect(rolesCount.c).toBeGreaterThan(0)
   })
 
-  it("rejects database wiping when running in production mode", async () => {
+  it("rejects database wiping and sample data seeding when running in production mode", async () => {
     const driver = await createSqlJsDriver()
     const backend = await bootBackend(driver)
 
     await backend.login("superadmin", "1234")
 
     const originalNodeEnv = process.env.NODE_ENV
+    const originalAllowSample = process.env.NEXT_PUBLIC_ALLOW_SAMPLE_DATA
     try {
       process.env.NODE_ENV = "production"
+      delete process.env.NEXT_PUBLIC_ALLOW_SAMPLE_DATA
       await expect(backend.invoke("admin:wipeAllData")).rejects.toThrow(
         /Wiping all database data is only allowed in development mode/,
       )
+      await expect(backend.invoke("admin:wipeAllData", { force: true })).rejects.toThrow(
+        /Wiping all database data is only allowed in development mode/,
+      )
+      await expect(backend.invoke("admin:seedSampleData", { includeStock: true })).rejects.toThrow(
+        /Loading sample master data is only allowed in development mode/,
+      )
     } finally {
       process.env.NODE_ENV = originalNodeEnv
+      if (originalAllowSample === undefined) delete process.env.NEXT_PUBLIC_ALLOW_SAMPLE_DATA
+      else process.env.NEXT_PUBLIC_ALLOW_SAMPLE_DATA = originalAllowSample
     }
   })
 

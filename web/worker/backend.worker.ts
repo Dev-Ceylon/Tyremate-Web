@@ -96,7 +96,14 @@ async function afterCall(): Promise<void> {
   if (db && db.takeDirty() && localDriver) await persistLocal()
 }
 
-function currentUser(): { permissions?: string[] } | null {
+interface SessionUserShape {
+  username?: string
+  permissions?: string[]
+  roles?: Array<{ roleId?: number | string; roleName?: string }>
+  roleIds?: Array<number | string>
+}
+
+function currentUser(): SessionUserShape | null {
   try {
     const { sessionStore } = require("../../backend/apps/electron/auth/sessionStore")
     return sessionStore.getUser()
@@ -105,11 +112,24 @@ function currentUser(): { permissions?: string[] } | null {
   }
 }
 
-function assertSettingsManager() {
+function isSuperAdminUser(user: SessionUserShape | null): boolean {
+  if (!user) return false
+  if (
+    Array.isArray(user.roles) &&
+    user.roles.some((r) => Number(r.roleId) === 0 || r.roleName === "Super Admin")
+  ) {
+    return true
+  }
+  if (Array.isArray(user.roleIds) && user.roleIds.some((id) => Number(id) === 0)) {
+    return true
+  }
+  return user.username === "superadmin"
+}
+
+function assertSuperAdmin() {
   const user = currentUser()
-  const perms = user?.permissions ?? []
-  if (!perms.includes("god") && !perms.includes("settings.manage")) {
-    throw new Error("You do not have permission to manage the database (settings.manage)")
+  if (!isSuperAdminUser(user)) {
+    throw new Error("Only a Super Admin can perform database backup, restore, or maintenance operations")
   }
 }
 
@@ -198,6 +218,8 @@ async function dbAdmin(request: DbAdminOp): Promise<unknown> {
       return testConnection(request.config)
 
     case "resetLocal": {
+      // Allow unauthenticated recovery only when the local database failed to open.
+      if (db) assertSuperAdmin()
       frozen = true
       await saveChain
       await idbDelete(LOCAL_DB_KEY)
@@ -205,7 +227,7 @@ async function dbAdmin(request: DbAdminOp): Promise<unknown> {
     }
 
     case "stats": {
-      assertSettingsManager()
+      assertSuperAdmin()
       if (!db) throw new Error("Database is not connected")
       const tables = listTables(db)
       return {
@@ -217,64 +239,73 @@ async function dbAdmin(request: DbAdminOp): Promise<unknown> {
     }
 
     case "exportDatabase": {
-      assertSettingsManager()
+      assertSuperAdmin()
       if (!db) throw new Error("Database is not connected")
       if (localDriver) return localDriver.export()
       const copy = new CompatDatabase(new SqlJsDriver(await getSql()))
-      cloneDatabase(db, copy, { overwrite: true })
-      const bytes = (copy.driver as SqlJsDriver).export()
-      copy.close()
-      return bytes
+      try {
+        cloneDatabase(db, copy, { overwrite: true })
+        return (copy.driver as SqlJsDriver).export()
+      } finally {
+        copy.close()
+      }
     }
 
     case "exportSql": {
-      assertSettingsManager()
+      assertSuperAdmin()
       if (!db) throw new Error("Database is not connected")
       return dumpSql(db)
     }
 
     case "importDatabase": {
-      assertSettingsManager()
+      assertSuperAdmin()
       if (!db) throw new Error("Database is not connected")
       const bytes = request.bytes
       if (!isSqliteFile(bytes)) throw new Error("The selected file is not a SQLite database")
       const incoming = new CompatDatabase(new SqlJsDriver(await getSql(), bytes))
-      const tables = listTables(incoming)
-      if (!tables.includes("users") || !tables.includes("schema_migrations")) {
+      try {
+        const tables = listTables(incoming)
+        if (!tables.includes("users") || !tables.includes("schema_migrations")) {
+          throw new Error("The selected file is not a TyreMate database (missing users / schema_migrations tables)")
+        }
+        if (localDriver) {
+          frozen = true
+          await saveChain
+          await idbPut(LOCAL_DB_KEY, bytes)
+        } else {
+          cloneDatabase(incoming, db, { overwrite: true })
+          frozen = true
+        }
+        return { restartRequired: true, tables: tables.length }
+      } finally {
         incoming.close()
-        throw new Error("The selected file is not a TyreMate database (missing users / schema_migrations tables)")
       }
-      if (localDriver) {
-        frozen = true
-        await saveChain
-        await idbPut(LOCAL_DB_KEY, bytes)
-      } else {
-        cloneDatabase(incoming, db, { overwrite: true })
-        frozen = true
-      }
-      incoming.close()
-      return { restartRequired: true, tables: tables.length }
     }
 
     case "copyTo": {
-      assertSettingsManager()
+      assertSuperAdmin()
       if (!db) throw new Error("Database is not connected")
       if (request.target.driver === "local") {
-        const target = new CompatDatabase(new SqlJsDriver(await getSql()))
-        const result = cloneDatabase(db, target, { overwrite: true })
         if (localDriver) throw new Error("This browser already uses the local database")
-        await idbPut(LOCAL_DB_KEY, (target.driver as SqlJsDriver).export())
-        target.close()
-        return result
+        const target = new CompatDatabase(new SqlJsDriver(await getSql()))
+        try {
+          const result = cloneDatabase(db, target, { overwrite: true })
+          await idbPut(LOCAL_DB_KEY, (target.driver as SqlJsDriver).export())
+          return result
+        } finally {
+          target.close()
+        }
       }
       const target = new CompatDatabase(await createDriver(request.target))
-      const result = cloneDatabase(db, target, { overwrite: request.overwrite })
-      target.close()
-      return result
+      try {
+        return cloneDatabase(db, target, { overwrite: request.overwrite })
+      } finally {
+        target.close()
+      }
     }
 
     case "reseed": {
-      assertSettingsManager()
+      assertSuperAdmin()
       if (!bootstrap) throw new Error("Backend is not running")
       const result = await bootstrap.seedDatabase({ force: true })
       await afterCall()

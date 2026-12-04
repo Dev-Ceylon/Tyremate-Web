@@ -33,8 +33,13 @@ function isDevelopmentMode() {
   return process.env.NODE_ENV !== "production"
 }
 
+function isSampleDataAllowed() {
+  return isDevelopmentMode() || process.env.NEXT_PUBLIC_ALLOW_SAMPLE_DATA === "true"
+}
+
 exports.isSuperAdmin = isSuperAdmin
 exports.isDevelopmentMode = isDevelopmentMode
+exports.isSampleDataAllowed = isSampleDataAllowed
 
 exports.getSchemaStatus = () => {
   const migrations = getMigrationStatus(repo.getConnection(), MIGRATIONS)
@@ -53,6 +58,9 @@ exports.getTableCounts = () => {
 }
 
 exports.seedSampleData = async (options = {}) => {
+  if (!isSampleDataAllowed()) {
+    throw new Error("Loading sample master data is only allowed in development mode")
+  }
   const master = await runMasterDataSeed({ force: true })
   const stock = options.includeStock ? await runDevMasterDataFeed({ force: true }) : null
   return { master, stock }

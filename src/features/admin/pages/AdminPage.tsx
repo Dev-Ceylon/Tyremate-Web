@@ -3,7 +3,6 @@ import { useState } from "react"
 import { useAuthorization } from "../../../shared/hooks/auth/useAuthorization"
 import { useAuthContext } from "../../auth/hooks/AuthProvider"
 import { Navigate, useSearchParams } from "@/lib/router"
-import { DatabaseConnectionCard } from "../components/DatabaseConnectionCard"
 import { DatabaseMaintenanceCard } from "../components/DatabaseMaintenanceCard"
 import { SchemaStatusCard } from "../components/SchemaStatusCard"
 import { CloudinarySettingsCard } from "../components/CloudinarySettingsCard"
@@ -86,7 +85,6 @@ export default function AdminPage() {
       <div role="tabpanel" id={`admin-panel-${activeTab}`} aria-labelledby={`admin-tab-${activeTab}`} className="tm-admin">
         {activeTab === "database" && isSuperAdmin ? (
           <>
-            <DatabaseConnectionCard />
             <SchemaStatusCard />
             <DatabaseMaintenanceCard />
           </>

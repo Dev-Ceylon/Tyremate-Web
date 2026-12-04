@@ -42,7 +42,7 @@ registerIpcHandler("admin:seedSampleData", { permission: "settings.manage" }, as
   return adminDatabaseService.seedSampleData(options)
 })
 
-registerIpcHandler("admin:wipeAllData", { auth: true, allowWhenLocked: true }, async (_event, options = {}) => {
+registerIpcHandler("admin:wipeAllData", { auth: true, allowWhenLocked: true }, async () => {
   const user = sessionStore.getUser()
-  return adminDatabaseService.wipeAllData(user, options)
+  return adminDatabaseService.wipeAllData(user)
 })

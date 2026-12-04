@@ -75,6 +75,19 @@ jobs:
         run: node scripts/upload-cloudinary-assets.mjs
         env:
           CLOUDINARY_URL: ${{ secrets.CLOUDINARY_URL }}
+      - name: Verify production database credentials
+        run: |
+          if [ -z "$NEXT_PUBLIC_PROD_DB_URL" ] || [ "$NEXT_PUBLIC_PROD_DB_URL" = "local" ]; then
+            echo "::error title=Missing TURSO_DB_URL::Set TURSO_DB_URL in GitHub Secrets (or Variables) before deploying main so production does not fall back to local browser SQLite."
+            exit 1
+          fi
+          if [ -z "$NEXT_PUBLIC_PROD_DB_TOKEN" ]; then
+            echo "::error title=Missing TURSO_AUTH_TOKEN::Set TURSO_AUTH_TOKEN in GitHub Secrets before deploying main."
+            exit 1
+          fi
+        env:
+          NEXT_PUBLIC_PROD_DB_URL: ${{ secrets.TURSO_DB_URL || vars.TURSO_DB_URL }}
+          NEXT_PUBLIC_PROD_DB_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
       - name: Build
         run: npm run build
         env:
