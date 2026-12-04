@@ -29,6 +29,7 @@ export function DatabaseMaintenanceCard() {
   const [targetToken, setTargetToken] = useState("")
   const [overwrite, setOverwrite] = useState(false)
   const isDev = process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test"
+  const canSeedSampleData = isDev || process.env.NEXT_PUBLIC_ALLOW_SAMPLE_DATA === "true"
   const [includeStock, setIncludeStock] = useState(true)
   const { user } = useAuthContext()
   const isSuperAdmin = checkIsSuperAdmin(user)
@@ -170,6 +171,15 @@ export function DatabaseMaintenanceCard() {
     })
 
   const sampleData = async () => {
+    if (!canSeedSampleData) {
+      showToast({
+        variant: "error",
+        title: "Action Not Allowed",
+        message: "Loading sample master data is only active in development mode.",
+      })
+      return
+    }
+
     const ok = await confirm({
       title: "Load sample master data?",
       message:
@@ -261,26 +271,39 @@ export function DatabaseMaintenanceCard() {
           </div>
           <div className="tm-sample-data-box">
             <label className="tm-inline">
-              <input type="checkbox" checked={includeStock} onChange={(e) => setIncludeStock(e.target.checked)} />
+              <input
+                type="checkbox"
+                checked={includeStock}
+                disabled={!canSeedSampleData || busy !== null}
+                onChange={(e) => setIncludeStock(e.target.checked)}
+              />
               <span>Include opening stock (tyres &amp; batteries)</span>
             </label>
             <p className="tm-note">
               Populates master records (branches, suppliers, customers, contractors, tyres, batteries, locations, bank accounts)
               {includeStock ? " and 10 units of opening stock for each product in Kandy stores." : "."}
             </p>
+            {!canSeedSampleData ? (
+              <p className="tm-message tm-message-error">
+                Sample data seeding is disabled in production. This feature is only active in development mode.
+              </p>
+            ) : null}
             <div className="tm-inline">
               <button
                 type="button"
-                className={isDev ? "primary-action" : "secondary-action"}
+                className={canSeedSampleData ? "primary-action" : "secondary-action"}
                 aria-label="Load sample master data"
                 onClick={sampleData}
-                disabled={busy !== null}
+                disabled={busy !== null || !canSeedSampleData}
+                title={!canSeedSampleData ? "Only active in development mode" : undefined}
               >
                 {busy === "Sample data"
                   ? "Loading sample data…"
-                  : includeStock
-                    ? "Load sample master data & stock"
-                    : "Load sample master data"}
+                  : !canSeedSampleData
+                    ? "Load sample master data (Dev only)"
+                    : includeStock
+                      ? "Load sample master data & stock"
+                      : "Load sample master data"}
               </button>
             </div>
           </div>

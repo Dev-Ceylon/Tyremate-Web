@@ -13,7 +13,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "npm run build:pages && playwright test --trace off",
-    "build:pages": "NEXT_PUBLIC_BASE_PATH=/tyremate-web npm run build",
+    "build:pages": "NEXT_PUBLIC_BASE_PATH=/tyremate-web NEXT_PUBLIC_ALLOW_SAMPLE_DATA=true npm run build",
     "test:all": "npm test && npm run test:e2e"
   },
   "dependencies": {
