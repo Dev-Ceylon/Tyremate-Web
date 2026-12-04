@@ -120,4 +120,17 @@ test.describe("admin panel", () => {
     await expect(page.getByText("Kandy City Cabs")).toHaveCount(0)
     expectNoAppErrors(errors)
   })
+
+  test("restricts backup, restore, and database maintenance to Super Admin only", async ({ page, errors }) => {
+    await login(page, "admin", "1234")
+    await page.goto("admin/?tab=database")
+    await expect(page.getByRole("heading", { name: "Admin panel" })).toBeVisible()
+    // Regular Admin lands on Users management and never sees Database backup/restore controls.
+    await expect(page.getByRole("heading", { name: "Users & roles" })).toBeVisible()
+    await expect(page.getByRole("tab", { name: "Database" })).toHaveCount(0)
+    await expect(page.getByRole("button", { name: "Download .sqlite backup" })).toHaveCount(0)
+    await expect(page.getByRole("button", { name: "Export .sql" })).toHaveCount(0)
+    await expect(page.getByRole("button", { name: "Restore from file…" })).toHaveCount(0)
+    expectNoAppErrors(errors)
+  })
 })

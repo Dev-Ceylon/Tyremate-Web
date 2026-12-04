@@ -217,10 +217,15 @@ export function DatabaseMaintenanceCard() {
     })
   }
 
+  if (!isSuperAdmin) return null
+
   return (
     <section className="panel tm-card" aria-labelledby={`${ids}-title`}>
       <div>
-        <p className="eyebrow">Maintenance</p>
+        <div className="tm-form-header">
+          <p className="eyebrow">Maintenance</p>
+          <span className="stat-badge tm-dev-badge">Super Admin Only</span>
+        </div>
         <h2 id={`${ids}-title`}>Backup, restore and move data</h2>
         <p className="tm-card-sub">
           Backups are standard SQLite files that open in any SQLite tool and can be restored into either database type.
@@ -366,60 +371,48 @@ export function DatabaseMaintenanceCard() {
         </div>
       )}
 
-      {isSuperAdmin ? (
-        <div className="tm-danger-zone">
-          <div className="tm-form-header">
-            <h3>Danger zone (Super Admin)</h3>
-            <span className="stat-badge tm-dev-badge">
-              {isDev ? "Development Mode" : "Production Mode"}
-            </span>
-          </div>
-          <p className="tm-note">
-            Permanently delete all business data, inventory, orders, customers, and records from this connected database.
-            The schema and default lookup data will be cleanly reset. This cannot be undone.
+      <div className="tm-danger-zone">
+        <div className="tm-form-header">
+          <h3>Danger zone (Super Admin)</h3>
+          <span className="stat-badge tm-dev-badge">
+            {isDev ? "Development Mode" : "Production Mode"}
+          </span>
+        </div>
+        <p className="tm-note">
+          Permanently delete all business data, inventory, orders, customers, and records from this connected database.
+          The schema and default lookup data will be cleanly reset. This cannot be undone.
+        </p>
+        {!isDev ? (
+          <p className="tm-message tm-message-error">
+            Database deletion is disabled in production. This feature is only active in development mode.
           </p>
-          {!isDev ? (
-            <p className="tm-message tm-message-error">
-              Database deletion is disabled in production. This feature is only active in development mode.
-            </p>
-          ) : null}
-          <div className="tm-inline">
+        ) : null}
+        <div className="tm-inline">
+          <button
+            type="button"
+            className="danger-action"
+            onClick={() => void wipeAllDatabaseData()}
+            disabled={busy !== null || !isDev}
+            title={!isDev ? "Only active in development mode" : undefined}
+          >
+            {busy === "Wipe"
+              ? "Wiping data…"
+              : isDev
+                ? "Delete all data from database"
+                : "Delete all data from database (Dev only)"}
+          </button>
+          {driver === "local" ? (
             <button
               type="button"
-              className="danger-action"
-              onClick={() => void wipeAllDatabaseData()}
-              disabled={busy !== null || !isDev}
-              title={!isDev ? "Only active in development mode" : undefined}
+              className="secondary-action danger"
+              onClick={() => void resetLocal()}
+              disabled={busy !== null}
             >
-              {busy === "Wipe"
-                ? "Wiping data…"
-                : isDev
-                  ? "Delete all data from database"
-                  : "Delete all data from database (Dev only)"}
+              Erase local browser database
             </button>
-            {driver === "local" ? (
-              <button
-                type="button"
-                className="secondary-action danger"
-                onClick={() => void resetLocal()}
-                disabled={busy !== null}
-              >
-                Erase local browser database
-              </button>
-            ) : null}
-          </div>
+          ) : null}
         </div>
-      ) : driver === "local" ? (
-        <div className="tm-danger-zone">
-          <h3>Danger zone</h3>
-          <p className="tm-note">Erase the database stored in this browser and start again from an empty database.</p>
-          <div className="tm-inline">
-            <button type="button" className="danger-action" onClick={resetLocal} disabled={busy !== null}>
-              Erase local database
-            </button>
-          </div>
-        </div>
-      ) : null}
+      </div>
     </section>
   )
 }
