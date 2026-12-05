@@ -5,7 +5,7 @@ test.describe("application shell", () => {
   test("redirects to login, signs in and shows the dashboard", async ({ page, errors }) => {
     await page.goto("./")
     await expect(page).toHaveURL(/\/tyremate-web\/login\/$/)
-    await expect(page.getByText("Database: This browser (local database)")).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Sign in to TyreMate" })).toBeVisible()
     await page.locator("#username").fill("admin")
     await page.locator("#password").fill("wrong")
     await page.getByRole("button", { name: "Login" }).click()

@@ -4,16 +4,13 @@ import { useState } from "react"
 import { useAuthContext } from "../hooks/AuthProvider"
 import { useNavigate } from "@/lib/router"
 import { useToast } from "../../../shared/ui/toast/ToastProvider"
-import Link from "next/link"
 import { BrandLogo } from "../../../shell/web/BrandLogo"
-import { describeDatabase, useBackendStatus } from "../../../shell/web/useBackendStatus"
 
 export default function LoginPage() {
   const { login } = useAuthContext()
   const navigate = useNavigate()
   const { showToast } = useToast()
 
-  const backendStatus = useBackendStatus()
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
 
@@ -82,11 +79,6 @@ export default function LoginPage() {
           <button type="button" className="primary-action login-submit" onClick={handleLogin}>
             Login
           </button>
-
-          <p className="tm-note tm-login-note">
-            Database: {describeDatabase(backendStatus)} ·{" "}
-            <Link href="/setup">Database settings</Link>
-          </p>
         </div>
       </section>
     </main>
