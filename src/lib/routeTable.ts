@@ -120,6 +120,7 @@ export const STATIC_PAGES = new Set<string>([
   "/reports/po",
   "/reports/cash-flow",
   "/reports/batteries",
+  "/reports/ar-aging",
   "/sales-targets",
   "/my-targets",
 ])

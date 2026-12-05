@@ -169,6 +169,11 @@ import type {
   BatteryReportOverview,
   BatteryTransactionsReportResult,
 } from "../features/reports/battery-reports/models/batteryReport"
+import type {
+  ArAgingQueryParams,
+  ExportArAgingParams,
+  ArAgingReportResult,
+} from "../features/reports/ar-aging-reports/models/arAgingReport"
 import type { GoodsReceiptPayload, GoodsReceiptLineRecord, PendingGoodsReceiptFilters, PendingGoodsReceiptRecord, PendingDagGoodsReceiptRecord, DagGoodsReceiptPayload, DagGoodsReceiptResult } from "../features/goods-receipt/models/goodsReceipt"
 import type {
   InvoiceRecord,
@@ -856,6 +861,10 @@ declare global {
         getBatteryTransactions: (params?: BatteryReportQueryParams) => Promise<BatteryTransactionsReportResult>
         exportBatteryToCsv: (params?: ExportBatteryReportParams) => Promise<ReportExportResult>
         saveBatteryCsv: (params?: ExportBatteryReportParams) => Promise<SaveCsvResult>
+
+        getArAging: (params?: ArAgingQueryParams) => Promise<ArAgingReportResult>
+        exportArAgingToCsv: (params?: ExportArAgingParams) => Promise<ReportExportResult>
+        saveArAgingCsv: (params?: ExportArAgingParams) => Promise<SaveCsvResult>
       }
     }
   }

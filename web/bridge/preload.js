@@ -757,6 +757,10 @@ const api = {
     getBatteryTransactions: (params) => ipcRenderer.invoke("reports:getBatteryTransactions", params),
     exportBatteryToCsv: (params) => ipcRenderer.invoke("reports:exportBatteryToCsv", params),
     saveBatteryCsv: (params) => ipcRenderer.invoke("reports:saveBatteryCsv", params),
+
+    getArAging: (params) => ipcRenderer.invoke("reports:getArAging", params),
+    exportArAgingToCsv: (params) => ipcRenderer.invoke("reports:exportArAgingToCsv", params),
+    saveArAgingCsv: (params) => ipcRenderer.invoke("reports:saveArAgingCsv", params),
   },
 
   // Web edition additions -------------------------------------------------

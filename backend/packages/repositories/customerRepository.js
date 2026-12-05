@@ -26,14 +26,14 @@ exports.getAllCustomers = () => {
            INNER JOIN InvoiceStatusM ist ON ist.Id = inv.StatusId
            WHERE inv.CustomerID = CustomerM.CustomerID
              AND inv.IsCreditNote = 0
-             AND ist.StatusCode NOT IN ('paid', 'cancelled')
+             AND ist.StatusCode NOT IN ('paid', 'can')
              AND inv.BalanceDue > 0) AS OutstandingBalance,
         (SELECT COALESCE(SUM(inv.BalanceDue), 0)
            FROM Invoice inv
            INNER JOIN InvoiceStatusM ist ON ist.Id = inv.StatusId
            WHERE inv.CustomerID = CustomerM.CustomerID
              AND inv.IsCreditNote = 0
-             AND ist.StatusCode NOT IN ('paid', 'cancelled')
+             AND ist.StatusCode NOT IN ('paid', 'can')
              AND inv.BalanceDue > 0
              AND inv.DueDate IS NOT NULL
              AND inv.DueDate < date('now', 'localtime')) AS OverdueBalance

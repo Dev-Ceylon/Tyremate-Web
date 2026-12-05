@@ -203,6 +203,7 @@ export default function AppLayout() {
                 { label: "Purchase Order Reports", to: "/reports/purchase-orders" },
                 { label: "Battery Reports", to: "/reports/batteries" },
                 { label: "Daily Cash Flow Reports", to: "/reports/cash-flow" },
+                { label: "AR Aging Report", to: "/reports/ar-aging" },
               ]}
             />
           </PermissionGate>

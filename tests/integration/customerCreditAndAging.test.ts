@@ -630,3 +630,181 @@ describe("Phase 3 — Real-Time Credit Evaluation Engine & SO / Gate Pass Enforc
     expect(violations[0].ApproveNote).toBe("MD authorized dispatch release")
   })
 })
+
+describe("Phase 4 — AR Aging Report (Current / 1-30 / 31-60 / 61-90 / 90+ Days)", () => {
+  beforeEach(() => {
+    resetBackendModules()
+  })
+
+  it("classifies invoices accurately across all 5 aging bucket boundaries, excludes paid/cancelled/future invoices, and reconciles walk-ins & store credit", async () => {
+    const driver = await createSqlJsDriver()
+    const backend = await bootBackend(driver)
+    await backend.login("admin", "1234")
+
+    const asOfDate = "2026-12-05"
+
+    const dealerA = await backend.invoke("customers:create", {
+      Name: "Colombo Fleet Holdings",
+      Phone: "0771112222",
+      CreditLimit: 300000,
+      CreditPeriodDays: 30,
+      CreditHold: 1,
+      CreditHoldReason: "90+ days delinquent",
+    })
+    const dealerB = await backend.invoke("customers:create", {
+      Name: "Galle Auto Centre",
+      Phone: "0773334444",
+      CreditLimit: 500000,
+      CreditPeriodDays: 30,
+    })
+
+    const makeInv = (
+      customer: any | null,
+      invoiceDate: string,
+      dueDate: string | null,
+      total: number,
+      amountPaid = 0,
+      customerName = "Walk-in Fleet",
+    ) =>
+      backend.invoke("invoice:createDirect", {
+        CustomerID: customer ? customer.CustomerID : null,
+        CustomerName: customer ? customer.Name : customerName,
+        InvoiceDate: invoiceDate,
+        DueDate: dueDate,
+        Lines: [{ LineType: "other", Description: "Tyres", Qty: 1, UnitPrice: total, Discount: 0 }],
+        AmountPaid: amountPaid,
+      })
+
+    // Dealer A: spans every bucket boundary relative to 2026-12-05
+    // Current: 0d overdue (DueDate = 2026-12-05) -> 10,000
+    await makeInv(dealerA, "2026-11-05", "2026-12-05", 10000, 0)
+    // 1-30d: 1d overdue (2026-12-04) -> 20,000 AND 30d overdue (2026-11-05) -> 25,000 (partial 5k paid -> 20,000)
+    await makeInv(dealerA, "2026-11-04", "2026-12-04", 20000, 0)
+    await makeInv(dealerA, "2026-10-06", "2026-11-05", 25000, 5000)
+    // 31-60d: 31d overdue (2026-11-04) -> 30,000 AND 60d overdue (2026-10-06) -> 35,000
+    await makeInv(dealerA, "2026-10-05", "2026-11-04", 30000, 0)
+    await makeInv(dealerA, "2026-09-06", "2026-10-06", 35000, 0)
+    // 61-90d: 61d overdue (2026-10-05) -> 40,000 AND 90d overdue (2026-09-06) -> 45,000
+    await makeInv(dealerA, "2026-09-05", "2026-10-05", 40000, 0)
+    await makeInv(dealerA, "2026-08-07", "2026-09-06", 45000, 0)
+    // 90+d: 91d overdue (2026-09-05) -> 150,000
+    await makeInv(dealerA, "2026-08-06", "2026-09-05", 150000, 0)
+
+    // Excluded invoices for Dealer A:
+    // 1) Fully paid invoice
+    await makeInv(dealerA, "2026-09-01", "2026-10-01", 99000, 99000)
+    // 2) Cancelled invoice
+    const toCancel = await makeInv(dealerA, "2026-09-01", "2026-10-01", 77000, 0)
+    await backend.invoke("invoice:cancel", toCancel.InvoiceID, { VoidReason: "Duplicate billing" })
+    // 3) Future-dated invoice after asOfDate
+    await makeInv(dealerA, "2026-12-10", "2027-01-09", 88000, 0)
+
+    // Grant 20,000 store credit to Dealer A
+    backend.db
+      .prepare(
+        `INSERT INTO CustomerCreditM (CustomerID, TotalIssued, TotalUsed, AvailableAmount)
+         VALUES (?, 20000, 0, 20000)`,
+      )
+      .run(dealerA.CustomerID)
+
+    // Dealer B: only Current (not yet due, DueDate = 2026-12-25) -> 50,000
+    await makeInv(dealerB, "2026-11-25", "2026-12-25", 50000, 0)
+
+    // Walk-in unpaid invoice (DueDate NULL -> falls back to InvoiceDate 2026-11-20 -> 15d overdue -> 1-30d) -> 12,000
+    await makeInv(null, "2026-11-20", null, 12000, 0, "Express Walkin")
+
+    const report = await backend.invoke("reports:getArAging", { asOfDate })
+
+    // Dealer A totals:
+    // Current: 10,000 | 1-30: 40,000 | 31-60: 65,000 | 61-90: 85,000 | 90+: 150,000
+    // Overdue: 340,000 | Receivable: 350,000 | StoreCredit: 20,000 | Net: 330,000 (> 300,000 limit => IsOverLimit: true)
+    const rowA = report.customers.find((c: any) => c.CustomerID === dealerA.CustomerID)
+    expect(rowA).toBeDefined()
+    expect(rowA.Current).toBe(10000)
+    expect(rowA.Days1To30).toBe(40000)
+    expect(rowA.Days31To60).toBe(65000)
+    expect(rowA.Days61To90).toBe(85000)
+    expect(rowA.Days90Plus).toBe(150000)
+    expect(rowA.TotalOverdue).toBe(340000)
+    expect(rowA.TotalReceivable).toBe(350000)
+    expect(rowA.AvailableStoreCredit).toBe(20000)
+    expect(rowA.NetBalance).toBe(330000)
+    expect(rowA.IsOverLimit).toBe(true)
+    expect(rowA.MaxDaysPastDue).toBe(91)
+    expect(rowA.InvoiceCount).toBe(8)
+
+    // Dealer B totals: Current 50,000, Overdue 0
+    const rowB = report.customers.find((c: any) => c.CustomerID === dealerB.CustomerID)
+    expect(rowB.Current).toBe(50000)
+    expect(rowB.TotalOverdue).toBe(0)
+    expect(rowB.TotalReceivable).toBe(50000)
+
+    // Walk-in row reconciled cleanly
+    const rowWalkin = report.customers.find((c: any) => c.IsWalkin)
+    expect(rowWalkin).toBeDefined()
+    expect(rowWalkin.Days1To30).toBe(12000)
+    expect(rowWalkin.TotalReceivable).toBe(12000)
+
+    // Grand summary math: bucket sum === totalReceivable (412,000)
+    const s = report.summary
+    expect(s.buckets.current.amount).toBe(60000)
+    expect(s.buckets.days1To30.amount).toBe(52000)
+    expect(s.buckets.days31To60.amount).toBe(65000)
+    expect(s.buckets.days61To90.amount).toBe(85000)
+    expect(s.buckets.days90Plus.amount).toBe(150000)
+    expect(
+      s.buckets.current.amount +
+        s.buckets.days1To30.amount +
+        s.buckets.days31To60.amount +
+        s.buckets.days61To90.amount +
+        s.buckets.days90Plus.amount,
+    ).toBe(s.totalReceivable)
+    expect(s.totalReceivable).toBe(412000)
+    expect(s.totalOverdue).toBe(352000)
+    expect(s.creditHoldCustomerCount).toBe(1)
+    expect(s.overLimitCustomerCount).toBe(1)
+
+    // Interactive filters
+    const onlyOverdueRes = await backend.invoke("reports:getArAging", {
+      asOfDate,
+      onlyOverdue: true,
+    })
+    expect(onlyOverdueRes.customers.map((c: any) => c.CustomerName)).not.toContain("Galle Auto Centre")
+    expect(onlyOverdueRes.filteredSummary.totalReceivable).toBe(362000)
+    expect(onlyOverdueRes.summary.totalReceivable).toBe(412000)
+
+    const holdOnlyRes = await backend.invoke("reports:getArAging", {
+      asOfDate,
+      onlyCreditHold: true,
+    })
+    expect(holdOnlyRes.customers).toHaveLength(1)
+    expect(holdOnlyRes.customers[0].CustomerID).toBe(dealerA.CustomerID)
+
+    const bucket90Res = await backend.invoke("reports:getArAging", {
+      asOfDate,
+      bucket: "90_plus",
+    })
+    expect(bucket90Res.customers).toHaveLength(1)
+    expect(bucket90Res.customers[0].CustomerID).toBe(dealerA.CustomerID)
+
+    // CSV Export (Summary + Detailed)
+    const summaryCsv = await backend.invoke("reports:exportArAgingToCsv", {
+      asOfDate,
+      type: "summary",
+    })
+    expect(summaryCsv.filename).toBe("ar-aging-summary-2026-12-05.csv")
+    expect(summaryCsv.csvContent).toContain("Customer Code,Customer Name")
+    expect(summaryCsv.csvContent).toContain("Colombo Fleet Holdings")
+    expect(summaryCsv.csvContent).toContain("412000.00")
+
+    const detailedCsv = await backend.invoke("reports:exportArAgingToCsv", {
+      asOfDate,
+      type: "detailed",
+      bucket: "90_plus",
+    })
+    expect(detailedCsv.filename).toBe("ar-aging-detailed-2026-12-05.csv")
+    expect(detailedCsv.csvContent).toContain("90+ Days")
+    expect(detailedCsv.csvContent).toContain("150000.00")
+    expect(detailedCsv.csvContent).not.toContain("Galle Auto Centre")
+  })
+})

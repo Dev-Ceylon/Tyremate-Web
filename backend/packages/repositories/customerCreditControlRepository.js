@@ -39,7 +39,7 @@ exports.getCustomerCreditSnapshot = (customerId, asOfDate) => {
       INNER JOIN InvoiceStatusM ist ON ist.Id = inv.StatusId
       WHERE inv.CustomerID = ?
         AND inv.IsCreditNote = 0
-        AND ist.StatusCode NOT IN ('paid', 'cancelled')
+        AND ist.StatusCode NOT IN ('paid', 'can')
         AND inv.BalanceDue > 0.005
     `)
     .get(asOfDate, asOfDate, asOfDate, asOfDate, asOfDate, customerId)
@@ -100,7 +100,7 @@ exports.getOpenSOExposureByCustomerId = (customerId) => {
           INNER JOIN InvoiceStatusM ist ON ist.Id = inv.StatusId
           INNER JOIN InvoiceSourceM isrc ON isrc.Id = inv.SourceTypeId
           WHERE inv.IsCreditNote = 0
-            AND ist.StatusCode <> 'cancelled'
+            AND ist.StatusCode <> 'can'
             AND (
               (isrc.SourceCode = 'so' AND inv.SourceID = s.SoID)
               OR (isrc.SourceCode = 'delivery' AND inv.SourceID IN (SELECT d.ID FROM SODelivery d WHERE d.SoID = s.SoID))
@@ -134,7 +134,7 @@ exports.getOpenSOExposureByCustomerId = (customerId) => {
           INNER JOIN Invoice inv ON inv.InvoiceID = ipl.InvoiceID
           INNER JOIN InvoiceStatusM ist ON ist.Id = inv.StatusId
           WHERE sp.SoID = s.SoID
-            AND ist.StatusCode <> 'cancelled'
+            AND ist.StatusCode <> 'can'
         ) AS LinkedPaymentAmount
       FROM SO s
       INNER JOIN SoCustomer sc ON sc.SoID = s.SoID
