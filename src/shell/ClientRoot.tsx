@@ -10,13 +10,11 @@ import { usePathname } from "next/navigation"
 import { useEffect, useState, type ReactNode } from "react"
 import { ErrorBoundary } from "../shared/errors/ErrorBoundary"
 import { AppProviders } from "./providers/AppProviders"
-import { useAppInitializer } from "../shared/state/useAppInitializer"
 import { useGlobalErrorHandlers } from "../shared/errors/useGlobalErrorHandlers"
 import { BackendGate } from "./web/BackendGate"
 import AuthGuardLayout from "./web/AuthGuardLayout"
 
-function AppInitializer() {
-  useAppInitializer()
+function GlobalErrorBindings() {
   useGlobalErrorHandlers()
   return null
 }
@@ -52,7 +50,7 @@ export default function ClientRoot({ children }: { children: ReactNode }) {
     <ErrorBoundary>
       <BackendGate>
         <AppProviders>
-          <AppInitializer />
+          <GlobalErrorBindings />
           {isLogin ? children : <AuthGuardLayout>{children}</AuthGuardLayout>}
         </AppProviders>
       </BackendGate>
