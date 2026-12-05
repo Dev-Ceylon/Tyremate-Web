@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { font-family: Arial, sans-serif; font-size: 11px; color: #222; padding: 20px; margin: 0; }
+  h1 { font-size: 22px; margin: 0 0 4px; color: #111; }
+  h2 { font-size: 13px; margin: 0 0 8px; color: #333; border-bottom: 2px solid #222; padding-bottom: 4px; }
+  .header { text-align: center; margin-bottom: 18px; }
+  .header p { margin: 2px 0; color: #666; font-size: 11px; }
+  .summary-grid { display: flex; justify-content: space-between; margin-bottom: 16px; gap: 12px; }
+  .summary-box { width: 48%; border: 1px solid #ddd; padding: 10px; background: #fafafa; }
+  .summary-row { display: flex; justify-content: space-between; padding: 2.5px 0; font-size: 11px; gap: 8px; }
+  .summary-row .label { color: #666; }
+  .summary-row .value { font-weight: bold; text-align: right; }
+  .summary-row.highlight { border-top: 1px solid #ccc; margin-top: 4px; padding-top: 5px; font-size: 12px; }
+  .hold-badge { display: inline-block; background: #fee2e2; color: #b91c1c; padding: 1px 6px; border-radius: 3px; font-weight: bold; font-size: 10px; }
+  table { width: 100%; border-collapse: collapse; margin-bottom: 16px; font-size: 10.5px; }
+  th { background: #222; color: #fff; padding: 6px 6px; text-align: left; }
+  th.right, td.right { text-align: right; }
+  td { padding: 5px 6px; border-bottom: 1px solid #e2e2e2; vertical-align: top; }
+  tr.opening-row td { background: #f4f6f8; font-style: italic; font-weight: bold; }
+  tr.closing-row td { background: #eef2f6; border-top: 2px solid #222; font-weight: bold; font-size: 11px; }
+  .aging-table th { background: #374151; text-align: right; }
+  .aging-table td { text-align: right; font-weight: bold; font-size: 11px; }
+  .pending-box { border: 1px solid #f59e0b; background: #fffbeb; padding: 8px 10px; margin-bottom: 14px; font-size: 10.5px; }
+  .pending-box strong { color: #92400e; }
+  .footer { text-align: center; font-size: 10px; color: #888; margin-top: 20px; border-top: 1px solid #ddd; padding-top: 8px; }
+</style>
+</head>
+<body>
+<div class="header">
+  <h1>TyreMate</h1>
+  <h2>Customer Statement of Account</h2>
+  <p>Statement Period: {{fromDate}} to {{toDate}} &nbsp;|&nbsp; Generated: {{printedAt}}</p>
+</div>
+
+<div class="summary-grid">
+  <div class="summary-box">
+    <h2>Customer Details</h2>
+    <div class="summary-row"><span class="label">Account Code</span><span class="value">{{customerCode}}</span></div>
+    <div class="summary-row"><span class="label">Customer Name</span><span class="value">{{customerName}}</span></div>
+    {{#if customerPhone}}
+    <div class="summary-row"><span class="label">Phone</span><span class="value">{{customerPhone}}</span></div>
+    {{/if}}
+    {{#if customerAddress}}
+    <div class="summary-row"><span class="label">Address</span><span class="value">{{customerAddress}}</span></div>
+    {{/if}}
+    {{#if customerVatNo}}
+    <div class="summary-row"><span class="label">VAT / TIN</span><span class="value">{{customerVatNo}}</span></div>
+    {{/if}}
+    <div class="summary-row">
+      <span class="label">Credit Terms</span>
+      <span class="value">{{creditLimitLabel}} &middot; {{creditTermsLabel}}</span>
+    </div>
+    {{#if creditHold}}
+    <div class="summary-row">
+      <span class="label">Account Status</span>
+      <span class="value"><span class="hold-badge">CREDIT HOLD</span></span>
+    </div>
+    {{/if}}
+  </div>
+
+  <div class="summary-box">
+    <h2>Statement Summary</h2>
+    <div class="summary-row"><span class="label">Opening Balance ({{fromDate}})</span><span class="value">{{openingBalance}}</span></div>
+    <div class="summary-row"><span class="label">Invoiced in Period (Debits)</span><span class="value">{{totalDebits}}</span></div>
+    <div class="summary-row"><span class="label">Payments &amp; Credits</span><span class="value">{{totalCredits}}</span></div>
+    <div class="summary-row highlight"><span class="label">Closing Balance ({{toDate}})</span><span class="value">{{closingBalance}}</span></div>
+    {{#if hasStoreCredit}}
+    <div class="summary-row"><span class="label">Available Store Credit</span><span class="value">{{availableStoreCredit}}</span></div>
+    <div class="summary-row"><span class="label">Net Balance After Credit</span><span class="value">{{netBalanceAfterStoreCredit}}</span></div>
+    {{/if}}
+  </div>
+</div>
+
+<h2>Account Ledger</h2>
+<table>
+  <thead>
+    <tr>
+      <th>Date</th>
+      <th>Type</th>
+      <th>Reference</th>
+      <th>Due Date</th>
+      <th>Description</th>
+      <th class="right">Debit</th>
+      <th class="right">Credit</th>
+      <th class="right">Balance</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr class="opening-row">
+      <td>{{fromDate}}</td>
+      <td>Opening</td>
+      <td>&mdash;</td>
+      <td>&mdash;</td>
+      <td>Opening Balance Brought Forward</td>
+      <td class="right">&mdash;</td>
+      <td class="right">&mdash;</td>
+      <td class="right">{{openingBalance}}</td>
+    </tr>
+    {{#each transactions}}
+    <tr>
+      <td>{{date}}</td>
+      <td>{{typeLabel}}</td>
+      <td>{{reference}}</td>
+      <td>{{dueDate}}</td>
+      <td>{{description}}</td>
+      <td class="right">{{debit}}</td>
+      <td class="right">{{credit}}</td>
+      <td class="right">{{runningBalance}}</td>
+    </tr>
+    {{/each}}
+    <tr class="closing-row">
+      <td>{{toDate}}</td>
+      <td colspan="4">Closing Balance &amp; Period Totals</td>
+      <td class="right">{{totalDebits}}</td>
+      <td class="right">{{totalCredits}}</td>
+      <td class="right">{{closingBalance}}</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>Aging Summary (As of {{toDate}})</h2>
+<table class="aging-table">
+  <thead>
+    <tr>
+      <th>Current</th>
+      <th>1&ndash;30 Days</th>
+      <th>31&ndash;60 Days</th>
+      <th>61&ndash;90 Days</th>
+      <th>90+ Days</th>
+      <th>Total Open</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>{{agingCurrent}}</td>
+      <td>{{aging1To30}}</td>
+      <td>{{aging31To60}}</td>
+      <td>{{aging61To90}}</td>
+      <td>{{aging90Plus}}</td>
+      <td>{{agingTotalOpen}}</td>
+    </tr>
+  </tbody>
+</table>
+
+{{#if hasPendingCheques}}
+<div class="pending-box">
+  <strong>Pending Cheques In-Clearing ({{pendingChequeCount}}):</strong>
+  Total {{pendingChequeTotal}} — uncleared cheques are not deducted from the statement balance until bank clearance.
+</div>
+{{/if}}
+
+<div class="footer">
+  TyreMate &mdash; Customer Statement for {{customerCode}} ({{customerName}}) &mdash; Please quote your Invoice Number when remitting payment.
+</div>
+</body>
+</html>

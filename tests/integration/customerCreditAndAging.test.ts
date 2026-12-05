@@ -808,3 +808,160 @@ describe("Phase 4 — AR Aging Report (Current / 1-30 / 31-60 / 61-90 / 90+ Days
     expect(detailedCsv.csvContent).not.toContain("Galle Auto Centre")
   })
 })
+
+describe("Phase 5 — Printable Customer Account Statement", () => {
+  beforeEach(() => {
+    resetBackendModules()
+  })
+
+  it("computes opening balance, chronological running balance (invoices, payments, credit notes, pending cheques), aging footer, and CSV export", async () => {
+    const driver = await createSqlJsDriver()
+    const backend = await bootBackend(driver)
+    await backend.login("admin", "1234")
+
+    const dealer = await backend.invoke("customers:create", {
+      Name: "Southern Tyre Mart",
+      CreditLimit: 500000,
+      CreditPeriodDays: 30,
+    })
+
+    // 1. Pre-period invoice on 2026-10-01 (Total 100,000, Paid 40,000 inline -> Net 60,000 opening balance)
+    await backend.invoke("invoice:createDirect", {
+      CustomerID: dealer.CustomerID,
+      CustomerName: dealer.Name,
+      InvoiceDate: "2026-10-01",
+      DueDate: "2026-10-31",
+      Lines: [{ LineType: "other", Description: "Prior Batch", Qty: 1, UnitPrice: 100000, Discount: 0 }],
+      AmountPaid: 40000,
+    })
+
+    // 2. Period invoice on 2026-11-10 (Total 80,000, Due 2026-12-10 -> Current as of 2026-12-05)
+    const invPeriod1 = await backend.invoke("invoice:createDirect", {
+      CustomerID: dealer.CustomerID,
+      CustomerName: dealer.Name,
+      InvoiceDate: "2026-11-10",
+      DueDate: "2026-12-10",
+      Lines: [{ LineType: "other", Description: "Nov Batch", Qty: 2, UnitPrice: 40000, Discount: 0 }],
+      AmountPaid: 0,
+    })
+
+    // Record a settled cash payment of 30,000 against invPeriod1 (dated today = 2026-12-05 or within period)
+    await backend.invoke("invoice:recordPayment", invPeriod1.InvoiceID, {
+      Payment: {
+        CashPayment: { PaymentTypeCode: "csh", AmountReceived: 30000, BalanceToReturn: 0 },
+        ChequePayment: null,
+        BankTransferPayment: null,
+      },
+    })
+    // Set payment link timestamp to 2026-11-15 so date assertions are deterministic regardless of wall clock
+    backend.db
+      .prepare("UPDATE InvoicePaymentLink SET CreatedDateTime = '2026-11-15 10:00:00' WHERE InvoiceID = ?")
+      .run(invPeriod1.InvoiceID)
+
+    // Record an uncleared cheque of 20,000 against invPeriod1 -> must show in pendingCheques, NOT reduce closingBalance
+    await backend.invoke("invoice:recordPayment", invPeriod1.InvoiceID, {
+      Payment: {
+        CashPayment: null,
+        ChequePayment: {
+          PaymentTypeCode: "chq",
+          ChequeNumber: "CHQ-8812",
+          ChequeDate: "2026-12-20",
+          BankName: "Commercial Bank",
+          Amount: 20000,
+        },
+        BankTransferPayment: null,
+      },
+    })
+    backend.db
+      .prepare(
+        `UPDATE InvoicePaymentLink
+         SET CreatedDateTime = '2026-11-20 11:00:00'
+         WHERE InvoiceID = ? AND PaymentID IN (SELECT PaymentID FROM ChequePayments)`,
+      )
+      .run(invPeriod1.InvoiceID)
+
+    // 3. Period invoice on 2026-11-18 (Total 25,000) + full Credit Note on 2026-11-22 (Credit 25,000)
+    const invCredited = await backend.invoke("invoice:createDirect", {
+      CustomerID: dealer.CustomerID,
+      CustomerName: dealer.Name,
+      InvoiceDate: "2026-11-18",
+      DueDate: "2026-12-18",
+      Lines: [{ LineType: "other", Description: "Defective Rim", Qty: 1, UnitPrice: 25000, Discount: 0 }],
+      AmountPaid: 0,
+    })
+    await backend.invoke("invoice:createCreditNote", invCredited.InvoiceID, {
+      InvoiceDate: "2026-11-22",
+      Notes: "Returned damaged",
+    })
+
+    // 4. Cancelled invoice in period must be excluded completely
+    const invCancelled = await backend.invoke("invoice:createDirect", {
+      CustomerID: dealer.CustomerID,
+      CustomerName: dealer.Name,
+      InvoiceDate: "2026-11-25",
+      DueDate: "2026-12-25",
+      Lines: [{ LineType: "other", Description: "Duplicate", Qty: 1, UnitPrice: 99000, Discount: 0 }],
+      AmountPaid: 0,
+    })
+    await backend.invoke("invoice:cancel", invCancelled.InvoiceID, { VoidReason: "Duplicate" })
+
+    // Fetch statement for 2026-11-01 to 2026-12-05
+    const stmt = await backend.invoke("customerCredit:getStatement", {
+      customerId: dealer.CustomerID,
+      fromDate: "2026-11-01",
+      toDate: "2026-12-05",
+    })
+
+    // Opening balance = 100,000 - 40,000 = 60,000
+    expect(stmt.summary.openingBalance).toBe(60000)
+    // Period Debits = 80,000 + 25,000 = 105,000
+    expect(stmt.summary.totalDebits).toBe(105000)
+    // Period Credits = 30,000 (cash) + 25,000 (credit note) = 55,000
+    expect(stmt.summary.totalCredits).toBe(55000)
+    // Closing Balance = 60,000 + 105,000 - 55,000 = 110,000
+    expect(stmt.summary.closingBalance).toBe(110000)
+
+    // Verify chronological running balances step-by-step:
+    // 1) 2026-11-10 Invoice +80,000 => 140,000
+    // 2) 2026-11-15 Cash Payment -30,000 => 110,000
+    // 3) 2026-11-18 Invoice +25,000 => 135,000
+    // 4) 2026-11-22 Credit Note -25,000 => 110,000
+    expect(stmt.transactions).toHaveLength(4)
+    expect(stmt.transactions.map((t: any) => t.RunningBalance)).toEqual([140000, 110000, 135000, 110000])
+    expect(stmt.transactions[1].Type).toBe("PAYMENT")
+    expect(stmt.transactions[3].Type).toBe("CREDIT_NOTE")
+
+    // Uncleared cheque reported separately
+    expect(stmt.pendingCheques).toHaveLength(1)
+    expect(stmt.pendingCheques[0].ChequeNumber).toBe("CHQ-8812")
+    expect(stmt.summary.pendingChequeTotal).toBe(20000)
+
+    // Aging footer as of 2026-12-05:
+    // Prior invoice (Due 2026-10-31 -> 35d overdue -> 31-60d): 60,000
+    // Nov invoice (Due 2026-12-10 -> Current): 50,000 (80,000 - 30,000 cash; uncleared cheque not deducted)
+    // Credited invoice (Due 2026-12-18 -> Current): 25,000 (invoice balance open while credit note is separate row)
+    expect(stmt.aging.days31To60).toBe(60000)
+    expect(stmt.aging.current).toBe(75000)
+
+    // CSV export verification
+    const csv = await backend.invoke("customerCredit:exportStatementCsv", {
+      customerId: dealer.CustomerID,
+      fromDate: "2026-11-01",
+      toDate: "2026-12-05",
+    })
+    expect(csv.filename).toContain("2026-11-01-to-2026-12-05.csv")
+    expect(csv.csvContent).toContain("Opening Balance Brought Forward")
+    expect(csv.csvContent).toContain("60000.00")
+    expect(csv.csvContent).toContain("Closing Balance")
+    expect(csv.csvContent).toContain("110000.00")
+
+    // Invalid date range rejected
+    await expect(
+      backend.invoke("customerCredit:getStatement", {
+        customerId: dealer.CustomerID,
+        fromDate: "2026-12-10",
+        toDate: "2026-12-01",
+      }),
+    ).rejects.toThrow(/From date cannot be after To date/)
+  })
+})

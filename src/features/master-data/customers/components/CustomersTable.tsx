@@ -3,6 +3,7 @@ import type { CustomerRecord } from "../models/customer"
 type CustomersTableProps = {
   customers: CustomerRecord[]
   deletingCustomerId?: number | null
+  onViewStatement?: (customer: CustomerRecord) => void
   onEdit?: (customer: CustomerRecord) => void
   onDelete?: (customer: CustomerRecord) => void
 }
@@ -14,6 +15,7 @@ function formatLkr(amount: number): string {
 export function CustomersTable({
   customers,
   deletingCustomerId = null,
+  onViewStatement,
   onEdit,
   onDelete,
 }: CustomersTableProps) {
@@ -88,6 +90,15 @@ export function CustomersTable({
                 </td>
                 <td>
                   <div className="table-actions">
+                    {onViewStatement ? (
+                      <button
+                        type="button"
+                        className="secondary-action table-action"
+                        onClick={() => onViewStatement(customer)}
+                      >
+                        Statement
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       className="secondary-action table-action"

@@ -10350,6 +10350,105 @@
   }
 }
 
+.ar-aging-detail-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.55rem;
+  flex-wrap: wrap;
+}
+
+/* ============================================================================
+ * Customer Statement of Account Page
+ * ============================================================================ */
+.customer-stmt-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.customer-stmt-filter-bar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.85rem;
+  margin-top: 0.85rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--border-subtle);
+  flex-wrap: wrap;
+}
+
+.customer-stmt-dates {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.customer-stmt-date-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.customer-stmt-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 0.85rem;
+}
+
+.customer-stmt-closing-card {
+  border-color: rgba(37, 99, 235, 0.35);
+}
+
+.customer-stmt-pending-banner {
+  border-color: rgba(217, 119, 6, 0.45);
+  background: rgba(255, 251, 235, 0.85);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.customer-stmt-opening-row td {
+  background: var(--color-slate-50);
+  font-style: italic;
+}
+
+.customer-stmt-nowrap {
+  white-space: nowrap;
+}
+
+.customer-stmt-link-btn {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--color-primary, #2563eb);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.customer-stmt-aging-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.customer-stmt-aging-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 0.65rem;
+}
+
+@media (max-width: 640px) {
+  .customer-stmt-aging-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 
 
 

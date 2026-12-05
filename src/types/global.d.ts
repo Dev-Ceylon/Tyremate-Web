@@ -14,6 +14,10 @@ import type {
   CustomerCreditEvaluation,
   CustomerCreditSnapshot,
 } from "../features/master-data/customers/models/customerCredit"
+import type {
+  CustomerStatementQueryParams,
+  CustomerStatementResult,
+} from "../features/master-data/customers/models/customerStatement"
 import type { BranchPayload, BranchRecord } from "../features/master-data/branches/models/branch"
 import type {
   InquiryPayload,
@@ -825,6 +829,9 @@ declare global {
           upfrontPayment?: number
           asOfDate?: string
         }) => Promise<CustomerCreditEvaluation | null>
+        getStatement: (params: CustomerStatementQueryParams) => Promise<CustomerStatementResult>
+        exportStatementCsv: (params: CustomerStatementQueryParams) => Promise<ReportExportResult>
+        saveStatementCsv: (params: CustomerStatementQueryParams) => Promise<SaveCsvResult>
       }
 
       onError: (callback: (info: IpcErrorInfo) => void) => () => void

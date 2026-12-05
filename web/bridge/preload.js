@@ -779,6 +779,12 @@ const api = {
       ipcRenderer.invoke("customerCredit:getSnapshot", customerId, asOfDate),
     evaluateOrder: (payload) =>
       ipcRenderer.invoke("customerCredit:evaluateOrder", payload),
+    getStatement: (params) =>
+      ipcRenderer.invoke("customerCredit:getStatement", params),
+    exportStatementCsv: (params) =>
+      ipcRenderer.invoke("customerCredit:exportStatementCsv", params),
+    saveStatementCsv: (params) =>
+      ipcRenderer.invoke("customerCredit:saveStatementCsv", params),
   },
 
   admin: {

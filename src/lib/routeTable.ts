@@ -15,6 +15,7 @@ export const DYNAMIC_ROUTES: DynamicRoute[] = [
   { pattern: "/master-data/suppliers/:supplierId/edit", page: "/master-data/suppliers/edit" },
   { pattern: "/master-data/contractors/:contractorId/edit", page: "/master-data/contractors/edit" },
   { pattern: "/master-data/customers/:customerId/edit", page: "/master-data/customers/edit" },
+  { pattern: "/master-data/customers/:customerId/statement", page: "/master-data/customers/statement" },
   { pattern: "/master-data/storage-locations/tyres/:storageLocationId/edit", page: "/master-data/storage-locations/tyres/edit" },
   { pattern: "/master-data/consumable-locations/:consumableLocationId/edit", page: "/master-data/consumable-locations/edit" },
   { pattern: "/master-data/battery-locations/:batteryLocationId/edit", page: "/master-data/battery-locations/edit" },

@@ -342,6 +342,21 @@ export const ArAgingCustomerTable: React.FC<ArAgingCustomerTableProps> = ({
                     {isExpanded ? (
                       <tr className="ar-aging-detail-row">
                         <td colSpan={10} className="ar-aging-detail-cell">
+                          <div className="ar-aging-detail-bar">
+                            <span className="ar-customer-meta">
+                              Open invoices for <strong>{row.CustomerName}</strong> ({row.InvoiceCount})
+                            </span>
+                            {row.CustomerID !== null ? (
+                              <button
+                                type="button"
+                                className="secondary-action table-action ar-view-invoice-btn"
+                                onClick={() => navigate(`/master-data/customers/${row.CustomerID}/statement`)}
+                              >
+                                <span>Customer Statement</span>
+                                <ExternalLink size={12} />
+                              </button>
+                            ) : null}
+                          </div>
                           <div className="ar-aging-subtable-wrap">
                             <table className="product-table ar-aging-subtable">
                               <thead>
