@@ -9750,6 +9750,84 @@
   }
 }
 
+/* ============================================================================
+ * Customer Credit Terms & Account Hold (Master Data Form + Table)
+ * ============================================================================ */
+.customer-credit-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--color-slate-50);
+  min-width: 0;
+}
+
+.customer-credit-section-header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.customer-credit-section-title {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--text-heading);
+}
+
+.customer-credit-section-hint {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.customer-credit-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.customer-credit-hold-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.customer-credit-hold-toggle input[type="checkbox"] {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+}
+
+.customer-credit-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+}
+
+.customer-credit-sub {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.customer-credit-badge {
+  font-size: 0.7rem;
+  padding: 0.12rem 0.45rem;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .customer-credit-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 
 
 

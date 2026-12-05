@@ -11,6 +11,10 @@ const initialFormState: CustomerPayload = {
   NoOfActualOrders: 0,
   TotalPurchasedValue: 0,
   Birthday: "",
+  CreditLimit: null,
+  CreditPeriodDays: 0,
+  CreditHold: 0,
+  CreditHoldReason: "",
   Contacts: [],
   Emails: [],
   Addresses: [],
@@ -94,12 +98,20 @@ export function useCustomerForm(options?: UseCustomerFormOptions) {
     setSubmitting(true)
     setError(null)
 
+    const creditHold = formData.CreditHold ? 1 : 0
     const basePayload: Omit<CustomerPayload, "NoOfInquiries" | "NoOfActualOrders" | "TotalPurchasedValue"> = {
       CustomerCode: customerId ? formData.CustomerCode : "",
       Name: formData.Name.trim(),
       TinNo: formData.TinNo?.trim() || null,
       VatNo: formData.VatNo?.trim() || null,
       Birthday: formData.Birthday?.trim() || null,
+      CreditLimit:
+        formData.CreditLimit === undefined || formData.CreditLimit === null
+          ? null
+          : Number(formData.CreditLimit),
+      CreditPeriodDays: Number(formData.CreditPeriodDays ?? 0),
+      CreditHold: creditHold,
+      CreditHoldReason: creditHold ? formData.CreditHoldReason?.trim() || null : null,
       Contacts: formData.Contacts,
       Emails: formData.Emails,
       Addresses: formData.Addresses,
@@ -164,6 +176,10 @@ function toFormState(customer: CustomerRecord): CustomerPayload {
     NoOfActualOrders: customer.NoOfActualOrders ?? 0,
     TotalPurchasedValue: customer.TotalPurchasedValue ?? 0,
     Birthday: customer.Birthday ?? "",
+    CreditLimit: customer.CreditLimit ?? null,
+    CreditPeriodDays: customer.CreditPeriodDays ?? 0,
+    CreditHold: customer.CreditHold ? 1 : 0,
+    CreditHoldReason: customer.CreditHoldReason ?? "",
     Contacts: customer.Contacts ?? [],
     Emails: customer.Emails ?? [],
     Addresses: customer.Addresses ?? [],

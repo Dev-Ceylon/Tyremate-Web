@@ -90,6 +90,37 @@ const withOverdue = (invoice, today) => ({
   IsOverdue: isOverdue(invoice, today) ? 1 : 0,
 })
 
+const addDaysToIsoDate = (isoDate, days) => {
+  const [y, m, d] = isoDate.split("-").map(Number)
+  const dt = new Date(Date.UTC(y, m - 1, d + days))
+  return [
+    dt.getUTCFullYear(),
+    String(dt.getUTCMonth() + 1).padStart(2, "0"),
+    String(dt.getUTCDate()).padStart(2, "0"),
+  ].join("-")
+}
+
+const resolveDueDate = (invoiceDate, explicitDueDate, customerId, isCreditNote) => {
+  if (isCreditNote) return null
+  if (explicitDueDate) return explicitDueDate
+  if (!customerId) return null
+
+  const record = customerRepo.getCustomerById(customerId)
+  if (!record) return null
+
+  const creditDays = Number(record.CreditPeriodDays ?? 0)
+  if (Number.isInteger(creditDays) && creditDays > 0) {
+    return addDaysToIsoDate(invoiceDate, creditDays)
+  }
+
+  // If the customer has an explicit credit limit with 0 grace days, invoice is due on issue date.
+  if (record.CreditLimit !== null && record.CreditLimit !== undefined) {
+    return invoiceDate
+  }
+
+  return null
+}
+
 // Creates the header with an allocated number and derived financials. Must run
 // inside a transaction so the per-year counter read/write stays atomic.
 const insertInvoiceHeader = ({
@@ -109,7 +140,14 @@ const insertInvoiceHeader = ({
   creditNoteOf,
   createdBy,
 }) => {
-  const year = Number((invoiceDate || localToday()).slice(0, 4))
+  const effectiveInvoiceDate = invoiceDate || localToday()
+  const effectiveDueDate = resolveDueDate(
+    effectiveInvoiceDate,
+    dueDate ?? null,
+    customer?.CustomerID ?? null,
+    Boolean(isCreditNote)
+  )
+  const year = Number(effectiveInvoiceDate.slice(0, 4))
   const prefix = isCreditNote ? "CRN" : "INV"
   const invoiceNumber = invoiceCounterRepo.nextInvoiceNumber(year, prefix)
   const status = deriveStatus(total, amountPaid, isCreditNote)
@@ -126,8 +164,8 @@ const insertInvoiceHeader = ({
 
   return invoiceRepo.createInvoice({
     InvoiceNumber: invoiceNumber,
-    InvoiceDate: invoiceDate || localToday(),
-    DueDate: dueDate ?? null,
+    InvoiceDate: effectiveInvoiceDate,
+    DueDate: effectiveDueDate,
     SourceTypeId: sourceTypeId,
     SourceID: sourceId ?? null,
     CustomerID: customer?.CustomerID ?? null,
