@@ -41,6 +41,8 @@ describe("route table", () => {
     expect(toPageHref("/purchase-orders/9/edit")).toBe("/purchase-orders/edit?poId=9")
     expect(toPageHref("/purchase-orders/9/allocate")).toBe("/purchase-orders/allocate?poId=9")
     expect(toPageHref("/master-data/suppliers/3/edit")).toBe("/master-data/suppliers/edit?supplierId=3")
+    expect(toPageHref("/master-data/customers/12/statement")).toBe("/master-data/customers/statement?customerId=12")
+    expect(toPageHref("/reports/ar-aging")).toBe("/reports/ar-aging")
     expect(toPageHref("/storage-manager/tyres/locations/5/branches/2")).toBe(
       "/storage-manager/tyres/location?locationId=5&branchId=2",
     )

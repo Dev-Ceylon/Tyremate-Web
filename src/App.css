@@ -10321,6 +10321,10 @@
   font-size: 0.82rem;
 }
 
+.ar-aging-subtable td {
+  white-space: nowrap;
+}
+
 .ar-view-invoice-btn {
   display: inline-flex;
   align-items: center;

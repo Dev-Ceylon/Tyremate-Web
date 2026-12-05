@@ -4,6 +4,9 @@
 export const VIOLATION_TYPE_CODES = {
   OVER_MAX_DISCOUNT: "ovmx",
   SKIPPED_OLD_STOCK: "fsfo",
+  CREDIT_LIMIT_EXCEEDED: "crdl",
+  OVERDUE_BALANCE: "ovdu",
+  CREDIT_HOLD: "crdh",
 } as const;
 
 export type ViolationTypeCode = typeof VIOLATION_TYPE_CODES[keyof typeof VIOLATION_TYPE_CODES];
@@ -11,11 +14,17 @@ export type ViolationTypeCode = typeof VIOLATION_TYPE_CODES[keyof typeof VIOLATI
 export const VIOLATION_TYPE_NAMES = {
   [VIOLATION_TYPE_CODES.OVER_MAX_DISCOUNT]: "Exceeds Max Discount",
   [VIOLATION_TYPE_CODES.SKIPPED_OLD_STOCK]: "Newer DOT Sold While Older Stock Available",
+  [VIOLATION_TYPE_CODES.CREDIT_LIMIT_EXCEEDED]: "Customer Credit Limit Exceeded",
+  [VIOLATION_TYPE_CODES.OVERDUE_BALANCE]: "Customer Has Overdue Invoices",
+  [VIOLATION_TYPE_CODES.CREDIT_HOLD]: "Customer Account On Credit Hold",
 } as const;
 
 export const VIOLATION_TYPE_LABELS = {
   [VIOLATION_TYPE_CODES.OVER_MAX_DISCOUNT]: "Discount",
   [VIOLATION_TYPE_CODES.SKIPPED_OLD_STOCK]: "FSFO",
+  [VIOLATION_TYPE_CODES.CREDIT_LIMIT_EXCEEDED]: "Credit Limit",
+  [VIOLATION_TYPE_CODES.OVERDUE_BALANCE]: "Overdue",
+  [VIOLATION_TYPE_CODES.CREDIT_HOLD]: "Credit Hold",
 } as const;
 
 // Violation Status
@@ -31,6 +40,9 @@ export type ViolationStatus = typeof VIOLATION_STATUS[keyof typeof VIOLATION_STA
 export const VIOLATION_SEVERITY = {
   [VIOLATION_TYPE_CODES.OVER_MAX_DISCOUNT]: "warning",
   [VIOLATION_TYPE_CODES.SKIPPED_OLD_STOCK]: "error",
+  [VIOLATION_TYPE_CODES.CREDIT_LIMIT_EXCEEDED]: "warning",
+  [VIOLATION_TYPE_CODES.OVERDUE_BALANCE]: "warning",
+  [VIOLATION_TYPE_CODES.CREDIT_HOLD]: "error",
 } as const;
 
 export type ViolationSeverity = typeof VIOLATION_SEVERITY[keyof typeof VIOLATION_SEVERITY];
@@ -45,20 +57,15 @@ export function getStatusBadgeTone(status: number | string): "approved" | "rejec
 
 // Helper functions
 export const getViolationTypeName = (code: string): string => {
-  const entry = Object.entries(VIOLATION_TYPE_CODES).find(([, value]) => value === code);
-  return entry ? VIOLATION_TYPE_NAMES[entry[0] as keyof typeof VIOLATION_TYPE_NAMES] : code;
+  return (VIOLATION_TYPE_NAMES as Record<string, string>)[code] ?? code;
 };
 
 export const getViolationSeverity = (code: string): "warning" | "error" | "info" => {
-  if (code === "ovmx") return "warning";
-  if (code === "fsfo") return "error";
-  return "info";
+  return (VIOLATION_SEVERITY as Record<string, "warning" | "error">)[code] ?? "info";
 };
 
 export const getViolationShortLabel = (code: string): string => {
-  if (code === "ovmx") return "Discount";
-  if (code === "fsfo") return "FSFO";
-  return code;
+  return (VIOLATION_TYPE_LABELS as Record<string, string>)[code] ?? code;
 };
 
 export function isPending(status: string): boolean {

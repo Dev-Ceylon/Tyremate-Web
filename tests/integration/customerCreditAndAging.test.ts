@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest"
+import { createRequire } from "node:module"
 import { bootBackend, createSqlJsDriver, resetBackendModules } from "../helpers/backend"
+import { buildCustomerStatementPrintData } from "../../src/features/master-data/customers/services/customerStatementPrintService"
+
+const nodeRequire = createRequire(import.meta.url)
 
 describe("Customer Credit Profiles & Automatic Invoice Due Dates", () => {
   beforeEach(() => {
@@ -963,5 +967,45 @@ describe("Phase 5 — Printable Customer Account Statement", () => {
         toDate: "2026-12-01",
       }),
     ).rejects.toThrow(/From date cannot be after To date/)
+  })
+
+  it("renders bundled customer-statement.html print template cleanly with zero unresolved tokens", async () => {
+    const driver = await createSqlJsDriver()
+    const backend = await bootBackend(driver)
+    await backend.login("admin", "1234")
+
+    const dealer = await backend.invoke("customers:create", {
+      Name: "Kegalle Fleet Services",
+      CreditLimit: 250000,
+      CreditPeriodDays: 30,
+      CreditHold: 1,
+      CreditHoldReason: "Overdue verification",
+    })
+
+    await backend.invoke("invoice:createDirect", {
+      CustomerID: dealer.CustomerID,
+      CustomerName: dealer.Name,
+      InvoiceDate: "2026-11-15",
+      DueDate: "2026-12-15",
+      Lines: [{ LineType: "other", Description: "Fleet Tyres", Qty: 2, UnitPrice: 35000, Discount: 0 }],
+      AmountPaid: 10000,
+    })
+
+    const statement = await backend.invoke("customerCredit:getStatement", {
+      customerId: dealer.CustomerID,
+      fromDate: "2026-11-01",
+      toDate: "2026-12-05",
+    })
+
+    const printData = buildCustomerStatementPrintData(statement)
+    const printTemplateService = nodeRequire("../../backend/apps/electron/services/PrintTemplateService")
+    const renderedHtml: string = printTemplateService.render("customer-statement.html", printData)
+
+    expect(renderedHtml).toContain("Customer Statement of Account")
+    expect(renderedHtml).toContain("Kegalle Fleet Services")
+    expect(renderedHtml).toContain(dealer.CustomerCode)
+    expect(renderedHtml).toContain("CREDIT HOLD")
+    expect(renderedHtml).toContain("60,000.00")
+    expect(renderedHtml).not.toMatch(/{{|}}/)
   })
 })
