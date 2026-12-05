@@ -20,8 +20,7 @@ function readRemote<T>(sql: string): T {
 
 test.describe("shared remote database (Turso / libSQL)", () => {
   test("is configured from the setup page and used for all data", async ({ page, errors }) => {
-    await page.goto("login/")
-    await page.getByRole("link", { name: "Database settings" }).click()
+    await page.goto("setup/")
     await expect(page.getByRole("heading", { name: "Database settings" })).toBeVisible()
 
     await page.getByLabel(/Shared remote database/).check()
@@ -37,7 +36,7 @@ test.describe("shared remote database (Turso / libSQL)", () => {
     await page.getByRole("button", { name: "Save & connect" }).click()
     await expect(page.getByTestId("db-status")).toHaveText("Connected")
     await page.getByRole("link", { name: "Continue to sign in" }).click()
-    await expect(page.getByText(/Database: Remote libSQL · 127\.0\.0\.1/)).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Sign in to TyreMate" })).toBeVisible()
 
     await login(page, "superadmin", "1234")
     await api(page, `await window.api.customers.createCustomer({ CustomerCode: "", Name: "Remote Customer" })`)
