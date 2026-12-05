@@ -27,6 +27,10 @@ export type CustomerPayload = {
   NoOfActualOrders?: number
   TotalPurchasedValue?: number
   Birthday?: string | null
+  CreditLimit?: number | null
+  CreditPeriodDays?: number
+  CreditHold?: boolean | number
+  CreditHoldReason?: string | null
   Contacts?: CustomerContact[]
   Emails?: CustomerEmail[]
   Addresses?: CustomerAddress[]
@@ -36,5 +40,8 @@ export type CustomerRecord = CustomerPayload & {
   /** Primary phone / address summaries returned by the list query. */
   Contact?: string | null
   Address?: string | null
+  /** Live AR summaries returned by the customer list query. */
+  OutstandingBalance?: number
+  OverdueBalance?: number
   CustomerID: number
 }

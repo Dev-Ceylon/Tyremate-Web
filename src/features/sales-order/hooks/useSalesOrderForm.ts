@@ -8,6 +8,7 @@ import type {
   StorageAllocationInput,
   SalesOrderPaymentInput,
 } from "../models/salesOrder"
+import type { CreditOverridePayload } from "../../master-data/customers/models/customerCredit"
 import { inquiryService } from "../../inquiry/services/inquiryService"
 import type { InquiryRecord } from "../../inquiry/models/inquiry"
 import {
@@ -100,6 +101,10 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
   const [loadingBatteries, setLoadingBatteries] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [creditOverride, setCreditOverride] = useState<CreditOverridePayload>({
+    approved: false,
+    reason: "",
+  })
 
   const applyInquiryPrefill = useCallback(
     (inquiry: InquiryRecord, tyreRows: TyreRecord[], batteryRows: BatteryRecord[]) => {
@@ -302,6 +307,9 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
   const updateField = useCallback(
     <K extends keyof SalesOrderFormState>(field: K, value: SalesOrderFormState[K]) => {
       setFormData((prev) => ({ ...prev, [field]: value }))
+      if (field === "CustomerID" || field === "CustomerMode") {
+        setCreditOverride({ approved: false, reason: "" })
+      }
     },
     [],
   )
@@ -601,6 +609,7 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
   const resetForm = useCallback(() => {
     setFormData(createInitialState())
     setLines([createEmptyLine(formData.Category)])
+    setCreditOverride({ approved: false, reason: "" })
     setError(null)
   }, [formData.Category])
 
@@ -661,12 +670,19 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
   }, [formData.CustomerMode, formData.CustomerID, formData.WalkinCustomer, formData.Date, formData.Category, lines])
 
   const submitOrder = useCallback(
-    async (payment?: SalesOrderPaymentInput): Promise<CreateSalesOrderWithAutoPOResult | null> => {
+    async (
+      payment?: SalesOrderPaymentInput,
+      submitOptions?: { upfrontPaymentAmount?: number },
+    ): Promise<CreateSalesOrderWithAutoPOResult | null> => {
       setSubmitting(true)
       setError(null)
 
       try {
         validate()
+
+        if (creditOverride.approved && creditOverride.reason.trim().length < 3) {
+          throw new Error("A credit override reason (at least 3 characters) is required.")
+        }
 
         const isBattery = formData.Category === "battery"
         const isAdminApproved = 1
@@ -706,6 +722,11 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
           IsCompleted: isCompleted,
           Lines: payloadLines,
           Payment: payment,
+          UpfrontPaymentAmount: submitOptions?.upfrontPaymentAmount,
+          CreditOverride:
+            !isWalkin && creditOverride.approved
+              ? { approved: true, reason: creditOverride.reason.trim() }
+              : null,
         })
 
         // Auto-print disabled per user request
@@ -729,7 +750,7 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
         setSubmitting(false)
       }
     },
-    [formData, lines, onError, resetForm, validate, inquiryId],
+    [formData, lines, creditOverride, onError, resetForm, validate, inquiryId],
   )
 
   const handleSubmit = useCallback(
@@ -772,6 +793,8 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
     setLineBattery,
     updateWalkinCustomer,
     walkinCustomerErrors,
+    creditOverride,
+    setCreditOverride,
     submitOrder,
     handleSubmit,
   }

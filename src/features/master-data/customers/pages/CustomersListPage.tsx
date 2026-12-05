@@ -66,6 +66,7 @@ export default function CustomersListPage() {
           <CustomersTable
             customers={customers}
             deletingCustomerId={deletingCustomerId}
+            onViewStatement={(customer) => navigate(`/master-data/customers/${customer.CustomerID}/statement`)}
             onEdit={(customer) => navigate(`${customer.CustomerID}/edit`)}
             onDelete={(customer) => void handleDeleteCustomer(customer)}
           />

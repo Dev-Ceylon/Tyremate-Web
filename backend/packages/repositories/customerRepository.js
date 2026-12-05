@@ -13,10 +13,30 @@ exports.getAllCustomers = () => {
         NoOfActualOrders,
         TotalPurchasedValue,
         Birthday,
+        CreditLimit,
+        CreditPeriodDays,
+        CreditHold,
+        CreditHoldReason,
         -- Primary (else first) phone and address for the list view, like suppliers.
         (SELECT cc.PhoneNumber FROM CustomerContact cc WHERE cc.CustomerID = CustomerM.CustomerID ORDER BY cc.IsPrimary DESC, cc.ID ASC LIMIT 1) AS Contact,
         (SELECT TRIM(COALESCE(ca.AddressLine1, '') || CASE WHEN ca.City IS NOT NULL AND ca.City <> '' THEN ', ' || ca.City ELSE '' END, ', ')
-           FROM CustomerAddress ca WHERE ca.CustomerID = CustomerM.CustomerID ORDER BY ca.IsPrimary DESC, ca.ID ASC LIMIT 1) AS Address
+           FROM CustomerAddress ca WHERE ca.CustomerID = CustomerM.CustomerID ORDER BY ca.IsPrimary DESC, ca.ID ASC LIMIT 1) AS Address,
+        (SELECT COALESCE(SUM(inv.BalanceDue), 0)
+           FROM Invoice inv
+           INNER JOIN InvoiceStatusM ist ON ist.Id = inv.StatusId
+           WHERE inv.CustomerID = CustomerM.CustomerID
+             AND inv.IsCreditNote = 0
+             AND ist.StatusCode NOT IN ('paid', 'can')
+             AND inv.BalanceDue > 0) AS OutstandingBalance,
+        (SELECT COALESCE(SUM(inv.BalanceDue), 0)
+           FROM Invoice inv
+           INNER JOIN InvoiceStatusM ist ON ist.Id = inv.StatusId
+           WHERE inv.CustomerID = CustomerM.CustomerID
+             AND inv.IsCreditNote = 0
+             AND ist.StatusCode NOT IN ('paid', 'can')
+             AND inv.BalanceDue > 0
+             AND inv.DueDate IS NOT NULL
+             AND inv.DueDate < date('now', 'localtime')) AS OverdueBalance
       FROM CustomerM
       ORDER BY CustomerID DESC
     `)
@@ -35,7 +55,11 @@ exports.getCustomerById = (customerId) => {
         NoOfInquiries,
         NoOfActualOrders,
         TotalPurchasedValue,
-        Birthday
+        Birthday,
+        CreditLimit,
+        CreditPeriodDays,
+        CreditHold,
+        CreditHoldReason
       FROM CustomerM
       WHERE CustomerID = ?
     `)
@@ -54,7 +78,11 @@ exports.getCustomerByCode = (customerCode) => {
         NoOfInquiries,
         NoOfActualOrders,
         TotalPurchasedValue,
-        Birthday
+        Birthday,
+        CreditLimit,
+        CreditPeriodDays,
+        CreditHold,
+        CreditHoldReason
       FROM CustomerM
       WHERE CustomerCode = ?
     `)
@@ -72,9 +100,13 @@ exports.createCustomer = (customer) => {
         NoOfInquiries,
         NoOfActualOrders,
         TotalPurchasedValue,
-        Birthday
+        Birthday,
+        CreditLimit,
+        CreditPeriodDays,
+        CreditHold,
+        CreditHoldReason
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `)
     .run(
       customer.CustomerCode,
@@ -84,7 +116,11 @@ exports.createCustomer = (customer) => {
       customer.NoOfInquiries,
       customer.NoOfActualOrders,
       customer.TotalPurchasedValue,
-      customer.Birthday
+      customer.Birthday,
+      customer.CreditLimit ?? null,
+      customer.CreditPeriodDays ?? 0,
+      customer.CreditHold ? 1 : 0,
+      customer.CreditHoldReason ?? null
     )
 
   return exports.getCustomerById(result.lastInsertRowid)
@@ -99,7 +135,11 @@ exports.updateCustomer = (customerId, customer) => {
         Name = ?,
         TinNo = ?,
         VatNo = ?,
-        Birthday = ?
+        Birthday = ?,
+        CreditLimit = ?,
+        CreditPeriodDays = ?,
+        CreditHold = ?,
+        CreditHoldReason = ?
       WHERE CustomerID = ?
     `)
     .run(
@@ -108,6 +148,10 @@ exports.updateCustomer = (customerId, customer) => {
       customer.TinNo,
       customer.VatNo,
       customer.Birthday,
+      customer.CreditLimit ?? null,
+      customer.CreditPeriodDays ?? 0,
+      customer.CreditHold ? 1 : 0,
+      customer.CreditHoldReason ?? null,
       customerId
     )
 

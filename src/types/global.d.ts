@@ -9,6 +9,15 @@ import type {
 } from "../features/sales-target/models/salesTarget"
 import type { ContractorPayload, ContractorRecord } from "../features/master-data/contractors/models/contractor"
 import type { CustomerPayload, CustomerRecord } from "../features/master-data/customers/models/customer"
+import type {
+  CreditOverridePayload,
+  CustomerCreditEvaluation,
+  CustomerCreditSnapshot,
+} from "../features/master-data/customers/models/customerCredit"
+import type {
+  CustomerStatementQueryParams,
+  CustomerStatementResult,
+} from "../features/master-data/customers/models/customerStatement"
 import type { BranchPayload, BranchRecord } from "../features/master-data/branches/models/branch"
 import type {
   InquiryPayload,
@@ -164,6 +173,11 @@ import type {
   BatteryReportOverview,
   BatteryTransactionsReportResult,
 } from "../features/reports/battery-reports/models/batteryReport"
+import type {
+  ArAgingQueryParams,
+  ExportArAgingParams,
+  ArAgingReportResult,
+} from "../features/reports/ar-aging-reports/models/arAgingReport"
 import type { GoodsReceiptPayload, GoodsReceiptLineRecord, PendingGoodsReceiptFilters, PendingGoodsReceiptRecord, PendingDagGoodsReceiptRecord, DagGoodsReceiptPayload, DagGoodsReceiptResult } from "../features/goods-receipt/models/goodsReceipt"
 import type {
   InvoiceRecord,
@@ -514,7 +528,14 @@ declare global {
         getGatePasses: () => Promise<SOGatePassRecord[]>
         getPendingGatePasses: () => Promise<SOGatePassRecord[]>
         recordDelivery: (soId: number, payload: RecordSoDeliveryPayload) => Promise<SoDeliveryRecord>
-        issueDeliveryGatePass: (soId: number, deliveryId: number, options?: { overridePaymentIncomplete?: boolean }) => Promise<SoDeliveryRecord>
+        issueDeliveryGatePass: (
+          soId: number,
+          deliveryId: number,
+          options?: {
+            overridePaymentIncomplete?: boolean
+            creditOverride?: CreditOverridePayload | null
+          },
+        ) => Promise<SoDeliveryRecord>
         createSO: (data: SoPayload) => Promise<SoRecord>
         createSOWithAutoPO: (data: CreateSalesOrderPayload) => Promise<CreateSalesOrderWithAutoPOResult>
         updateSO: (soId: number, data: SoPayload) => Promise<SoRecord>
@@ -800,6 +821,19 @@ declare global {
         getSalesReps: () => Promise<SalesRepUser[]>
       }
 
+      customerCredit: {
+        getSnapshot: (customerId: number, asOfDate?: string) => Promise<CustomerCreditSnapshot>
+        evaluateOrder: (payload: {
+          customerId: number
+          orderTotal?: number
+          upfrontPayment?: number
+          asOfDate?: string
+        }) => Promise<CustomerCreditEvaluation | null>
+        getStatement: (params: CustomerStatementQueryParams) => Promise<CustomerStatementResult>
+        exportStatementCsv: (params: CustomerStatementQueryParams) => Promise<ReportExportResult>
+        saveStatementCsv: (params: CustomerStatementQueryParams) => Promise<SaveCsvResult>
+      }
+
       onError: (callback: (info: IpcErrorInfo) => void) => () => void
 
       violations: {
@@ -834,6 +868,10 @@ declare global {
         getBatteryTransactions: (params?: BatteryReportQueryParams) => Promise<BatteryTransactionsReportResult>
         exportBatteryToCsv: (params?: ExportBatteryReportParams) => Promise<ReportExportResult>
         saveBatteryCsv: (params?: ExportBatteryReportParams) => Promise<SaveCsvResult>
+
+        getArAging: (params?: ArAgingQueryParams) => Promise<ArAgingReportResult>
+        exportArAgingToCsv: (params?: ExportArAgingParams) => Promise<ReportExportResult>
+        saveArAgingCsv: (params?: ExportArAgingParams) => Promise<SaveCsvResult>
       }
     }
   }

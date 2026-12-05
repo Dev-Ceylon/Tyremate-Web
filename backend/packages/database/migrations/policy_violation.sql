@@ -20,7 +20,8 @@ CREATE TABLE IF NOT EXISTS SOPolicyViolation (
   Id INTEGER PRIMARY KEY AUTOINCREMENT,
   SoID INTEGER NOT NULL,
   SoTyreID INTEGER,
-  TyreID INTEGER NOT NULL,
+  TyreID INTEGER,
+  CustomerID INTEGER,
   ViolationTypeCode TEXT NOT NULL,
   Qty INTEGER NOT NULL DEFAULT 1,
   Price REAL,
@@ -39,6 +40,7 @@ CREATE TABLE IF NOT EXISTS SOPolicyViolation (
 CREATE INDEX IF NOT EXISTS idx_so_policy_violation_soid ON SOPolicyViolation (SoID);
 CREATE INDEX IF NOT EXISTS idx_so_policy_violation_type ON SOPolicyViolation (ViolationTypeCode);
 CREATE INDEX IF NOT EXISTS idx_so_policy_violation_tyre ON SOPolicyViolation (TyreID);
+CREATE INDEX IF NOT EXISTS idx_so_policy_violation_customer ON SOPolicyViolation (CustomerID);
 
 -- DOT lots involved in a policy violation (child).
 -- One row per offending batch so each DOT stays independently provable and

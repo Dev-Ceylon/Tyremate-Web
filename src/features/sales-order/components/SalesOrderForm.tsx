@@ -1,5 +1,10 @@
 import { useMemo } from "react"
 import type { CustomerRecord } from "../../master-data/customers/models/customer"
+import type {
+  CreditOverridePayload,
+  CustomerCreditEvaluation,
+} from "../../master-data/customers/models/customerCredit"
+import { CustomerCreditBanner } from "../../master-data/customers/components/CustomerCreditBanner"
 import type { TyreRecord } from "../../master-data/tyres/models/tyre"
 import type { BatteryRecord } from "../../master-data/batteries/models/battery"
 import type { SalesOrderLineForm } from "../hooks/useSalesOrderForm"
@@ -42,6 +47,10 @@ type SalesOrderFormProps = {
     takingAmount: number
     submitting: boolean
     walkinCustomerErrors: WalkinCustomerFieldErrors
+    creditEvaluation?: CustomerCreditEvaluation | null
+    creditEvaluationLoading?: boolean
+    creditEvaluationError?: string | null
+    creditOverride?: CreditOverridePayload
   }
   actions: {
     onCategoryChange?: (category: SOCategory) => void
@@ -49,6 +58,7 @@ type SalesOrderFormProps = {
     onChangeCustomerMode: (mode: "registered" | "walkin") => void
     onChangeCustomer: (value: number | "") => void
     onChangeWalkinCustomer: (patch: Partial<WalkinCustomerForm>) => void
+    onChangeCreditOverride?: (next: CreditOverridePayload) => void
     onOpenCreateCustomer: () => void
     onOpenCreateTyre: () => void
     onOpenCreateBattery?: () => void
@@ -153,6 +163,12 @@ export function SalesOrderForm(props: SalesOrderFormProps) {
     return isBattery ? batteryOptions : tyreOptions
   }
 
+  const isCreditBlockedWithoutOverride = Boolean(
+    state.formData.CustomerMode === "registered" &&
+      state.creditEvaluation?.status === "BLOCKED" &&
+      !(state.creditOverride?.approved && state.creditOverride.reason.trim().length >= 3),
+  )
+
   const renderSubmitButtons = () => {
     if (state.takingAmount > 0) {
       return (
@@ -168,7 +184,16 @@ export function SalesOrderForm(props: SalesOrderFormProps) {
 
     return (
       <>
-        <button className="secondary-action" type="submit" disabled={state.submitting}>
+        <button
+          className="secondary-action"
+          type="submit"
+          disabled={state.submitting || isCreditBlockedWithoutOverride}
+          title={
+            isCreditBlockedWithoutOverride
+              ? "Blocked by customer credit policy. Collect 100% upfront payment or provide a Manager/Admin credit override."
+              : undefined
+          }
+        >
           {state.submitting ? "Saving..." : "Create SO (No Advance)"}
         </button>
         {actions.onOpenAdvancePayment && (
@@ -288,6 +313,20 @@ export function SalesOrderForm(props: SalesOrderFormProps) {
               Create New Customer
             </button>
           </div>
+
+          {state.formData.CustomerID ? (
+            <div className="login-form-full-span">
+              <CustomerCreditBanner
+                evaluation={state.creditEvaluation ?? null}
+                loading={state.creditEvaluationLoading}
+                error={state.creditEvaluationError}
+                mode="sales-order"
+                override={state.creditOverride}
+                onChangeOverride={actions.onChangeCreditOverride}
+                disabled={state.submitting}
+              />
+            </div>
+          ) : null}
         </>
       ) : (
         <WalkinCustomerFields

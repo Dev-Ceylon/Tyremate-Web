@@ -44,7 +44,30 @@ const normalizeAddresses = (addresses) => {
   }))
 }
 
+const normalizeCreditLimit = (value) => {
+  if (value === undefined || value === null || value === "") {
+    return null
+  }
+  const parsed = Number(value)
+  if (!Number.isFinite(parsed) || parsed < 0) {
+    throw new Error("Credit limit must be a non-negative number")
+  }
+  return Math.round(parsed * 100) / 100
+}
+
+const normalizeCreditPeriodDays = (value) => {
+  if (value === undefined || value === null || value === "") {
+    return 0
+  }
+  const parsed = Number(value)
+  if (!Number.isInteger(parsed) || parsed < 0 || parsed > 365) {
+    throw new Error("Credit period (days) must be a whole number between 0 and 365")
+  }
+  return parsed
+}
+
 const toCustomerPayload = (payload = {}) => {
+  const creditHold = normalizeBooleanFlag(payload.CreditHold, "Credit hold")
   return {
     CustomerCode: normalizeText(payload.CustomerCode),
     Name: normalizeRequiredText(payload.Name, "Customer name"),
@@ -54,6 +77,10 @@ const toCustomerPayload = (payload = {}) => {
     NoOfActualOrders: normalizeInteger(payload.NoOfActualOrders, "Number of actual orders"),
     TotalPurchasedValue: normalizeReal(payload.TotalPurchasedValue, "Total purchased value"),
     Birthday: normalizeDate(payload.Birthday, "Birthday"),
+    CreditLimit: normalizeCreditLimit(payload.CreditLimit),
+    CreditPeriodDays: normalizeCreditPeriodDays(payload.CreditPeriodDays),
+    CreditHold: creditHold,
+    CreditHoldReason: creditHold ? normalizeText(payload.CreditHoldReason) : null,
     Contacts: normalizeContacts(payload.Contacts),
     Emails: normalizeEmails(payload.Emails),
     Addresses: normalizeAddresses(payload.Addresses)
@@ -61,12 +88,17 @@ const toCustomerPayload = (payload = {}) => {
 }
 
 const toCustomerUpdatePayload = (payload = {}) => {
+  const creditHold = normalizeBooleanFlag(payload.CreditHold, "Credit hold")
   return {
     CustomerCode: normalizeText(payload.CustomerCode),
     Name: normalizeRequiredText(payload.Name, "Customer name"),
     TinNo: normalizeText(payload.TinNo),
     VatNo: normalizeText(payload.VatNo),
     Birthday: normalizeDate(payload.Birthday, "Birthday"),
+    CreditLimit: normalizeCreditLimit(payload.CreditLimit),
+    CreditPeriodDays: normalizeCreditPeriodDays(payload.CreditPeriodDays),
+    CreditHold: creditHold,
+    CreditHoldReason: creditHold ? normalizeText(payload.CreditHoldReason) : null,
     Contacts: normalizeContacts(payload.Contacts),
     Emails: normalizeEmails(payload.Emails),
     Addresses: normalizeAddresses(payload.Addresses)
@@ -132,7 +164,11 @@ exports.createCustomer = (payload, ctx) => {
       NoOfInquiries: data.NoOfInquiries,
       NoOfActualOrders: data.NoOfActualOrders,
       TotalPurchasedValue: data.TotalPurchasedValue,
-      Birthday: data.Birthday
+      Birthday: data.Birthday,
+      CreditLimit: data.CreditLimit,
+      CreditPeriodDays: data.CreditPeriodDays,
+      CreditHold: data.CreditHold,
+      CreditHoldReason: data.CreditHoldReason
     })
 
     const customerId = customer.CustomerID || customer.ID

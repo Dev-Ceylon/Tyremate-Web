@@ -1,4 +1,4 @@
-export type ViolationTypeCode = "ovmx" | "fsfo";
+export type ViolationTypeCode = "ovmx" | "fsfo" | "crdl" | "ovdu" | "crdh";
 export type ViolationStatus = "pending" | "approved" | "rejected";
 
 export interface PolicyViolationDOTRecord {
@@ -16,7 +16,10 @@ export interface PolicyViolationRecord {
   Id: number;
   SoID: number;
   SoTyreID?: number | null;
-  TyreID: number;
+  TyreID: number | null;
+  CustomerID?: number | null;
+  CustomerName?: string | null;
+  CustomerCode?: string | null;
   ViolationTypeCode: string;
   ViolationTypeName?: string;
   Qty: number;

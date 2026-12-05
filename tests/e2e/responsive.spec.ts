@@ -86,6 +86,7 @@ test.describe("responsive layout", () => {
       `sales-orders/view/?soId=${ids.so}`,
       `invoices/view/?invoiceId=${ids.invoice}`,
       `master-data/customers/edit/?customerId=${ids.customer}`,
+      `master-data/customers/statement/?customerId=${ids.customer}`,
       `storage-manager/tyres/location/?locationId=${ids.location}&branchId=1`,
     ]
     const failures: string[] = []

@@ -1,4 +1,7 @@
+import { useMemo } from "react"
 import type { CustomerRecord } from "../../master-data/customers/models/customer"
+import { CustomerCreditBanner } from "../../master-data/customers/components/CustomerCreditBanner"
+import { useCustomerCreditEvaluation } from "../../master-data/customers/hooks/useCustomerCreditEvaluation"
 import type { TyreRecord } from "../../master-data/tyres/models/tyre"
 import type { BatteryRecord } from "../../master-data/batteries/models/battery"
 import type { InquiryLineForm } from "../hooks/useInquiryForm"
@@ -64,6 +67,25 @@ export function InquiryForm({ state, actions }: InquiryFormProps) {
     : Boolean(state.initializing || state.loadingTyres)
   const availableByTyreId = new Map(state.tyres.map((t) => [t.Id, t.AvailableQuantity ?? 0]))
   const availableByBatteryId = new Map(state.batteries.map((b) => [b.Id, b.AvailableQuantity ?? 0]))
+
+  const estimatedTotal = useMemo(
+    () =>
+      state.lines.reduce((sum, line) => {
+        const lineAmount = (Number(line.Price) || 0) * (Number(line.Qty) || 0) * (1 - (Number(line.Discount) || 0) / 100)
+        return sum + Math.max(0, lineAmount)
+      }, 0),
+    [state.lines],
+  )
+
+  const {
+    evaluation: creditEvaluation,
+    loading: creditEvaluationLoading,
+    error: creditEvaluationError,
+  } = useCustomerCreditEvaluation({
+    customerId: state.formData.CustomerMode === "registered" ? state.formData.CustomerID : null,
+    orderTotal: estimatedTotal,
+    enabled: state.formData.CustomerMode === "registered" && Boolean(state.formData.CustomerID),
+  })
 
   return (
     <form className="login-form" onSubmit={actions.onSubmit}>
@@ -166,6 +188,17 @@ export function InquiryForm({ state, actions }: InquiryFormProps) {
               </button>
             </PermissionGate>
           </div>
+
+          {state.formData.CustomerID ? (
+            <div className="login-form-full-span">
+              <CustomerCreditBanner
+                evaluation={creditEvaluation}
+                loading={creditEvaluationLoading}
+                error={creditEvaluationError}
+                mode="inquiry"
+              />
+            </div>
+          ) : null}
         </>
       ) : (
         <WalkinCustomerFields

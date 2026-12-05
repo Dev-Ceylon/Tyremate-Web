@@ -3,6 +3,8 @@ const reportService = require("../../../packages/services/reportService")
 const poReportService = require("../../../packages/services/poReportService")
 const cashFlowReportService = require("../../../packages/services/cashFlowReportService")
 const batteryReportService = require("../../../packages/services/batteryReportService")
+const arAgingService = require("../../../packages/services/arAgingService")
+const customerStatementService = require("../../../packages/services/customerStatementService")
 
 class ReportExportService {
   /**
@@ -91,6 +93,36 @@ class ReportExportService {
    */
   async exportBatteryToCsv(params = {}) {
     return batteryReportService.exportBatteryReportToCsv(params)
+  }
+
+  /**
+   * Exports AR Aging report to CSV and triggers download / save dialog.
+   */
+  async saveArAgingCsvDialog(params = {}, senderWebContents = null) {
+    const result = arAgingService.exportArAgingToCsv(params)
+    return this._saveCsv(result, "Export AR Aging Report to CSV", senderWebContents)
+  }
+
+  /**
+   * Generates AR Aging report CSV content and filename.
+   */
+  async exportArAgingToCsv(params = {}) {
+    return arAgingService.exportArAgingToCsv(params)
+  }
+
+  /**
+   * Exports Customer Account Statement to CSV and triggers download / save dialog.
+   */
+  async saveCustomerStatementCsvDialog(params = {}, senderWebContents = null) {
+    const result = customerStatementService.exportCustomerStatementToCsv(params)
+    return this._saveCsv(result, "Export Customer Statement to CSV", senderWebContents)
+  }
+
+  /**
+   * Generates Customer Account Statement CSV content and filename.
+   */
+  async exportCustomerStatementToCsv(params = {}) {
+    return customerStatementService.exportCustomerStatementToCsv(params)
   }
 
   /**

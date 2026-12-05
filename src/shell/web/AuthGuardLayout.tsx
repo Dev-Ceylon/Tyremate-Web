@@ -2,8 +2,15 @@
 import type { ReactNode } from "react"
 import { Navigate, OutletProvider } from "@/lib/router"
 import { useAuthContext } from "../../features/auth/hooks/AuthProvider"
+import { ReminderProvider } from "../../features/reminder/context/ReminderProvider"
+import { useAppInitializer } from "../../shared/state/useAppInitializer"
 import AppLayout from "../layouts/AppLayout"
 import { DevTempLockGate } from "../../features/dev-temp-lock/components/DevTempLockGate"
+
+function UnlockedAppInitializer() {
+  useAppInitializer()
+  return null
+}
 
 /** AuthGuard + AppLayout from the desktop routes, with the Next page as the outlet. */
 export default function AuthGuardLayout({ children }: { children: ReactNode }) {
@@ -24,9 +31,12 @@ export default function AuthGuardLayout({ children }: { children: ReactNode }) {
 
   return (
     <DevTempLockGate>
-      <OutletProvider outlet={children} base="/">
-        <AppLayout />
-      </OutletProvider>
+      <ReminderProvider>
+        <UnlockedAppInitializer />
+        <OutletProvider outlet={children} base="/">
+          <AppLayout />
+        </OutletProvider>
+      </ReminderProvider>
     </DevTempLockGate>
   )
 }

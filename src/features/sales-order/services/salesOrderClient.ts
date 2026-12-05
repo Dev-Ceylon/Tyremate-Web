@@ -99,8 +99,16 @@ export const salesOrderClient = {
     return window.api.so.recordDelivery(soId, payload)
   },
 
-  issueDeliveryGatePass(soId: number, deliveryId: number, overridePaymentIncomplete = false): Promise<SoDeliveryRecord> {
-    return window.api.so.issueDeliveryGatePass(soId, deliveryId, { overridePaymentIncomplete })
+  issueDeliveryGatePass(
+    soId: number,
+    deliveryId: number,
+    overridePaymentIncomplete = false,
+    creditOverride?: { approved: boolean; reason: string } | null,
+  ): Promise<SoDeliveryRecord> {
+    return window.api.so.issueDeliveryGatePass(soId, deliveryId, {
+      overridePaymentIncomplete,
+      creditOverride,
+    })
   },
 
   createSO(data: SoPayload): Promise<SoRecord> {

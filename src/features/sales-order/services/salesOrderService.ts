@@ -96,8 +96,18 @@ export const salesOrderService = {
     return salesOrderClient.recordDelivery(soId, payload)
   },
 
-  issueDeliveryGatePass(soId: number, deliveryId: number, overridePaymentIncomplete = false): Promise<SoDeliveryRecord> {
-    return salesOrderClient.issueDeliveryGatePass(soId, deliveryId, overridePaymentIncomplete)
+  issueDeliveryGatePass(
+    soId: number,
+    deliveryId: number,
+    overridePaymentIncomplete = false,
+    creditOverride?: { approved: boolean; reason: string } | null,
+  ): Promise<SoDeliveryRecord> {
+    return salesOrderClient.issueDeliveryGatePass(
+      soId,
+      deliveryId,
+      overridePaymentIncomplete,
+      creditOverride,
+    )
   },
 
   async createSalesOrder(payload: CreateSalesOrderPayload): Promise<CreateSalesOrderWithAutoPOResult> {

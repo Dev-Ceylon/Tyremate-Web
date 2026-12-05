@@ -129,6 +129,75 @@ export function CustomerForm({
         />
       </label>
 
+      <div className="customer-credit-section login-form-full-span">
+        <div className="customer-credit-section-header">
+          <span className="customer-credit-section-title">Credit Terms &amp; Account Hold</span>
+          <span className="customer-credit-section-hint">
+            Leave Credit Limit blank for no limit; Credit Period automatically sets invoice due dates.
+          </span>
+        </div>
+
+        <div className="customer-credit-grid">
+          <label className="field-label">
+            Credit Limit (LKR)
+            <input
+              className="text-input"
+              type="number"
+              min="0"
+              step="any"
+              placeholder="Unlimited"
+              value={formData.CreditLimit ?? ""}
+              onChange={(event) => {
+                const raw = event.target.value
+                onChange("CreditLimit", raw === "" ? null : Number(raw))
+              }}
+            />
+          </label>
+
+          <label className="field-label">
+            Credit Period (Days)
+            <input
+              className="text-input"
+              type="number"
+              min="0"
+              max="365"
+              step="1"
+              placeholder="0"
+              value={formData.CreditPeriodDays ?? 0}
+              onChange={(event) => {
+                const raw = event.target.value
+                onChange("CreditPeriodDays", raw === "" ? 0 : Math.max(0, Math.trunc(Number(raw))))
+              }}
+            />
+          </label>
+        </div>
+
+        <label className="customer-credit-hold-toggle">
+          <input
+            type="checkbox"
+            checked={Boolean(formData.CreditHold)}
+            onChange={(event) => {
+              const checked = event.target.checked
+              onChange("CreditHold", checked ? 1 : 0)
+              if (!checked) onChange("CreditHoldReason", "")
+            }}
+          />
+          <span>Place account on Credit Hold (blocks new credit orders until released)</span>
+        </label>
+
+        {formData.CreditHold ? (
+          <label className="field-label">
+            Credit Hold Reason
+            <input
+              className="text-input"
+              placeholder="e.g., Bounced cheque or overdue balance"
+              value={formData.CreditHoldReason ?? ""}
+              onChange={(event) => onChange("CreditHoldReason", event.target.value)}
+            />
+          </label>
+        ) : null}
+      </div>
+
       <div className="field-label contractor-tyre-field login-form-full-span">
         <div className="contractor-tyre-field-header">
           <span>Mobile Numbers</span>

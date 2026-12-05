@@ -757,6 +757,10 @@ const api = {
     getBatteryTransactions: (params) => ipcRenderer.invoke("reports:getBatteryTransactions", params),
     exportBatteryToCsv: (params) => ipcRenderer.invoke("reports:exportBatteryToCsv", params),
     saveBatteryCsv: (params) => ipcRenderer.invoke("reports:saveBatteryCsv", params),
+
+    getArAging: (params) => ipcRenderer.invoke("reports:getArAging", params),
+    exportArAgingToCsv: (params) => ipcRenderer.invoke("reports:exportArAgingToCsv", params),
+    saveArAgingCsv: (params) => ipcRenderer.invoke("reports:saveArAgingCsv", params),
   },
 
   // Web edition additions -------------------------------------------------
@@ -768,6 +772,19 @@ const api = {
     update: (id, payload) => ipcRenderer.invoke("salesTarget:update", id, payload),
     delete: (id) => ipcRenderer.invoke("salesTarget:delete", id),
     getSalesReps: () => ipcRenderer.invoke("salesTarget:getSalesReps"),
+  },
+
+  customerCredit: {
+    getSnapshot: (customerId, asOfDate) =>
+      ipcRenderer.invoke("customerCredit:getSnapshot", customerId, asOfDate),
+    evaluateOrder: (payload) =>
+      ipcRenderer.invoke("customerCredit:evaluateOrder", payload),
+    getStatement: (params) =>
+      ipcRenderer.invoke("customerCredit:getStatement", params),
+    exportStatementCsv: (params) =>
+      ipcRenderer.invoke("customerCredit:exportStatementCsv", params),
+    saveStatementCsv: (params) =>
+      ipcRenderer.invoke("customerCredit:saveStatementCsv", params),
   },
 
   admin: {

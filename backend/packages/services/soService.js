@@ -58,6 +58,7 @@ const { normalizePhone, normalizeEmail } = require("../validation");
 const paymentReceiptService = require("../../apps/electron/services/PaymentReceiptService");
 const soPolicyViolationRepo = require("../repositories/soPolicyViolationRepository");
 const { POLICY_VIOLATION_CODES } = require("../constants/policyViolationConstants");
+const customerCreditControlService = require("./customerCreditControlService");
 
 const buildSOGatePassNo = (soId, deliveryId) =>
   `SO-${soId}-GP-${String(deliveryId).padStart(4, "0")}`
@@ -1087,6 +1088,18 @@ exports.issueDeliveryGatePass = (soId, deliveryId, optionsOrCtx, suppliedCtx) =>
     if (!eligibility.Issued) {
       const before = exports.getSOById(normalizedSoId)
       const isPaymentOverride = paymentOverride && !eligibility.CanIssue
+      if (isPaymentOverride) {
+        const soCustomer = soCustomerRepo.getSoCustomerBySoId(normalizedSoId)
+        if (soCustomer?.CustomerID) {
+          customerCreditControlService.assertGatePassCreditClearance({
+            soId: normalizedSoId,
+            customerId: soCustomer.CustomerID,
+            shortfall: eligibility.Shortfall,
+            creditOverride: options.creditOverride ?? null,
+            ctx,
+          })
+        }
+      }
       const issuedDelivery = issueSOGatePass(
         delivery,
         ctx,
@@ -1468,6 +1481,22 @@ exports.createSOWithAutoPO = (payload, ctx) => {
   const isBattery = data.Category === "battery"
   const isPaymentCompleted = deriveIsPaymentCompleted(data.Lines, data.Payment)
 
+  const orderTotal = roundMoney(calculatePayableTotal(data.Lines))
+  const upfrontPayment =
+    payload?.UpfrontPaymentAmount !== undefined && payload?.UpfrontPaymentAmount !== null
+      ? Math.max(0, roundMoney(payload.UpfrontPaymentAmount))
+      : customerCreditControlService.computeSettledUpfrontFromPayment(data.Payment)
+
+  const creditCheck = data.CustomerID
+    ? customerCreditControlService.enforceOrderCredit({
+        customerId: data.CustomerID,
+        orderTotal,
+        upfrontPayment,
+        creditOverride: payload?.CreditOverride ?? null,
+        ctx,
+      })
+    : { evaluation: null, overrideApproved: false, overrideReason: null }
+
   const discountViolations = detectLineDiscountViolations(data.Lines)
 
   const createTransaction = db.transaction(() => {
@@ -1483,6 +1512,16 @@ exports.createSOWithAutoPO = (payload, ctx) => {
     const customerLink = data.CustomerID
       ? soCustomerRepo.createSoCustomer(so.SoID, data.CustomerID)
       : (() => { const wc = walkinCustomerRepo.createWalkinCustomer(data.WalkinCustomer); return soWalkinLinkRepo.linkSoToWalkinCustomer(so.SoID, wc.ID); })()
+
+    if (creditCheck.overrideApproved && data.CustomerID) {
+      customerCreditControlService.recordCreditOverrideViolations({
+        soId: so.SoID,
+        customerId: data.CustomerID,
+        evaluation: creditCheck.evaluation,
+        overrideReason: creditCheck.overrideReason,
+        ctx,
+      })
+    }
 
     const inquiryIds = collectInquiryIds(payload)
     if (inquiryIds.length > 0) {

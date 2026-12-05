@@ -3,6 +3,7 @@ import type { SoLinkedInquiryRecord } from "../../inquiry/models/inquirySo"
 import type { SoDeliveryRecord } from "./delivery"
 export type { SoDeliveryRecord } from "./delivery"
 import type { SOCategory } from "../../../shared/constants/soCategoryConstants"
+import type { CreditOverridePayload } from "../../master-data/customers/models/customerCredit"
 export type { SOCategory }
 
 export type SoPayload = {
@@ -326,6 +327,8 @@ export type CreateSalesOrderPayload = {
   IsCompleted?: number
   IsPaymentCompleted?: number
   Payment?: SalesOrderPaymentInput
+  UpfrontPaymentAmount?: number
+  CreditOverride?: CreditOverridePayload | null
   Lines: SalesOrderLineInput[]
 }
 

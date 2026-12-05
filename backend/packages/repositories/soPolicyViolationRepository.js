@@ -5,6 +5,7 @@ const VIOLATION_COLUMNS = `
   v.SoID,
   v.SoTyreID,
   v.TyreID,
+  v.CustomerID,
   v.ViolationTypeCode,
   vt.ViolationTypeName,
   v.Qty,
@@ -20,7 +21,9 @@ const VIOLATION_COLUMNS = `
   v.ResponsibleUser,
   v.CreatedDateTime,
   t.Size AS TyreSize,
-  t.Pattern AS TyrePattern
+  t.Pattern AS TyrePattern,
+  c.Name AS CustomerName,
+  c.CustomerCode AS CustomerCode
 `
 
 const DOT_COLUMNS = `
@@ -39,6 +42,7 @@ const selectSOPolicyViolations = `
   FROM SOPolicyViolation v
   LEFT JOIN PolicyViolationTypeM vt ON vt.ViolationTypeCode = v.ViolationTypeCode
   LEFT JOIN TyreM t ON t.Id = v.TyreID
+  LEFT JOIN CustomerM c ON c.CustomerID = v.CustomerID
 `
 
 const getSOPolicyViolationDOTs = (policyViolationId) => {
@@ -68,6 +72,7 @@ exports.insertSOPolicyViolation = (violation) => {
         SoID,
         SoTyreID,
         TyreID,
+        CustomerID,
         ViolationTypeCode,
         Qty,
         Price,
@@ -75,14 +80,19 @@ exports.insertSOPolicyViolation = (violation) => {
         AppliedDiscount,
         DiscountExcess,
         Details,
+        IsApproved,
+        ApproveNote,
+        ApprovedBy,
+        ApprovedDateTime,
         ResponsibleUser
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `)
     .run(
       violation.SoID,
       violation.SoTyreID ?? null,
-      violation.TyreID,
+      violation.TyreID ?? null,
+      violation.CustomerID ?? null,
       violation.ViolationTypeCode,
       violation.Qty ?? 1,
       violation.Price ?? null,
@@ -90,6 +100,10 @@ exports.insertSOPolicyViolation = (violation) => {
       violation.AppliedDiscount ?? null,
       violation.DiscountExcess ?? null,
       violation.Details ?? null,
+      violation.IsApproved ? 1 : 0,
+      violation.ApproveNote ?? null,
+      violation.ApprovedBy ?? null,
+      violation.ApprovedDateTime ?? null,
       violation.ResponsibleUser ?? null
     )
 
