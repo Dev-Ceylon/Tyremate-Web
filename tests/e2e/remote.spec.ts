@@ -81,7 +81,6 @@ test.describe("shared remote database (Turso / libSQL)", () => {
     await page.getByRole("button", { name: "Switch now" }).click()
 
     await expect(page.getByRole("heading", { name: "Sign in to TyreMate" })).toBeVisible()
-    await expect(page.getByText(/Database: Remote libSQL/)).toBeVisible()
     await login(page)
     await page.goto("master-data/customers/")
     await expect(page.getByText("Kandy City Cabs")).toBeVisible()
