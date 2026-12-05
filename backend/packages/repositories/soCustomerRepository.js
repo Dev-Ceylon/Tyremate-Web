@@ -13,6 +13,21 @@ exports.getAllSoCustomers = () => {
     .all()
 }
 
+exports.getSoCustomerBySoId = (soId) => {
+  return db
+    .prepare(`
+      SELECT
+        ID,
+        SoID,
+        CustomerID
+      FROM SoCustomer
+      WHERE SoID = ?
+      ORDER BY ID ASC
+      LIMIT 1
+    `)
+    .get(soId)
+}
+
 exports.getSoCustomer = (soId, customerId) => {
   return db
     .prepare(`

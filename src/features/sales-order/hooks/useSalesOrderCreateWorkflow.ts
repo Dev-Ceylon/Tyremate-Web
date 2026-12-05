@@ -8,7 +8,29 @@ import type { CreateSalesOrderWithAutoPOResult } from "../models/salesOrder"
 import type { SalesOrderLineForm } from "./useSalesOrderForm"
 import type { SoDeliveryRecord } from "../models/delivery"
 
-type SubmitOrder = (payment?: SalesOrderPaymentInput) => Promise<CreateSalesOrderWithAutoPOResult | null>
+type SubmitOrder = (
+  payment?: SalesOrderPaymentInput,
+  submitOptions?: { upfrontPaymentAmount?: number },
+) => Promise<CreateSalesOrderWithAutoPOResult | null>
+
+function computeSettledUpfrontAmount(payment?: SalesOrderPaymentInput): number {
+  if (!payment) return 0
+  let settled = 0
+  if (payment.CashPayment) {
+    const received = Number(payment.CashPayment.AmountReceived ?? 0)
+    const change = Number(payment.CashPayment.BalanceToReturn ?? 0)
+    if (Number.isFinite(received) && Number.isFinite(change)) {
+      settled += Math.max(0, received - change)
+    }
+  }
+  if (payment.BankTransferPayment) {
+    const amount = Number(payment.BankTransferPayment.Amount ?? 0)
+    if (Number.isFinite(amount) && amount > 0) {
+      settled += amount
+    }
+  }
+  return Math.round((settled + Number.EPSILON) * 100) / 100
+}
 
 function formatMoney(value: number) {
   return `LKR ${value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
@@ -64,7 +86,11 @@ export function useSalesOrderCreateWorkflow({
   }, [navigate, showToast])
 
   const createOrderAndInvoice = useCallback(async (payment?: SalesOrderPaymentInput): Promise<boolean> => {
-    const result = await submitOrder(!hasTakingNow ? payment : undefined)
+    const upfrontPaymentAmount = hasTakingNow && payment ? computeSettledUpfrontAmount(payment) : undefined
+    const result = await submitOrder(
+      !hasTakingNow ? payment : undefined,
+      upfrontPaymentAmount !== undefined ? { upfrontPaymentAmount } : undefined,
+    )
     if (!result) return false
     if (!hasTakingNow) {
       handleCreatedOrder(result.so.SoID, undefined, Boolean(payment))

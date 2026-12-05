@@ -9,6 +9,11 @@ import type {
 } from "../features/sales-target/models/salesTarget"
 import type { ContractorPayload, ContractorRecord } from "../features/master-data/contractors/models/contractor"
 import type { CustomerPayload, CustomerRecord } from "../features/master-data/customers/models/customer"
+import type {
+  CreditOverridePayload,
+  CustomerCreditEvaluation,
+  CustomerCreditSnapshot,
+} from "../features/master-data/customers/models/customerCredit"
 import type { BranchPayload, BranchRecord } from "../features/master-data/branches/models/branch"
 import type {
   InquiryPayload,
@@ -514,7 +519,14 @@ declare global {
         getGatePasses: () => Promise<SOGatePassRecord[]>
         getPendingGatePasses: () => Promise<SOGatePassRecord[]>
         recordDelivery: (soId: number, payload: RecordSoDeliveryPayload) => Promise<SoDeliveryRecord>
-        issueDeliveryGatePass: (soId: number, deliveryId: number, options?: { overridePaymentIncomplete?: boolean }) => Promise<SoDeliveryRecord>
+        issueDeliveryGatePass: (
+          soId: number,
+          deliveryId: number,
+          options?: {
+            overridePaymentIncomplete?: boolean
+            creditOverride?: CreditOverridePayload | null
+          },
+        ) => Promise<SoDeliveryRecord>
         createSO: (data: SoPayload) => Promise<SoRecord>
         createSOWithAutoPO: (data: CreateSalesOrderPayload) => Promise<CreateSalesOrderWithAutoPOResult>
         updateSO: (soId: number, data: SoPayload) => Promise<SoRecord>
@@ -798,6 +810,16 @@ declare global {
         update: (id: number, payload: SalesTargetUpdatePayload) => Promise<SalesTargetRecord>
         delete: (id: number) => Promise<{ success: boolean; message?: string }>
         getSalesReps: () => Promise<SalesRepUser[]>
+      }
+
+      customerCredit: {
+        getSnapshot: (customerId: number, asOfDate?: string) => Promise<CustomerCreditSnapshot>
+        evaluateOrder: (payload: {
+          customerId: number
+          orderTotal?: number
+          upfrontPayment?: number
+          asOfDate?: string
+        }) => Promise<CustomerCreditEvaluation | null>
       }
 
       onError: (callback: (info: IpcErrorInfo) => void) => () => void

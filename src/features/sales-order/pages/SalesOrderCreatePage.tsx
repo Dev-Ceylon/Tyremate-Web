@@ -2,6 +2,7 @@ import { useCallback, useState } from "react"
 import { useNavigate, useSearchParams } from "@/lib/router"
 import { CreateCustomerDialog } from "../../master-data/customers/components/CreateCustomerDialog"
 import type { CustomerRecord } from "../../master-data/customers/models/customer"
+import { useCustomerCreditEvaluation } from "../../master-data/customers/hooks/useCustomerCreditEvaluation"
 import { CreateTyreDialog } from "../../master-data/tyres/components/CreateTyreDialog"
 import type { TyreRecord } from "../../master-data/tyres/models/tyre"
 import { CreateBatteryDialog } from "../../master-data/batteries/components/CreateBatteryDialog"
@@ -66,12 +67,24 @@ export default function SalesOrderCreatePage() {
     setCustomerMode,
     updateWalkinCustomer,
     walkinCustomerErrors,
+    creditOverride,
+    setCreditOverride,
     selectTyreForOrder,
     selectBatteryForOrder,
     submitOrder,
   } = useSalesOrderForm({
     inquiryId,
     onError: handleError,
+  })
+
+  const {
+    evaluation: creditEvaluation,
+    loading: creditEvaluationLoading,
+    error: creditEvaluationError,
+  } = useCustomerCreditEvaluation({
+    customerId: formData.CustomerMode === "registered" ? formData.CustomerID : null,
+    orderTotal: totalAmount,
+    enabled: formData.CustomerMode === "registered" && Boolean(formData.CustomerID),
   })
 
   const {
@@ -186,6 +199,10 @@ export default function SalesOrderCreatePage() {
             takingAmount,
             submitting: submitting || initializing,
             walkinCustomerErrors,
+            creditEvaluation,
+            creditEvaluationLoading,
+            creditEvaluationError,
+            creditOverride,
           }}
           actions={{
             onCategoryChange: setCategory,
@@ -193,6 +210,7 @@ export default function SalesOrderCreatePage() {
             onChangeCustomerMode: setCustomerMode,
             onChangeCustomer: (value) => updateField("CustomerID", value),
             onChangeWalkinCustomer: updateWalkinCustomer,
+            onChangeCreditOverride: setCreditOverride,
             onOpenCreateCustomer: () => setIsCreateCustomerOpen(true),
             onOpenCreateTyre: () => setIsCreateTyreOpen(true),
             onOpenCreateBattery: () => setIsCreateBatteryOpen(true),

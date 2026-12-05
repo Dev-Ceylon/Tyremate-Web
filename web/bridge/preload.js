@@ -770,6 +770,13 @@ const api = {
     getSalesReps: () => ipcRenderer.invoke("salesTarget:getSalesReps"),
   },
 
+  customerCredit: {
+    getSnapshot: (customerId, asOfDate) =>
+      ipcRenderer.invoke("customerCredit:getSnapshot", customerId, asOfDate),
+    evaluateOrder: (payload) =>
+      ipcRenderer.invoke("customerCredit:evaluateOrder", payload),
+  },
+
   admin: {
     getCloudinaryConfig: () => ipcRenderer.invoke("admin:getCloudinaryConfig"),
     setCloudinaryConfig: (config) => ipcRenderer.invoke("admin:setCloudinaryConfig", config),
