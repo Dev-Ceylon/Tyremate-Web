@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest"
 import { createRequire } from "node:module"
 import { bootBackend, createSqlJsDriver, resetBackendModules } from "../helpers/backend"
+import { buildStockTransferPrintData } from "../../src/features/stock-transfer/services/stockTransferPrintService"
 
 const nodeRequire = createRequire(import.meta.url)
 
@@ -267,5 +268,332 @@ describe("Phase 1 — Stock Transfer & Adjustment Schema, Constants & Repositori
         Notes: "Invalid test",
       }),
     ).toThrow(/CHECK constraint/i)
+  })
+})
+
+async function seedTransferBranchesAndStock(backend: any) {
+  const branchHO = await backend.invoke("branches:create", {
+    BranchCode: "BR-TR-HO",
+    BranchName: "Kandy Head Office",
+  })
+  const branchCMB = await backend.invoke("branches:create", {
+    BranchCode: "BR-TR-CMB",
+    BranchName: "Colombo Branch",
+  })
+
+  const locationTypes = await backend.invoke("storageLocationTypes:getAll")
+  const defaultType =
+    locationTypes.find((lt: any) => lt.LocationTypeCode?.toLowerCase() === "df") || locationTypes[0]
+
+  const tyreLocHO = await backend.invoke("storageLocations:create", {
+    LocationCode: "KAN-TYRE-01",
+    LocationName: "Kandy Main Tyre Warehouse",
+    BranchId: branchHO.Id,
+    LocationTypeId: defaultType.Id,
+    Capacity: 200,
+  })
+  const tyreLocCMB = await backend.invoke("storageLocations:create", {
+    LocationCode: "CMB-TYRE-01",
+    LocationName: "Colombo Showroom Tyre Rack",
+    BranchId: branchCMB.Id,
+    LocationTypeId: defaultType.Id,
+    Capacity: 150,
+  })
+
+  const batteryLocHO = await backend.invoke("batteryLocations:create", {
+    LocationCode: "KAN-BAT-01",
+    LocationName: "Kandy Main Battery Store",
+    BranchId: branchHO.Id,
+    LocationTypeId: defaultType.Id,
+    Capacity: 150,
+  })
+  const batteryLocCMB = await backend.invoke("batteryLocations:create", {
+    LocationCode: "CMB-BAT-01",
+    LocationName: "Colombo Battery Store",
+    BranchId: branchCMB.Id,
+    LocationTypeId: defaultType.Id,
+    Capacity: 100,
+  })
+
+  const tyre = await backend.invoke("tyres:create", {
+    Brand: "Michelin",
+    Size: "205/55R16",
+    Pattern: "Primacy 4",
+    PurchasedPrice: 22000,
+    ActualSellingPrice: 30000,
+    MRP_WithVAT: 30000,
+    DiscountOffered: 10,
+  })
+  const createdTyreLot = await backend.invoke("storageManagers:create", {
+    TyreId: tyre.Id,
+    LocationID: tyreLocHO.Id,
+    Qty: 20,
+  })
+  backend.db
+    .prepare("INSERT INTO StorageManagerBatch (StorageManagerID, DOT, Qty, CreatedBy) VALUES (?, ?, ?, ?)")
+    .run(createdTyreLot.Id, "2426", 20, "admin")
+
+  const battery = await backend.invoke("batteries:create", {
+    Brand: "Amaron",
+    Model: "Hi-Life 45Ah",
+    Series: "Hi-Life",
+    Voltage: "12V",
+    Capacity: "45Ah",
+    Technology: "MF",
+    Application: "Automotive",
+    WarrantyMonths: 24,
+    PurchasedPrice: 15000,
+    ActualSellingPrice: 21000,
+    MRP_WithVAT: 21000,
+    DiscountOffered: 10,
+  })
+  await backend.invoke("batteryStorageManagers:create", {
+    BatteryId: battery.Id,
+    LocationID: batteryLocHO.Id,
+    Qty: 10,
+    BatchCode: "AMR-2026-X1",
+    MfgDate: "2026-01-01",
+    ExpiryDate: "2028-01-01",
+  })
+
+  return { branchHO, branchCMB, tyreLocHO, tyreLocCMB, batteryLocHO, batteryLocCMB, tyre, battery }
+}
+
+describe("Phase 2 — Stock Transfer Engine (Dispatch, In-Transit, Receive, Variance & Printable STN)", () => {
+  beforeEach(() => {
+    resetBackendModules()
+  })
+
+  it("transfers Tyres DRAFT -> IN_TRANSIT -> RECEIVED with exact DOT & source/destination lot integrity", async () => {
+    const driver = await createSqlJsDriver()
+    const backend = await bootBackend(driver)
+    await backend.login("admin", "1234")
+
+    const { tyreLocHO, tyreLocCMB, tyre } = await seedTransferBranchesAndStock(backend)
+
+    const lots = await backend.invoke("stockTransfer:getAvailableLots", {
+      category: "tyre",
+      locationId: tyreLocHO.Id,
+    })
+    expect(lots).toHaveLength(1)
+    expect(lots[0].AvailableQty).toBe(20)
+    expect(lots[0].DOT).toBe("2426")
+    expect(lots[0].UnitCost).toBe(22000)
+
+    // Validation: same source & destination rejected
+    await expect(
+      backend.invoke("stockTransfer:create", {
+        Category: "tyre",
+        FromLocationID: tyreLocHO.Id,
+        ToLocationID: tyreLocHO.Id,
+        Lines: [{ SourceBatchID: lots[0].BatchID, RequestedQty: 5 }],
+      }),
+    ).rejects.toThrow(/must be different/i)
+
+    // Validation: requesting more than available rejected
+    await expect(
+      backend.invoke("stockTransfer:create", {
+        Category: "tyre",
+        FromLocationID: tyreLocHO.Id,
+        ToLocationID: tyreLocCMB.Id,
+        Lines: [{ SourceBatchID: lots[0].BatchID, RequestedQty: 25 }],
+      }),
+    ).rejects.toThrow(/exceeds available stock/i)
+
+    // 1. Create DRAFT STN for 8 tyres
+    const draft = await backend.invoke("stockTransfer:create", {
+      Category: "tyre",
+      FromLocationID: tyreLocHO.Id,
+      ToLocationID: tyreLocCMB.Id,
+      TransferDate: "2026-12-06",
+      VehicleNo: "CP-LL-9012",
+      DriverName: "Nimal",
+      Notes: "Colombo showroom restock",
+      Lines: [{ SourceBatchID: lots[0].BatchID, RequestedQty: 8 }],
+    })
+    expect(draft.TransferNo).toBe("STN-2026-00001")
+    expect(draft.Status).toBe("DRAFT")
+
+    // Source lot untouched while DRAFT
+    const lotsWhileDraft = await backend.invoke("stockTransfer:getAvailableLots", {
+      category: "tyre",
+      locationId: tyreLocHO.Id,
+    })
+    expect(lotsWhileDraft[0].AvailableQty).toBe(20)
+
+    // 2. Dispatch -> deducts 8 from HO (20 -> 12), moves to IN_TRANSIT
+    const dispatched = await backend.invoke("stockTransfer:dispatch", draft.ID, {})
+    expect(dispatched.Status).toBe("IN_TRANSIT")
+    expect(dispatched.TotalDispatchedQty).toBe(8)
+
+    const lotsAfterDispatch = await backend.invoke("stockTransfer:getAvailableLots", {
+      category: "tyre",
+      locationId: tyreLocHO.Id,
+    })
+    expect(lotsAfterDispatch[0].AvailableQty).toBe(12)
+
+    const summaryInTransit = await backend.invoke("stockTransfer:getSummary")
+    expect(summaryInTransit.inTransitCount).toBe(1)
+    expect(summaryInTransit.inTransitUnits).toBe(8)
+
+    // 3. Receive full 8 at Colombo -> creates destination lot + DOT batch with SourceType = 'transfer'
+    const received = await backend.invoke("stockTransfer:receive", draft.ID, {})
+    expect(received.Status).toBe("RECEIVED")
+    expect(received.TotalReceivedQty).toBe(8)
+    expect(received.TotalVarianceQty).toBe(0)
+    expect(received.Lines[0].DestinationStorageManagerID).toBeGreaterThan(0)
+    expect(received.Lines[0].DestinationBatchID).toBeGreaterThan(0)
+
+    const cmbLots = await backend.invoke("stockTransfer:getAvailableLots", {
+      category: "tyre",
+      locationId: tyreLocCMB.Id,
+    })
+    expect(cmbLots).toHaveLength(1)
+    expect(cmbLots[0].ItemID).toBe(tyre.Id)
+    expect(cmbLots[0].AvailableQty).toBe(8)
+    expect(cmbLots[0].DOT).toBe("2426")
+
+    const destRow = backend.db
+      .prepare(
+        `SELECT sm.SourceId, ss.SourceCode
+         FROM StorageManager sm
+         INNER JOIN StorageSourceM ss ON ss.Id = sm.SourceTypeId
+         WHERE sm.Id = ?`,
+      )
+      .get(received.Lines[0].DestinationStorageManagerID)
+    expect(destRow.SourceCode).toBe("transfer")
+    expect(destRow.SourceId).toBe(draft.ID)
+  })
+
+  it("transfers Batteries with immediate dispatch, enforces partial-receipt variance reason, preserves Batch/Expiry, and renders STN template + CSV", async () => {
+    const driver = await createSqlJsDriver()
+    const backend = await bootBackend(driver)
+    await backend.login("admin", "1234")
+
+    const { batteryLocHO, batteryLocCMB, battery } = await seedTransferBranchesAndStock(backend)
+
+    const lots = await backend.invoke("stockTransfer:getAvailableLots", {
+      category: "battery",
+      locationId: batteryLocHO.Id,
+    })
+    expect(lots).toHaveLength(1)
+    expect(lots[0].AvailableQty).toBe(10)
+    expect(lots[0].BatchCode).toBe("AMR-2026-X1")
+    expect(lots[0].ExpiryDate).toBe("2028-01-01")
+
+    // Create & dispatch immediately (6 units: HO 10 -> 4)
+    const inTransit = await backend.invoke("stockTransfer:create", {
+      Category: "battery",
+      FromLocationID: batteryLocHO.Id,
+      ToLocationID: batteryLocCMB.Id,
+      TransferDate: "2026-12-06",
+      VehicleNo: "WP-BA-3310",
+      DriverName: "Sunil",
+      dispatchImmediately: true,
+      Lines: [{ SourceBatchID: lots[0].BatchID, RequestedQty: 6 }],
+    })
+    expect(inTransit.Status).toBe("IN_TRANSIT")
+    expect(inTransit.TotalDispatchedQty).toBe(6)
+
+    const hoAfter = await backend.invoke("stockTransfer:getAvailableLots", {
+      category: "battery",
+      locationId: batteryLocHO.Id,
+    })
+    expect(hoAfter[0].AvailableQty).toBe(4)
+
+    // Partial receipt (5 of 6) WITHOUT variance reason must fail
+    await expect(
+      backend.invoke("stockTransfer:receive", inTransit.ID, {
+        Lines: [{ LineID: inTransit.Lines[0].ID, ReceivedQty: 5 }],
+      }),
+    ).rejects.toThrow(/variance reason/i)
+
+    // Partial receipt WITH variance reason succeeds -> PARTIAL_RECEIVED, dest gets 5 with exact Batch/Expiry
+    const partial = await backend.invoke("stockTransfer:receive", inTransit.ID, {
+      Lines: [
+        {
+          LineID: inTransit.Lines[0].ID,
+          ReceivedQty: 5,
+          VarianceReason: "1 battery casing cracked during unloading",
+        },
+      ],
+    })
+    expect(partial.Status).toBe("PARTIAL_RECEIVED")
+    expect(partial.TotalReceivedQty).toBe(5)
+    expect(partial.TotalVarianceQty).toBe(1)
+
+    const cmbLots = await backend.invoke("stockTransfer:getAvailableLots", {
+      category: "battery",
+      locationId: batteryLocCMB.Id,
+    })
+    expect(cmbLots).toHaveLength(1)
+    expect(cmbLots[0].ItemID).toBe(battery.Id)
+    expect(cmbLots[0].AvailableQty).toBe(5)
+    expect(cmbLots[0].BatchCode).toBe("AMR-2026-X1")
+    expect(cmbLots[0].MfgDate).toBe("2026-01-01")
+    expect(cmbLots[0].ExpiryDate).toBe("2028-01-01")
+
+    // CSV Export verification
+    const csv = await backend.invoke("stockTransfer:exportCsv", { category: "battery" })
+    expect(csv.filename).toContain("stock-transfers-")
+    expect(csv.csvContent).toContain(partial.TransferNo)
+    expect(csv.csvContent).toContain("PARTIAL_RECEIVED")
+    expect(csv.csvContent).toContain("Batteries")
+
+    // Printable STN HTML template rendering verification
+    const printTemplateService = nodeRequire("../../backend/apps/electron/services/PrintTemplateService")
+    const renderedHtml: string = printTemplateService.render(
+      "stock-transfer-note.html",
+      buildStockTransferPrintData(partial),
+    )
+    expect(renderedHtml).toContain("Stock Transfer Note")
+    expect(renderedHtml).toContain(partial.TransferNo)
+    expect(renderedHtml).toContain("AMR-2026-X1")
+    expect(renderedHtml).toContain("Kandy Head Office")
+    expect(renderedHtml).toContain("Colombo Branch")
+    expect(renderedHtml).not.toMatch(/{{|}}/)
+  })
+
+  it("restores exact source stock when cancelling an IN_TRANSIT transfer and enforces cancellation reason", async () => {
+    const driver = await createSqlJsDriver()
+    const backend = await bootBackend(driver)
+    await backend.login("admin", "1234")
+
+    const { tyreLocHO, tyreLocCMB } = await seedTransferBranchesAndStock(backend)
+    const lots = await backend.invoke("stockTransfer:getAvailableLots", {
+      category: "tyre",
+      locationId: tyreLocHO.Id,
+    })
+
+    const inTransit = await backend.invoke("stockTransfer:create", {
+      Category: "tyre",
+      FromLocationID: tyreLocHO.Id,
+      ToLocationID: tyreLocCMB.Id,
+      dispatchImmediately: true,
+      Lines: [{ SourceBatchID: lots[0].BatchID, RequestedQty: 5 }],
+    })
+
+    const afterDispatch = await backend.invoke("stockTransfer:getAvailableLots", {
+      category: "tyre",
+      locationId: tyreLocHO.Id,
+    })
+    expect(afterDispatch[0].AvailableQty).toBe(15)
+
+    // Missing reason rejected
+    await expect(
+      backend.invoke("stockTransfer:cancel", inTransit.ID, { reason: "" }),
+    ).rejects.toThrow(/cancellation reason/i)
+
+    // Admin cancel with reason restores HO stock 15 -> 20
+    const cancelled = await backend.invoke("stockTransfer:cancel", inTransit.ID, {
+      reason: "Delivery vehicle broke down; stock returned to HO",
+    })
+    expect(cancelled.Status).toBe("CANCELLED")
+
+    const afterCancel = await backend.invoke("stockTransfer:getAvailableLots", {
+      category: "tyre",
+      locationId: tyreLocHO.Id,
+    })
+    expect(afterCancel[0].AvailableQty).toBe(20)
   })
 })

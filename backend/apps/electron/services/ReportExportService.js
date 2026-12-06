@@ -5,6 +5,7 @@ const cashFlowReportService = require("../../../packages/services/cashFlowReport
 const batteryReportService = require("../../../packages/services/batteryReportService")
 const arAgingService = require("../../../packages/services/arAgingService")
 const customerStatementService = require("../../../packages/services/customerStatementService")
+const stockTransferService = require("../../../packages/services/stockTransferService")
 
 class ReportExportService {
   /**
@@ -123,6 +124,21 @@ class ReportExportService {
    */
   async exportCustomerStatementToCsv(params = {}) {
     return customerStatementService.exportCustomerStatementToCsv(params)
+  }
+
+  /**
+   * Exports Stock Transfers to CSV and triggers download / save dialog.
+   */
+  async saveStockTransfersCsvDialog(filters = {}, senderWebContents = null) {
+    const result = stockTransferService.exportTransfersToCsv(filters)
+    return this._saveCsv(result, "Export Stock Transfers to CSV", senderWebContents)
+  }
+
+  /**
+   * Generates Stock Transfers CSV content and filename.
+   */
+  async exportStockTransfersToCsv(filters = {}) {
+    return stockTransferService.exportTransfersToCsv(filters)
   }
 
   /**

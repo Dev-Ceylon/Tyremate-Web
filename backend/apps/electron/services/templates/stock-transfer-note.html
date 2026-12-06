@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { font-family: Arial, sans-serif; font-size: 11px; color: #222; padding: 20px; margin: 0; }
+  h1 { font-size: 22px; margin: 0 0 4px; color: #111; }
+  h2 { font-size: 13px; margin: 0 0 8px; color: #333; border-bottom: 2px solid #222; padding-bottom: 4px; }
+  .header { text-align: center; margin-bottom: 18px; }
+  .header p { margin: 2px 0; color: #666; font-size: 11px; }
+  .summary-grid { display: flex; justify-content: space-between; margin-bottom: 16px; gap: 12px; }
+  .summary-box { width: 48%; border: 1px solid #ddd; padding: 10px; background: #fafafa; }
+  .summary-row { display: flex; justify-content: space-between; padding: 2.5px 0; font-size: 11px; gap: 8px; }
+  .summary-row .label { color: #666; }
+  .summary-row .value { font-weight: bold; text-align: right; }
+  .status-pill { display: inline-block; padding: 1px 6px; border-radius: 3px; background: #e0f2fe; color: #075985; font-weight: bold; font-size: 10px; }
+  table { width: 100%; border-collapse: collapse; margin-bottom: 18px; font-size: 10.5px; }
+  th { background: #222; color: #fff; padding: 6px; text-align: left; }
+  th.right, td.right { text-align: right; }
+  td { padding: 5px 6px; border-bottom: 1px solid #e2e2e2; vertical-align: top; }
+  tr.totals-row td { background: #eef2f6; border-top: 2px solid #222; font-weight: bold; }
+  .notes-box { border: 1px solid #ddd; background: #fafafa; padding: 8px 10px; margin-bottom: 18px; font-size: 10.5px; }
+  .sig-grid { display: flex; justify-content: space-between; gap: 16px; margin-top: 28px; }
+  .sig-box { width: 31%; text-align: center; }
+  .sig-line { border-top: 1px solid #444; margin-top: 34px; padding-top: 5px; font-size: 10px; color: #555; }
+  .footer { text-align: center; font-size: 10px; color: #888; margin-top: 24px; border-top: 1px solid #ddd; padding-top: 8px; }
+</style>
+</head>
+<body>
+<div class="header">
+  <h1>TyreMate</h1>
+  <h2>Stock Transfer Note &mdash; {{transferNo}}</h2>
+  <p>Transfer Date: {{transferDate}} &nbsp;|&nbsp; Category: {{categoryLabel}} &nbsp;|&nbsp; Generated: {{printedAt}}</p>
+</div>
+
+<div class="summary-grid">
+  <div class="summary-box">
+    <h2>Dispatch &amp; Destination</h2>
+    <div class="summary-row"><span class="label">From Branch</span><span class="value">{{fromBranchName}}</span></div>
+    <div class="summary-row"><span class="label">From Location</span><span class="value">{{fromLocationName}}</span></div>
+    <div class="summary-row"><span class="label">To Branch</span><span class="value">{{toBranchName}}</span></div>
+    <div class="summary-row"><span class="label">To Location</span><span class="value">{{toLocationName}}</span></div>
+  </div>
+
+  <div class="summary-box">
+    <h2>Transfer &amp; Logistics</h2>
+    <div class="summary-row"><span class="label">Status</span><span class="value"><span class="status-pill">{{statusLabel}}</span></span></div>
+    {{#if vehicleNo}}
+    <div class="summary-row"><span class="label">Vehicle No</span><span class="value">{{vehicleNo}}</span></div>
+    {{/if}}
+    {{#if driverName}}
+    <div class="summary-row"><span class="label">Driver</span><span class="value">{{driverName}}</span></div>
+    {{/if}}
+    <div class="summary-row"><span class="label">Created By</span><span class="value">{{createdBy}}</span></div>
+    {{#if dispatchedBy}}
+    <div class="summary-row"><span class="label">Dispatched By</span><span class="value">{{dispatchedBy}} ({{dispatchedAt}})</span></div>
+    {{/if}}
+    {{#if receivedBy}}
+    <div class="summary-row"><span class="label">Received By</span><span class="value">{{receivedBy}} ({{receivedAt}})</span></div>
+    {{/if}}
+  </div>
+</div>
+
+<h2>Transferred Stock Items</h2>
+<table>
+  <thead>
+    <tr>
+      <th>#</th>
+      <th>Item</th>
+      <th>Lot / DOT / Batch</th>
+      <th class="right">Requested</th>
+      <th class="right">Dispatched</th>
+      <th class="right">Received</th>
+      <th class="right">Variance</th>
+      <th class="right">Unit Cost</th>
+    </tr>
+  </thead>
+  <tbody>
+    {{#each lines}}
+    <tr>
+      <td>{{lineNo}}</td>
+      <td>{{itemLabel}}</td>
+      <td>{{lotLabel}}</td>
+      <td class="right">{{requestedQty}}</td>
+      <td class="right">{{dispatchedQty}}</td>
+      <td class="right">{{receivedQty}}</td>
+      <td class="right">{{varianceQty}}</td>
+      <td class="right">{{unitCost}}</td>
+    </tr>
+    {{/each}}
+    <tr class="totals-row">
+      <td colspan="3">Totals ({{lineCount}} lines)</td>
+      <td class="right">{{totalRequestedQty}}</td>
+      <td class="right">{{totalDispatchedQty}}</td>
+      <td class="right">{{totalReceivedQty}}</td>
+      <td class="right">{{totalVarianceQty}}</td>
+      <td class="right">{{totalValue}}</td>
+    </tr>
+  </tbody>
+</table>
+
+{{#if notes}}
+<div class="notes-box">
+  <strong>Notes:</strong> {{notes}}
+</div>
+{{/if}}
+
+<div class="sig-grid">
+  <div class="sig-box">
+    <div class="sig-line">Dispatched By (Storekeeper / Manager)</div>
+  </div>
+  <div class="sig-box">
+    <div class="sig-line">Carrier / Driver Signature</div>
+  </div>
+  <div class="sig-box">
+    <div class="sig-line">Received &amp; Verified By (Destination)</div>
+  </div>
+</div>
+
+<div class="footer">
+  TyreMate &mdash; Stock Transfer Note {{transferNo}} &mdash; {{fromBranchName}} &rarr; {{toBranchName}}
+</div>
+</body>
+</html>

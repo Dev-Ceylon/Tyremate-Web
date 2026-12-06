@@ -787,6 +787,19 @@ const api = {
       ipcRenderer.invoke("customerCredit:saveStatementCsv", params),
   },
 
+  stockTransfer: {
+    getAll: (filters) => ipcRenderer.invoke("stockTransfer:getAll", filters),
+    getById: (id) => ipcRenderer.invoke("stockTransfer:getById", id),
+    getSummary: (filters) => ipcRenderer.invoke("stockTransfer:getSummary", filters),
+    getAvailableLots: (params) => ipcRenderer.invoke("stockTransfer:getAvailableLots", params),
+    create: (payload) => ipcRenderer.invoke("stockTransfer:create", payload),
+    dispatch: (id, payload) => ipcRenderer.invoke("stockTransfer:dispatch", id, payload),
+    receive: (id, payload) => ipcRenderer.invoke("stockTransfer:receive", id, payload),
+    cancel: (id, payload) => ipcRenderer.invoke("stockTransfer:cancel", id, payload),
+    exportCsv: (filters) => ipcRenderer.invoke("stockTransfer:exportCsv", filters),
+    saveCsv: (filters) => ipcRenderer.invoke("stockTransfer:saveCsv", filters),
+  },
+
   admin: {
     getCloudinaryConfig: () => ipcRenderer.invoke("admin:getCloudinaryConfig"),
     setCloudinaryConfig: (config) => ipcRenderer.invoke("admin:setCloudinaryConfig", config),

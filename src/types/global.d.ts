@@ -18,6 +18,17 @@ import type {
   CustomerStatementQueryParams,
   CustomerStatementResult,
 } from "../features/master-data/customers/models/customerStatement"
+import type {
+  CancelStockTransferPayload,
+  CreateStockTransferPayload,
+  DispatchStockTransferPayload,
+  ReceiveStockTransferPayload,
+  StockTransferCategory,
+  StockTransferFilters,
+  StockTransferRecord,
+  StockTransferSummary,
+  TransferableLotOption,
+} from "../features/stock-transfer/models/stockTransfer"
 import type { BranchPayload, BranchRecord } from "../features/master-data/branches/models/branch"
 import type {
   InquiryPayload,
@@ -832,6 +843,22 @@ declare global {
         getStatement: (params: CustomerStatementQueryParams) => Promise<CustomerStatementResult>
         exportStatementCsv: (params: CustomerStatementQueryParams) => Promise<ReportExportResult>
         saveStatementCsv: (params: CustomerStatementQueryParams) => Promise<SaveCsvResult>
+      }
+
+      stockTransfer: {
+        getAll: (filters?: StockTransferFilters) => Promise<StockTransferRecord[]>
+        getById: (id: number) => Promise<StockTransferRecord>
+        getSummary: (filters?: StockTransferFilters) => Promise<StockTransferSummary>
+        getAvailableLots: (params: {
+          category: StockTransferCategory
+          locationId: number
+        }) => Promise<TransferableLotOption[]>
+        create: (payload: CreateStockTransferPayload) => Promise<StockTransferRecord>
+        dispatch: (id: number, payload?: DispatchStockTransferPayload) => Promise<StockTransferRecord>
+        receive: (id: number, payload?: ReceiveStockTransferPayload) => Promise<StockTransferRecord>
+        cancel: (id: number, payload?: CancelStockTransferPayload) => Promise<StockTransferRecord>
+        exportCsv: (filters?: StockTransferFilters) => Promise<ReportExportResult>
+        saveCsv: (filters?: StockTransferFilters) => Promise<SaveCsvResult>
       }
 
       onError: (callback: (info: IpcErrorInfo) => void) => () => void
