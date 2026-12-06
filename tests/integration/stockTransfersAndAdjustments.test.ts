@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest"
 import { createRequire } from "node:module"
+import Database from "better-sqlite3"
 import { bootBackend, createSqlJsDriver, resetBackendModules } from "../helpers/backend"
 import { buildStockTransferPrintData } from "../../src/features/stock-transfer/services/stockTransferPrintService"
 
@@ -800,5 +801,241 @@ describe("Phase 3 — Audited Stock Adjustments Engine (Stock-Take, Damage, Expi
 
     const stillPending = await backend.invoke("stockAdjustment:getById", largeLoss.ID)
     expect(stillPending.Status).toBe("PENDING")
+  })
+})
+
+describe("Phase 6 — RBAC Enforcement & Native vs sql.js Engine Parity", () => {
+  beforeEach(() => {
+    resetBackendModules()
+  })
+
+  it("enforces inventory.manage and violations.approve RBAC across cashier, storekeeper, and admin roles", async () => {
+    const driver = await createSqlJsDriver()
+    const backend = await bootBackend(driver)
+    await backend.login("admin", "1234")
+
+    const { tyreLocHO, tyreLocCMB } = await seedTransferBranchesAndStock(backend)
+    const tyreLots = await backend.invoke("stockTransfer:getAvailableLots", {
+      category: "tyre",
+      locationId: tyreLocHO.Id,
+    })
+
+    // 1. Cashier (role 3: inventory.view only) can read but cannot mutate
+    await backend.invoke("admin:createUser", {
+      username: "cashier_inv",
+      displayName: "Cashier Viewer",
+      password: "Password123!",
+      roleIds: [3],
+    })
+    await backend.invoke("auth:clearUser")
+    await backend.login("cashier_inv", "Password123!")
+
+    await expect(backend.invoke("stockTransfer:getAll")).resolves.toEqual([])
+    await expect(backend.invoke("stockAdjustment:getAll")).resolves.toEqual([])
+    await expect(
+      backend.invoke("stockTransfer:create", {
+        Category: "tyre",
+        FromLocationID: tyreLocHO.Id,
+        ToLocationID: tyreLocCMB.Id,
+        Lines: [{ SourceBatchID: tyreLots[0].BatchID, RequestedQty: 2 }],
+      }),
+    ).rejects.toThrow(/inventory\.manage/i)
+    await expect(
+      backend.invoke("stockAdjustment:create", {
+        Category: "tyre",
+        LocationID: tyreLocHO.Id,
+        ReasonCode: "DAMAGED",
+        Notes: "Cashier attempt",
+        Lines: [{ BatchID: tyreLots[0].BatchID, AdjustmentQty: -1 }],
+      }),
+    ).rejects.toThrow(/inventory\.manage/i)
+
+    // 2. Storekeeper (custom role with inventory.view + inventory.manage, NO violations.approve)
+    await backend.invoke("auth:clearUser")
+    await backend.login("admin", "1234")
+
+    backend.db
+      .prepare("INSERT INTO Roles (RoleId, RoleName, Description) VALUES (99, 'Storekeeper', 'Warehouse clerk without approval rights')")
+      .run()
+    backend.db
+      .prepare(
+        `INSERT INTO RolePermissions (RoleId, PermissionId)
+         SELECT 99, PermissionId FROM Permissions WHERE PermissionKey IN ('inventory.view', 'inventory.manage')`,
+      )
+      .run()
+
+    await backend.invoke("admin:createUser", {
+      username: "storekeeper1",
+      displayName: "Warehouse Clerk",
+      password: "Password123!",
+      roleIds: [99],
+    })
+    await backend.invoke("auth:clearUser")
+    await backend.login("storekeeper1", "Password123!")
+
+    // Storekeeper CAN create & dispatch transfer
+    const inTransit = await backend.invoke("stockTransfer:create", {
+      Category: "tyre",
+      FromLocationID: tyreLocHO.Id,
+      ToLocationID: tyreLocCMB.Id,
+      dispatchImmediately: true,
+      Lines: [{ SourceBatchID: tyreLots[0].BatchID, RequestedQty: 3 }],
+    })
+    expect(inTransit.Status).toBe("IN_TRANSIT")
+
+    // Storekeeper CANNOT cancel an IN_TRANSIT transfer (requires violations.approve)
+    await expect(
+      backend.invoke("stockTransfer:cancel", inTransit.ID, {
+        reason: "Clerk trying to reverse transit",
+      }),
+    ).rejects.toThrow(/violations\.approve/i)
+
+    // Storekeeper CAN submit PENDING adjustment, CANNOT autoApprove / approve / reject
+    await expect(
+      backend.invoke("stockAdjustment:create", {
+        Category: "tyre",
+        LocationID: tyreLocHO.Id,
+        ReasonCode: "DAMAGED",
+        Notes: "Clerk trying auto-approve",
+        autoApprove: true,
+        Lines: [{ BatchID: tyreLots[0].BatchID, AdjustmentQty: -1 }],
+      }),
+    ).rejects.toThrow(/violations\.approve/i)
+
+    const pendingAdj = await backend.invoke("stockAdjustment:create", {
+      Category: "tyre",
+      LocationID: tyreLocHO.Id,
+      ReasonCode: "DAMAGED",
+      Notes: "Puncture found during racking",
+      Lines: [{ BatchID: tyreLots[0].BatchID, AdjustmentQty: -1 }],
+    })
+    expect(pendingAdj.Status).toBe("PENDING")
+
+    await expect(
+      backend.invoke("stockAdjustment:approve", pendingAdj.ID, { reviewNote: "Self approve" }),
+    ).rejects.toThrow(/violations\.approve/i)
+    await expect(
+      backend.invoke("stockAdjustment:reject", pendingAdj.ID, { reviewNote: "Self reject" }),
+    ).rejects.toThrow(/violations\.approve/i)
+
+    // 3. Admin logs back in and completes both approvals
+    await backend.invoke("auth:clearUser")
+    await backend.login("admin", "1234")
+
+    const approved = await backend.invoke("stockAdjustment:approve", pendingAdj.ID, {
+      reviewNote: "Verified by Admin",
+    })
+    expect(approved.Status).toBe("APPROVED")
+
+    const reversed = await backend.invoke("stockTransfer:cancel", inTransit.ID, {
+      reason: "Reversed by Admin",
+    })
+    expect(reversed.Status).toBe("CANCELLED")
+
+    // Final HO stock: 20 - 3 (dispatch) - 1 (damage adj) + 3 (cancel restore) = 19
+    const finalLots = await backend.invoke("stockTransfer:getAvailableLots", {
+      category: "tyre",
+      locationId: tyreLocHO.Id,
+    })
+    expect(finalLots[0].AvailableQty).toBe(19)
+  })
+
+  it("produces identical transfer and adjustment results on native better-sqlite3 and web sql.js", async () => {
+    const runFlow = async (backend: any) => {
+      await backend.login("admin", "1234")
+      const { tyreLocHO, tyreLocCMB, batteryLocHO, batteryLocCMB, tyre } =
+        await seedTransferBranchesAndStock(backend)
+
+      const tyreLots = await backend.invoke("stockTransfer:getAvailableLots", {
+        category: "tyre",
+        locationId: tyreLocHO.Id,
+      })
+      const batLots = await backend.invoke("stockTransfer:getAvailableLots", {
+        category: "battery",
+        locationId: batteryLocHO.Id,
+      })
+
+      const tyreTr = await backend.invoke("stockTransfer:create", {
+        Category: "tyre",
+        FromLocationID: tyreLocHO.Id,
+        ToLocationID: tyreLocCMB.Id,
+        TransferDate: "2026-12-06",
+        dispatchImmediately: true,
+        Lines: [{ SourceBatchID: tyreLots[0].BatchID, RequestedQty: 5 }],
+      })
+      const receivedTyreTr = await backend.invoke("stockTransfer:receive", tyreTr.ID, {})
+
+      const batTr = await backend.invoke("stockTransfer:create", {
+        Category: "battery",
+        FromLocationID: batteryLocHO.Id,
+        ToLocationID: batteryLocCMB.Id,
+        TransferDate: "2026-12-06",
+        dispatchImmediately: true,
+        Lines: [{ SourceBatchID: batLots[0].BatchID, RequestedQty: 4 }],
+      })
+      const partialBatTr = await backend.invoke("stockTransfer:receive", batTr.ID, {
+        Lines: [{ LineID: batTr.Lines[0].ID, ReceivedQty: 3, VarianceReason: "1 damaged in transit" }],
+      })
+
+      const adj1 = await backend.invoke("stockAdjustment:create", {
+        Category: "tyre",
+        LocationID: tyreLocHO.Id,
+        ReasonCode: "STOCK_TAKE",
+        AdjustmentDate: "2026-12-06",
+        Notes: "Parity stock count",
+        autoApprove: true,
+        Lines: [{ BatchID: tyreLots[0].BatchID, CountedQty: 13 }],
+      })
+
+      const adj2 = await backend.invoke("stockAdjustment:create", {
+        Category: "tyre",
+        LocationID: tyreLocCMB.Id,
+        ReasonCode: "FOUND",
+        AdjustmentDate: "2026-12-06",
+        Notes: "Parity found tyre",
+        autoApprove: true,
+        Lines: [{ TyreID: tyre.Id, DOT: "3026", AdjustmentQty: 2 }],
+      })
+
+      const transferSummary = await backend.invoke("stockTransfer:getSummary")
+      const adjustmentSummary = await backend.invoke("stockAdjustment:getSummary")
+      const hoTyreLots = await backend.invoke("stockTransfer:getAvailableLots", {
+        category: "tyre",
+        locationId: tyreLocHO.Id,
+      })
+      const cmbTyreLots = await backend.invoke("stockTransfer:getAvailableLots", {
+        category: "tyre",
+        locationId: tyreLocCMB.Id,
+      })
+
+      return {
+        tyreTransferNo: receivedTyreTr.TransferNo,
+        tyreTransferStatus: receivedTyreTr.Status,
+        batTransferNo: partialBatTr.TransferNo,
+        batTransferStatus: partialBatTr.Status,
+        batVariance: partialBatTr.TotalVarianceQty,
+        adj1No: adj1.AdjustmentNo,
+        adj1Impact: adj1.TotalValueImpact,
+        adj2No: adj2.AdjustmentNo,
+        adj2Impact: adj2.TotalValueImpact,
+        transferSummary,
+        adjustmentSummary,
+        hoTyreQtys: hoTyreLots.map((l: any) => ({ dot: l.DOT, qty: l.AvailableQty })),
+        cmbTyreQtys: cmbTyreLots.map((l: any) => ({ dot: l.DOT, qty: l.AvailableQty })),
+      }
+    }
+
+    resetBackendModules()
+    const nativeResult = await runFlow(await bootBackend({ native: new Database(":memory:") }))
+
+    resetBackendModules()
+    const sqlJsResult = await runFlow(await bootBackend(await createSqlJsDriver()))
+
+    expect(sqlJsResult).toEqual(nativeResult)
+    expect(sqlJsResult.transferSummary.receivedCount).toBe(2) // RECEIVED + PARTIAL_RECEIVED
+    expect(sqlJsResult.transferSummary.partialReceivedCount).toBe(1)
+    expect(sqlJsResult.adjustmentSummary.netApprovedImpact).toBe(0) // -2 * 22000 + 2 * 22000
+    expect(sqlJsResult.hoTyreQtys).toEqual([{ dot: "2426", qty: 13 }])
+    expect(sqlJsResult.cmbTyreQtys).toHaveLength(2)
   })
 })

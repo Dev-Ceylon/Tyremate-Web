@@ -43,6 +43,16 @@ describe("route table", () => {
     expect(toPageHref("/master-data/suppliers/3/edit")).toBe("/master-data/suppliers/edit?supplierId=3")
     expect(toPageHref("/master-data/customers/12/statement")).toBe("/master-data/customers/statement?customerId=12")
     expect(toPageHref("/reports/ar-aging")).toBe("/reports/ar-aging")
+    expect(toPageHref("/stock-transfers")).toBe("/stock-transfers")
+    expect(toPageHref("/stock-transfers/new?category=tyre&fromLocationId=2")).toBe(
+      "/stock-transfers/new?category=tyre&fromLocationId=2",
+    )
+    expect(toPageHref("/stock-transfers/14")).toBe("/stock-transfers/view?transferId=14")
+    expect(toPageHref("/stock-adjustments")).toBe("/stock-adjustments")
+    expect(toPageHref("/stock-adjustments/new?category=battery&locationId=3")).toBe(
+      "/stock-adjustments/new?category=battery&locationId=3",
+    )
+    expect(toPageHref("/stock-adjustments/21")).toBe("/stock-adjustments/view?adjustmentId=21")
     expect(toPageHref("/storage-manager/tyres/locations/5/branches/2")).toBe(
       "/storage-manager/tyres/location?locationId=5&branchId=2",
     )
@@ -57,6 +67,16 @@ describe("route table", () => {
       search: "x=1",
     })
     expect(fromPageLocation("/inquiries", new URLSearchParams("q=a")).pathname).toBe("/inquiries")
+    expect(fromPageLocation("/stock-transfers/view/", new URLSearchParams("transferId=14"))).toEqual({
+      pathname: "/stock-transfers/14",
+      params: { transferId: "14" },
+      search: "",
+    })
+    expect(fromPageLocation("/stock-adjustments/view/", new URLSearchParams("adjustmentId=21"))).toEqual({
+      pathname: "/stock-adjustments/21",
+      params: { adjustmentId: "21" },
+      search: "",
+    })
   })
 
   it("resolves relative links like react-router's route-relative mode", () => {
