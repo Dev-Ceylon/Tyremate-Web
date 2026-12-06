@@ -166,10 +166,14 @@ export default function AppLayout() {
               ].filter(Boolean) as any[]}
             />
           </PermissionGate>
-          <PermissionGate permission="inventory.manage">
-            <NavLink className="ghost-link" to="/stock-snapshot">
-              Stock Snapshot
-            </NavLink>
+          <PermissionGate anyPermission={["inventory.view", "inventory.manage"]}>
+            <NavDropdown
+              label="Inventory"
+              items={[
+                hasPermission("inventory.view") && { label: "Stock Transfers", to: "/stock-transfers" },
+                hasPermission("inventory.manage") && { label: "Stock Snapshot", to: "/stock-snapshot" },
+              ].filter(Boolean) as any[]}
+            />
           </PermissionGate>
           <PermissionGate anyPermission={["reports.view", "settings.manage"]}>
             <NavLink className="ghost-link" to="/opex">

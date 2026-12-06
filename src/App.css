@@ -10468,6 +10468,73 @@
   }
 }
 
+/* ============================================================================
+ * Inter-Branch Stock Transfers & Audited Stock Adjustments
+ * ============================================================================ */
+.stock-ctrl-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 0.85rem;
+}
+
+.stock-ctrl-filter-select {
+  min-width: 155px;
+  width: auto;
+}
+
+.stock-ctrl-route-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.stock-ctrl-route-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-weight: 700;
+  color: var(--text-heading);
+  white-space: nowrap;
+}
+
+.stock-ctrl-qty-input {
+  width: 92px;
+  text-align: right;
+  margin-left: auto;
+}
+
+.stock-ctrl-submit-row {
+  justify-content: flex-end;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.stock-ctrl-action-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  border-color: rgba(220, 38, 38, 0.35);
+  background: rgba(254, 242, 242, 0.75);
+}
+
+.stock-ctrl-action-panel h3 {
+  margin: 0;
+}
+
+.stock-ctrl-detail-notes {
+  margin: 0.9rem 0 0;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+@media (max-width: 768px) {
+  .stock-ctrl-filter-select {
+    width: 100%;
+  }
+}
+
 
 
 
