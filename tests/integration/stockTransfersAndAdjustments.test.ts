@@ -597,3 +597,208 @@ describe("Phase 2 — Stock Transfer Engine (Dispatch, In-Transit, Receive, Vari
     expect(afterCancel[0].AvailableQty).toBe(20)
   })
 })
+
+describe("Phase 3 — Audited Stock Adjustments Engine (Stock-Take, Damage, Expiry & Shrinkage)", () => {
+  beforeEach(() => {
+    resetBackendModules()
+  })
+
+  it("handles Tyre physical count PENDING -> APPROVED, Battery EXPIRED autoApprove, positive FOUND new lot, summary & CSV", async () => {
+    const driver = await createSqlJsDriver()
+    const backend = await bootBackend(driver)
+    await backend.login("admin", "1234")
+
+    const { tyreLocHO, tyreLocCMB, batteryLocHO, tyre } = await seedTransferBranchesAndStock(backend)
+
+    const tyreLots = await backend.invoke("stockTransfer:getAvailableLots", {
+      category: "tyre",
+      locationId: tyreLocHO.Id,
+    })
+    const batLots = await backend.invoke("stockTransfer:getAvailableLots", {
+      category: "battery",
+      locationId: batteryLocHO.Id,
+    })
+
+    // Validation: empty notes rejected
+    await expect(
+      backend.invoke("stockAdjustment:create", {
+        Category: "tyre",
+        LocationID: tyreLocHO.Id,
+        ReasonCode: "DAMAGED",
+        Notes: " ",
+        Lines: [{ BatchID: tyreLots[0].BatchID, AdjustmentQty: -1 }],
+      }),
+    ).rejects.toThrow(/notes/i)
+
+    // 1. Tyre physical stock-take: system has 20, counted 17 -> delta -3, value -66,000 (PENDING)
+    const pendingAdj = await backend.invoke("stockAdjustment:create", {
+      Category: "tyre",
+      LocationID: tyreLocHO.Id,
+      ReasonCode: "STOCK_TAKE",
+      AdjustmentDate: "2026-12-06",
+      ReferenceNo: "COUNT-DEC-01",
+      Notes: "Monthly Kandy rack cycle count",
+      Lines: [{ BatchID: tyreLots[0].BatchID, CountedQty: 17 }],
+    })
+    expect(pendingAdj.AdjustmentNo).toBe("ADJ-2026-00001")
+    expect(pendingAdj.Status).toBe("PENDING")
+    expect(pendingAdj.TotalValueImpact).toBe(-66000)
+    expect(pendingAdj.Lines[0].AdjustmentQty).toBe(-3)
+
+    // Stock unchanged while PENDING
+    const lotsWhilePending = await backend.invoke("stockTransfer:getAvailableLots", {
+      category: "tyre",
+      locationId: tyreLocHO.Id,
+    })
+    expect(lotsWhilePending[0].AvailableQty).toBe(20)
+
+    // Approve -> stock drops 20 -> 17
+    const approvedAdj = await backend.invoke("stockAdjustment:approve", pendingAdj.ID, {
+      reviewNote: "Verified against physical count sheet",
+    })
+    expect(approvedAdj.Status).toBe("APPROVED")
+    expect(approvedAdj.Lines[0].SystemQtyBefore).toBe(20)
+    expect(approvedAdj.Lines[0].SystemQtyAfter).toBe(17)
+
+    const lotsAfterApprove = await backend.invoke("stockTransfer:getAvailableLots", {
+      category: "tyre",
+      locationId: tyreLocHO.Id,
+    })
+    expect(lotsAfterApprove[0].AvailableQty).toBe(17)
+
+    // 2. Battery EXPIRED write-off with autoApprove: true (-2 x 15,000 = -30,000)
+    const expiredAdj = await backend.invoke("stockAdjustment:create", {
+      Category: "battery",
+      LocationID: batteryLocHO.Id,
+      ReasonCode: "EXPIRED",
+      AdjustmentDate: "2026-12-06",
+      Notes: "2 batteries failed load test and expired",
+      autoApprove: true,
+      Lines: [{ BatchID: batLots[0].BatchID, AdjustmentQty: -2 }],
+    })
+    expect(expiredAdj.Status).toBe("APPROVED")
+    expect(expiredAdj.TotalValueImpact).toBe(-30000)
+
+    const batLotsAfter = await backend.invoke("stockTransfer:getAvailableLots", {
+      category: "battery",
+      locationId: batteryLocHO.Id,
+    })
+    expect(batLotsAfter[0].AvailableQty).toBe(8)
+
+    // 3. Positive FOUND new-lot adjustment at Colombo (+3 tyres DOT 1026 = +66,000)
+    const foundAdj = await backend.invoke("stockAdjustment:create", {
+      Category: "tyre",
+      LocationID: tyreLocCMB.Id,
+      ReasonCode: "FOUND",
+      AdjustmentDate: "2026-12-06",
+      Notes: "Unrecorded tyres found on upper mezzanine",
+      autoApprove: true,
+      Lines: [{ TyreID: tyre.Id, DOT: "1026", AdjustmentQty: 3 }],
+    })
+    expect(foundAdj.Status).toBe("APPROVED")
+    expect(foundAdj.TotalValueImpact).toBe(66000)
+    expect(foundAdj.Lines[0].StorageManagerID).toBeGreaterThan(0)
+    expect(foundAdj.Lines[0].BatchID).toBeGreaterThan(0)
+
+    const cmbLots = await backend.invoke("stockTransfer:getAvailableLots", {
+      category: "tyre",
+      locationId: tyreLocCMB.Id,
+    })
+    expect(cmbLots).toHaveLength(1)
+    expect(cmbLots[0].AvailableQty).toBe(3)
+    expect(cmbLots[0].DOT).toBe("1026")
+
+    const adjLotSource = backend.db
+      .prepare(
+        `SELECT sm.SourceId, ss.SourceCode
+         FROM StorageManager sm
+         INNER JOIN StorageSourceM ss ON ss.Id = sm.SourceTypeId
+         WHERE sm.Id = ?`,
+      )
+      .get(foundAdj.Lines[0].StorageManagerID)
+    expect(adjLotSource.SourceCode).toBe("adjustment")
+    expect(adjLotSource.SourceId).toBe(foundAdj.ID)
+
+    // 4. Valuation Summary & CSV export
+    const summary = await backend.invoke("stockAdjustment:getSummary")
+    expect(summary.approvedCount).toBe(3)
+    expect(summary.approvedShrinkageValue).toBe(96000) // 66,000 + 30,000
+    expect(summary.approvedGainValue).toBe(66000)
+    expect(summary.netApprovedImpact).toBe(-30000)
+    expect(summary.byReason).toHaveLength(3)
+
+    const csv = await backend.invoke("stockAdjustment:exportCsv")
+    expect(csv.filename).toContain("stock-adjustments-")
+    expect(csv.csvContent).toContain("ADJ-2026-00001")
+    expect(csv.csvContent).toContain("Physical Stock-Take Variance")
+    expect(csv.csvContent).toContain("-66000.00")
+  })
+
+  it("leaves stock untouched on rejection and blocks approval if live stock dropped below negative delta", async () => {
+    const driver = await createSqlJsDriver()
+    const backend = await bootBackend(driver)
+    await backend.login("admin", "1234")
+
+    const { tyreLocHO, tyreLocCMB } = await seedTransferBranchesAndStock(backend)
+    const tyreLots = await backend.invoke("stockTransfer:getAvailableLots", {
+      category: "tyre",
+      locationId: tyreLocHO.Id,
+    })
+
+    // 1. Rejection flow
+    const toReject = await backend.invoke("stockAdjustment:create", {
+      Category: "tyre",
+      LocationID: tyreLocHO.Id,
+      ReasonCode: "DAMAGED",
+      Notes: "Suspected sidewall scratch",
+      Lines: [{ BatchID: tyreLots[0].BatchID, AdjustmentQty: -4 }],
+    })
+
+    // Missing rejection reason rejected
+    await expect(
+      backend.invoke("stockAdjustment:reject", toReject.ID, { reviewNote: "" }),
+    ).rejects.toThrow(/rejection reason/i)
+
+    const rejected = await backend.invoke("stockAdjustment:reject", toReject.ID, {
+      reviewNote: "Tyres inspected and confirmed saleable",
+    })
+    expect(rejected.Status).toBe("REJECTED")
+
+    const lotsAfterReject = await backend.invoke("stockTransfer:getAvailableLots", {
+      category: "tyre",
+      locationId: tyreLocHO.Id,
+    })
+    expect(lotsAfterReject[0].AvailableQty).toBe(20)
+
+    // 2. Stale-stock guard: submit -15 while 20 exist, then dispatch 8 via transfer (12 left) -> approval must abort!
+    const largeLoss = await backend.invoke("stockAdjustment:create", {
+      Category: "tyre",
+      LocationID: tyreLocHO.Id,
+      ReasonCode: "LOSS_THEFT",
+      Notes: "Audit discrepancy under review",
+      Lines: [{ BatchID: tyreLots[0].BatchID, AdjustmentQty: -15 }],
+    })
+
+    await backend.invoke("stockTransfer:create", {
+      Category: "tyre",
+      FromLocationID: tyreLocHO.Id,
+      ToLocationID: tyreLocCMB.Id,
+      dispatchImmediately: true,
+      Lines: [{ SourceBatchID: tyreLots[0].BatchID, RequestedQty: 8 }],
+    })
+
+    await expect(
+      backend.invoke("stockAdjustment:approve", largeLoss.ID, { reviewNote: "Approving stale delta" }),
+    ).rejects.toThrow(/Insufficient live DOT batch stock/i)
+
+    // Stock remains cleanly at 12 (never negative) and adjustment stays PENDING
+    const lotsAfterAbort = await backend.invoke("stockTransfer:getAvailableLots", {
+      category: "tyre",
+      locationId: tyreLocHO.Id,
+    })
+    expect(lotsAfterAbort[0].AvailableQty).toBe(12)
+
+    const stillPending = await backend.invoke("stockAdjustment:getById", largeLoss.ID)
+    expect(stillPending.Status).toBe("PENDING")
+  })
+})

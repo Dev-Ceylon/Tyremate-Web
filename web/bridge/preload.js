@@ -800,6 +800,17 @@ const api = {
     saveCsv: (filters) => ipcRenderer.invoke("stockTransfer:saveCsv", filters),
   },
 
+  stockAdjustment: {
+    getAll: (filters) => ipcRenderer.invoke("stockAdjustment:getAll", filters),
+    getById: (id) => ipcRenderer.invoke("stockAdjustment:getById", id),
+    getSummary: (filters) => ipcRenderer.invoke("stockAdjustment:getSummary", filters),
+    create: (payload) => ipcRenderer.invoke("stockAdjustment:create", payload),
+    approve: (id, payload) => ipcRenderer.invoke("stockAdjustment:approve", id, payload),
+    reject: (id, payload) => ipcRenderer.invoke("stockAdjustment:reject", id, payload),
+    exportCsv: (filters) => ipcRenderer.invoke("stockAdjustment:exportCsv", filters),
+    saveCsv: (filters) => ipcRenderer.invoke("stockAdjustment:saveCsv", filters),
+  },
+
   admin: {
     getCloudinaryConfig: () => ipcRenderer.invoke("admin:getCloudinaryConfig"),
     setCloudinaryConfig: (config) => ipcRenderer.invoke("admin:setCloudinaryConfig", config),

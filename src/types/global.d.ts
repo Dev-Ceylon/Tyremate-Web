@@ -29,6 +29,13 @@ import type {
   StockTransferSummary,
   TransferableLotOption,
 } from "../features/stock-transfer/models/stockTransfer"
+import type {
+  CreateStockAdjustmentPayload,
+  ReviewStockAdjustmentPayload,
+  StockAdjustmentFilters,
+  StockAdjustmentRecord,
+  StockAdjustmentSummary,
+} from "../features/stock-adjustment/models/stockAdjustment"
 import type { BranchPayload, BranchRecord } from "../features/master-data/branches/models/branch"
 import type {
   InquiryPayload,
@@ -859,6 +866,17 @@ declare global {
         cancel: (id: number, payload?: CancelStockTransferPayload) => Promise<StockTransferRecord>
         exportCsv: (filters?: StockTransferFilters) => Promise<ReportExportResult>
         saveCsv: (filters?: StockTransferFilters) => Promise<SaveCsvResult>
+      }
+
+      stockAdjustment: {
+        getAll: (filters?: StockAdjustmentFilters) => Promise<StockAdjustmentRecord[]>
+        getById: (id: number) => Promise<StockAdjustmentRecord>
+        getSummary: (filters?: StockAdjustmentFilters) => Promise<StockAdjustmentSummary>
+        create: (payload: CreateStockAdjustmentPayload) => Promise<StockAdjustmentRecord>
+        approve: (id: number, payload?: ReviewStockAdjustmentPayload) => Promise<StockAdjustmentRecord>
+        reject: (id: number, payload: ReviewStockAdjustmentPayload) => Promise<StockAdjustmentRecord>
+        exportCsv: (filters?: StockAdjustmentFilters) => Promise<ReportExportResult>
+        saveCsv: (filters?: StockAdjustmentFilters) => Promise<SaveCsvResult>
       }
 
       onError: (callback: (info: IpcErrorInfo) => void) => () => void

@@ -6,6 +6,7 @@ const batteryReportService = require("../../../packages/services/batteryReportSe
 const arAgingService = require("../../../packages/services/arAgingService")
 const customerStatementService = require("../../../packages/services/customerStatementService")
 const stockTransferService = require("../../../packages/services/stockTransferService")
+const stockAdjustmentService = require("../../../packages/services/stockAdjustmentService")
 
 class ReportExportService {
   /**
@@ -139,6 +140,21 @@ class ReportExportService {
    */
   async exportStockTransfersToCsv(filters = {}) {
     return stockTransferService.exportTransfersToCsv(filters)
+  }
+
+  /**
+   * Exports Stock Adjustments to CSV and triggers download / save dialog.
+   */
+  async saveStockAdjustmentsCsvDialog(filters = {}, senderWebContents = null) {
+    const result = stockAdjustmentService.exportAdjustmentsToCsv(filters)
+    return this._saveCsv(result, "Export Stock Adjustments to CSV", senderWebContents)
+  }
+
+  /**
+   * Generates Stock Adjustments CSV content and filename.
+   */
+  async exportStockAdjustmentsToCsv(filters = {}) {
+    return stockAdjustmentService.exportAdjustmentsToCsv(filters)
   }
 
   /**
