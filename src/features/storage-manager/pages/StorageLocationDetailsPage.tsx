@@ -1,4 +1,5 @@
 import { Link } from "@/lib/router"
+import PermissionGate from "../../../shared/components/PermissionGate"
 import { useStorageLocationDetailsPage } from "../hooks/useStorageLocationDetailsPage"
 import { CircularProgress } from "../../../shared/ui/progress/CircularProgress"
 import { StorageLocationDetailsTable } from "../components/StorageLocationDetailsTable"
@@ -41,9 +42,27 @@ export default function StorageLocationDetailsPage() {
           <h1>{pageTitle}</h1>
         </div>
 
-        <Link className="secondary-action" to="/storage-manager/tyres">
-          Back to Storage Manager
-        </Link>
+        <div className="header-actions">
+          {storageLocation ? (
+            <PermissionGate permission="inventory.manage">
+              <Link
+                className="secondary-action"
+                to={`/stock-transfers/new?category=tyre&fromLocationId=${storageLocation.Id}`}
+              >
+                Transfer Stock
+              </Link>
+              <Link
+                className="secondary-action"
+                to={`/stock-adjustments/new?category=tyre&locationId=${storageLocation.Id}`}
+              >
+                Adjust Stock
+              </Link>
+            </PermissionGate>
+          ) : null}
+          <Link className="secondary-action" to="/storage-manager/tyres">
+            Back to Storage Manager
+          </Link>
+        </div>
       </section>
 
       {!loading && !error && storageLocation ? (

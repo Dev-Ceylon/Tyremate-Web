@@ -10523,6 +10523,39 @@
   margin: 0;
 }
 
+.stock-ctrl-action-panel-approve {
+  border-color: rgba(22, 163, 74, 0.35);
+  background: rgba(240, 253, 244, 0.8);
+}
+
+.stock-ctrl-approved-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-lg);
+  border-color: rgba(22, 163, 74, 0.3);
+  background: rgba(240, 253, 244, 0.72);
+  color: #166534;
+}
+
+.stock-ctrl-mode-select {
+  min-width: 145px;
+}
+
+.stock-ctrl-new-lot-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-width: 240px;
+}
+
+.stock-ctrl-batch-inline {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1fr;
+  gap: 0.35rem;
+}
+
 .stock-ctrl-detail-notes {
   margin: 0.9rem 0 0;
   padding-top: 0.75rem;
@@ -10532,6 +10565,10 @@
 @media (max-width: 768px) {
   .stock-ctrl-filter-select {
     width: 100%;
+  }
+
+  .stock-ctrl-batch-inline {
+    grid-template-columns: 1fr;
   }
 }
 

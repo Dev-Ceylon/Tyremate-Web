@@ -171,6 +171,7 @@ export default function AppLayout() {
               label="Inventory"
               items={[
                 hasPermission("inventory.view") && { label: "Stock Transfers", to: "/stock-transfers" },
+                hasPermission("inventory.view") && { label: "Stock Adjustments", to: "/stock-adjustments" },
                 hasPermission("inventory.manage") && { label: "Stock Snapshot", to: "/stock-snapshot" },
               ].filter(Boolean) as any[]}
             />

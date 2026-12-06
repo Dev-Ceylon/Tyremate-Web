@@ -1,4 +1,5 @@
 import { Link } from "@/lib/router"
+import PermissionGate from "../../../shared/components/PermissionGate"
 import { useBatteryLocationDetailsPage } from "../hooks/useBatteryLocationDetailsPage"
 import { CircularProgress } from "../../../shared/ui/progress/CircularProgress"
 import { BatteryLocationDetailsTable } from "../components/BatteryLocationDetailsTable"
@@ -45,9 +46,27 @@ export default function BatteryLocationDetailsPage() {
           <h1>{pageTitle}</h1>
         </div>
 
-        <Link className="secondary-action" to="/storage-manager/batteries">
-          Back to Battery Stock
-        </Link>
+        <div className="header-actions">
+          {storageLocation ? (
+            <PermissionGate permission="inventory.manage">
+              <Link
+                className="secondary-action"
+                to={`/stock-transfers/new?category=battery&fromLocationId=${storageLocation.Id}`}
+              >
+                Transfer Stock
+              </Link>
+              <Link
+                className="secondary-action"
+                to={`/stock-adjustments/new?category=battery&locationId=${storageLocation.Id}`}
+              >
+                Adjust Stock
+              </Link>
+            </PermissionGate>
+          ) : null}
+          <Link className="secondary-action" to="/storage-manager/batteries">
+            Back to Battery Stock
+          </Link>
+        </div>
       </section>
 
       {!loading && !error && storageLocation ? (
