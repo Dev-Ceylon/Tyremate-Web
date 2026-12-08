@@ -300,3 +300,268 @@ describe("Phase 1 — Supplier Payables (AP) Schema, Credit Terms, Constants & R
     ).toThrow(/CHECK constraint/i)
   })
 })
+
+async function seedSupplierWithPostedGrn(backend: any) {
+  const supplier = await backend.invoke("suppliers:create", {
+    SupplierCode: "",
+    Name: "Ceylon Battery & Tyre Importers",
+    CreditTermDays: 30,
+    CreditLimit: 3000000,
+    OpeningBalance: 0,
+  })
+  const branch = await backend.invoke("branches:create", {
+    BranchCode: "BR-AP2-1",
+    BranchName: "Colombo Central",
+  })
+  const locTypes = await backend.invoke("storageLocationTypes:getAll")
+  const loc = await backend.invoke("storageLocations:create", {
+    LocationCode: "LOC-AP2-1",
+    LocationName: "Central Tyre Store",
+    BranchId: branch.Id,
+    LocationTypeId: locTypes[0].Id,
+    Capacity: 500,
+  })
+  const tyre = await backend.invoke("tyres:create", {
+    Brand: "CEAT",
+    Size: "195/65R15",
+    Pattern: "SecuraDrive",
+    PurchasedPrice: 20000,
+    ActualSellingPrice: 27000,
+    MRP_WithVAT: 27000,
+    DiscountOffered: 10,
+  })
+  const statusRow = backend.db
+    .prepare("SELECT Id FROM StatusM WHERE lower(StatusCode) = 'arr' OR lower(StatusCode) = 'com' LIMIT 1")
+    .get()
+  const poRes = backend.db
+    .prepare("INSERT INTO PO (StatusID, Category, IsAdminApproved, IsSupplierApproved, Date) VALUES (?, 'tyre', 1, 1, '2026-11-01')")
+    .run(statusRow.Id)
+  const poId = Number(poRes.lastInsertRowid)
+  const poTyreRes = backend.db
+    .prepare("INSERT INTO POTyres (POID, TyreID, Price, Discount, Qty, IsAdminApproved, StatusID) VALUES (?, ?, 20000, 10, 15, 1, ?)")
+    .run(poId, tyre.Id, statusRow.Id)
+  const poTyreId = Number(poTyreRes.lastInsertRowid)
+  const allocRes = backend.db
+    .prepare("INSERT INTO PoTyresSuppliers (PoTyresID, Qty, SupplierID, IsApproved, ExpectedDeliveryDate) VALUES (?, 15, ?, 1, '2026-11-05')")
+    .run(poTyreId, supplier.SupplierID)
+  const poTyresSupplierId = Number(allocRes.lastInsertRowid)
+
+  const grnRes = backend.db
+    .prepare("INSERT INTO POGoodsReceipts (GRNNumber, POID, SupplierID, ReceiptDate, DeliveryNoteNumber, Status, CreatedBy) VALUES ('GRN-0000101', ?, ?, '2026-11-10', 'DN-501', 'Posted', 'admin')")
+    .run(poId, supplier.SupplierID)
+  const grnId = Number(grnRes.lastInsertRowid)
+  backend.db
+    .prepare(
+      `INSERT INTO POGoodsReceiptLines (
+         GoodsReceiptID, PoTyresID, PoTyresSupplierID, LocationID,
+         DispatchedQty, ReceivedQty, AcceptedQty, DamagedQty, ShortageQty, OverReceiptQty
+       ) VALUES (?, ?, ?, ?, 15, 15, 10, 5, 0, 0)`,
+    )
+    .run(grnId, poTyreId, poTyresSupplierId, loc.Id)
+
+  return { supplier, poId, grnId, tyre }
+}
+
+describe("Phase 2 — Supplier Bills, Auto-GRN Billing & Payment Allocation Engine", () => {
+  beforeEach(() => {
+    resetBackendModules()
+  })
+
+  it("converts posted GRNs to bills using accepted qty, prevents duplicate billing, and allows re-billing after cancellation", async () => {
+    const driver = await createSqlJsDriver()
+    const backend = await bootBackend(driver)
+    await backend.login("admin", "1234")
+
+    const { supplier, grnId } = await seedSupplierWithPostedGrn(backend)
+
+    // Unbilled GRN shows 10 accepted units x 20,000 x 0.90 = 180,000
+    const unbilledBefore = await backend.invoke("supplierPayables:getUnbilledGrns", {
+      supplierId: supplier.SupplierID,
+    })
+    expect(unbilledBefore).toHaveLength(1)
+    expect(unbilledBefore[0].EstimatedAmount).toBe(180000)
+
+    // Create bill from GRN (DueDate auto-calculated: 2026-11-10 + 30 days = 2026-12-10)
+    const bill1 = await backend.invoke("supplierPayables:createBillFromGrn", {
+      GoodsReceiptID: grnId,
+      SupplierInvoiceNo: "IMP-2026-771",
+      OtherCharges: 5000,
+      Notes: "Port handling included",
+    })
+    expect(bill1.BillNo).toBe("BILL-2026-00001")
+    expect(bill1.BillDate).toBe("2026-11-10")
+    expect(bill1.DueDate).toBe("2026-12-10")
+    expect(bill1.Subtotal).toBe(180000)
+    expect(bill1.OtherCharges).toBe(5000)
+    expect(bill1.TotalAmount).toBe(185000)
+    expect(bill1.Status).toBe("UNPAID")
+    expect(bill1.Lines).toHaveLength(1)
+    expect(bill1.Lines[0].Qty).toBe(10)
+
+    // Duplicate GRN billing rejected
+    await expect(
+      backend.invoke("supplierPayables:createBillFromGrn", { GoodsReceiptID: grnId }),
+    ).rejects.toThrow(/already billed/i)
+
+    // Cancel mistaken bill (requires reason >= 3 chars)
+    await expect(
+      backend.invoke("supplierPayables:cancelBill", bill1.ID, { reason: "No" }),
+    ).rejects.toThrow(/cancellation reason/i)
+
+    const cancelled = await backend.invoke("supplierPayables:cancelBill", bill1.ID, {
+      reason: "Wrong invoice number entered",
+    })
+    expect(cancelled.Status).toBe("CANCELLED")
+    expect(cancelled.BalanceDue).toBe(0)
+
+    // GRN is unbilled again and can be cleanly re-billed
+    const unbilledAfterCancel = await backend.invoke("supplierPayables:getUnbilledGrns", {
+      supplierId: supplier.SupplierID,
+    })
+    expect(unbilledAfterCancel).toHaveLength(1)
+
+    const rebilled = await backend.invoke("supplierPayables:createBillFromGrn", {
+      GoodsReceiptID: grnId,
+      SupplierInvoiceNo: "IMP-2026-772",
+    })
+    expect(rebilled.BillNo).toBe("BILL-2026-00002")
+    expect(rebilled.TotalAmount).toBe(180000)
+  })
+
+  it("handles multi-bill partial payments, FIFO auto-allocation, PDC clearance & bounce, debit notes, overpayment guards & CSV exports", async () => {
+    const driver = await createSqlJsDriver()
+    const backend = await bootBackend(driver)
+    await backend.login("admin", "1234")
+
+    const { supplier, grnId } = await seedSupplierWithPostedGrn(backend)
+
+    // Bill 1 from GRN: 180,000 due 2026-12-10
+    const bill1 = await backend.invoke("supplierPayables:createBillFromGrn", {
+      GoodsReceiptID: grnId,
+      SupplierInvoiceNo: "INV-A01",
+    })
+
+    // Bill 2 direct freight/stock bill: 120,000 due 2026-12-25
+    const bill2 = await backend.invoke("supplierPayables:createDirectBill", {
+      SupplierID: supplier.SupplierID,
+      Category: "general",
+      SupplierInvoiceNo: "INV-A02",
+      BillDate: "2026-11-25",
+      DueDate: "2026-12-25",
+      Lines: [
+        { Description: "Container freight & clearing", Qty: 1, UnitPrice: 120000 },
+      ],
+    })
+    expect(bill2.BillNo).toBe("BILL-2026-00002")
+    expect(bill2.TotalAmount).toBe(120000)
+
+    // Overpayment guard: allocating 200,000 against 180,000 bill rejected
+    await expect(
+      backend.invoke("supplierPayables:recordPayment", {
+        SupplierID: supplier.SupplierID,
+        PaymentMethod: "BANK_TRANSFER",
+        Amount: 200000,
+        Allocations: [{ BillID: bill1.ID, AllocatedAmount: 200000 }],
+      }),
+    ).rejects.toThrow(/exceeds available balance/i)
+
+    // 1. Multi-bill Bank Transfer of 200,000: settles Bill 1 (180,000 -> PAID) + 20,000 on Bill 2 (PARTIALLY_PAID, 100,000 left)
+    const multiPay = await backend.invoke("supplierPayables:recordPayment", {
+      SupplierID: supplier.SupplierID,
+      PaymentDate: "2026-12-01",
+      PaymentMethod: "BANK_TRANSFER",
+      Amount: 200000,
+      ReferenceNo: "HNB-TXN-901",
+      Allocations: [
+        { BillID: bill1.ID, AllocatedAmount: 180000 },
+        { BillID: bill2.ID, AllocatedAmount: 20000 },
+      ],
+    })
+    expect(multiPay.PaymentNo).toBe("SPAY-2026-00001")
+    expect(multiPay.Status).toBe("CLEARED")
+    expect(multiPay.AllocatedAmount).toBe(200000)
+    expect(multiPay.Allocations).toHaveLength(2)
+
+    const b1AfterPay = await backend.invoke("supplierPayables:getBillById", bill1.ID)
+    const b2AfterPay = await backend.invoke("supplierPayables:getBillById", bill2.ID)
+    expect(b1AfterPay.Status).toBe("PAID")
+    expect(b1AfterPay.BalanceDue).toBe(0)
+    expect(b2AfterPay.Status).toBe("PARTIALLY_PAID")
+    expect(b2AfterPay.BalanceDue).toBe(100000)
+
+    // Cannot cancel Bill 1 while active payment exists
+    await expect(
+      backend.invoke("supplierPayables:cancelBill", bill1.ID, { reason: "Attempt cancel paid" }),
+    ).rejects.toThrow(/active cleared or pending/i)
+
+    // 2. Apply Debit Note of 15,000 on Bill 2 -> BalanceDue drops 100,000 -> 85,000
+    const dn = await backend.invoke("supplierPayables:createDebitNote", {
+      SupplierID: supplier.SupplierID,
+      BillID: bill2.ID,
+      DebitNoteDate: "2026-12-02",
+      Amount: 15000,
+      Reason: "Freight overcharge adjustment",
+    })
+    expect(dn.DebitNoteNo).toBe("SDN-2026-00001")
+
+    const b2AfterDn = await backend.invoke("supplierPayables:getBillById", bill2.ID)
+    expect(b2AfterDn.DebitNoteAmount).toBe(15000)
+    expect(b2AfterDn.BalanceDue).toBe(85000)
+
+    // 3. Issue PDC Cheque for remaining 85,000 using FIFO autoAllocate
+    const pdc = await backend.invoke("supplierPayables:recordPayment", {
+      SupplierID: supplier.SupplierID,
+      PaymentDate: "2026-12-03",
+      PaymentMethod: "CHEQUE",
+      Amount: 85000,
+      ChequeNumber: "CHQ-88201",
+      ChequeDate: "2026-12-20",
+      BankName: "Sampath Bank",
+      autoAllocate: true,
+    })
+    expect(pdc.Status).toBe("PENDING")
+    expect(pdc.AllocatedAmount).toBe(85000)
+    expect(pdc.Allocations[0].BillID).toBe(bill2.ID)
+
+    // While PENDING, Bill 2 still has BalanceDue 85,000, PendingChequeAmount 85,000, UnallocatedBalance 0
+    const b2WhilePdc = await backend.invoke("supplierPayables:getBillById", bill2.ID)
+    expect(b2WhilePdc.Status).toBe("PARTIALLY_PAID")
+    expect(b2WhilePdc.BalanceDue).toBe(85000)
+    expect(b2WhilePdc.PendingChequeAmount).toBe(85000)
+    expect(b2WhilePdc.UnallocatedBalance).toBe(0)
+
+    // Clear the PDC -> Bill 2 becomes PAID
+    const clearedPdc = await backend.invoke("supplierPayables:clearCheque", pdc.ID, {
+      clearedDate: "2026-12-20",
+    })
+    expect(clearedPdc.Status).toBe("CLEARED")
+
+    const b2Paid = await backend.invoke("supplierPayables:getBillById", bill2.ID)
+    expect(b2Paid.Status).toBe("PAID")
+    expect(b2Paid.BalanceDue).toBe(0)
+
+    // Bounce the cheque -> Bill 2 automatically reopens to PARTIALLY_PAID (85,000 due)
+    const bouncedPdc = await backend.invoke("supplierPayables:bounceOrCancelPayment", pdc.ID, {
+      status: "BOUNCED",
+      reason: "Cheque returned by bank due to signature mismatch",
+    })
+    expect(bouncedPdc.Status).toBe("BOUNCED")
+
+    const b2Reopened = await backend.invoke("supplierPayables:getBillById", bill2.ID)
+    expect(b2Reopened.Status).toBe("PARTIALLY_PAID")
+    expect(b2Reopened.BalanceDue).toBe(85000)
+    expect(b2Reopened.UnallocatedBalance).toBe(85000)
+
+    // 4. CSV Exports
+    const billsCsv = await backend.invoke("supplierPayables:exportBillsCsv", {})
+    expect(billsCsv.filename).toContain("supplier-bills-")
+    expect(billsCsv.csvContent).toContain("BILL-2026-00001")
+    expect(billsCsv.csvContent).toContain("BILL-2026-00002")
+
+    const paymentsCsv = await backend.invoke("supplierPayables:exportPaymentsCsv", {})
+    expect(paymentsCsv.filename).toContain("supplier-payments-")
+    expect(paymentsCsv.csvContent).toContain("SPAY-2026-00001")
+    expect(paymentsCsv.csvContent).toContain("CHQ-88201")
+    expect(paymentsCsv.csvContent).toContain("BOUNCED")
+  })
+})

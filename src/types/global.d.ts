@@ -36,6 +36,24 @@ import type {
   StockAdjustmentRecord,
   StockAdjustmentSummary,
 } from "../features/stock-adjustment/models/stockAdjustment"
+import type {
+  BounceOrCancelPaymentPayload,
+  CancelBillPayload,
+  ClearSupplierChequePayload,
+  CreateBillFromGrnPayload,
+  CreateDebitNotePayload,
+  CreateDirectBillPayload,
+  GoodsReceiptForBilling,
+  RecordSupplierPaymentPayload,
+  SupplierBillFilters,
+  SupplierBillRecord,
+  SupplierBillSummary,
+  SupplierDebitNoteRecord,
+  SupplierPayableTotals,
+  SupplierPaymentFilters,
+  SupplierPaymentRecord,
+  UnbilledGoodsReceiptSummary,
+} from "../features/supplier-payables/models/supplierPayables"
 import type { BranchPayload, BranchRecord } from "../features/master-data/branches/models/branch"
 import type {
   InquiryPayload,
@@ -877,6 +895,35 @@ declare global {
         reject: (id: number, payload: ReviewStockAdjustmentPayload) => Promise<StockAdjustmentRecord>
         exportCsv: (filters?: StockAdjustmentFilters) => Promise<ReportExportResult>
         saveCsv: (filters?: StockAdjustmentFilters) => Promise<SaveCsvResult>
+      }
+
+      supplierPayables: {
+        getBills: (filters?: SupplierBillFilters) => Promise<SupplierBillRecord[]>
+        getBillById: (id: number) => Promise<SupplierBillRecord>
+        getBillSummary: (filters?: SupplierBillFilters) => Promise<SupplierBillSummary>
+        getUnbilledGrns: (filters?: {
+          supplierId?: number | null
+          poId?: number | null
+        }) => Promise<UnbilledGoodsReceiptSummary[]>
+        getGrnForBilling: (grnId: number) => Promise<GoodsReceiptForBilling>
+        getSupplierTotals: (supplierId: number, asOfDate?: string) => Promise<SupplierPayableTotals>
+        createBillFromGrn: (payload: CreateBillFromGrnPayload) => Promise<SupplierBillRecord>
+        createDirectBill: (payload: CreateDirectBillPayload) => Promise<SupplierBillRecord>
+        createDebitNote: (payload: CreateDebitNotePayload) => Promise<SupplierDebitNoteRecord>
+        cancelBill: (id: number, payload: CancelBillPayload) => Promise<SupplierBillRecord>
+        exportBillsCsv: (filters?: SupplierBillFilters) => Promise<ReportExportResult>
+        saveBillsCsv: (filters?: SupplierBillFilters) => Promise<SaveCsvResult>
+
+        getPayments: (filters?: SupplierPaymentFilters) => Promise<SupplierPaymentRecord[]>
+        getPaymentById: (id: number) => Promise<SupplierPaymentRecord>
+        recordPayment: (payload: RecordSupplierPaymentPayload) => Promise<SupplierPaymentRecord>
+        clearCheque: (id: number, payload?: ClearSupplierChequePayload) => Promise<SupplierPaymentRecord>
+        bounceOrCancelPayment: (
+          id: number,
+          payload: BounceOrCancelPaymentPayload,
+        ) => Promise<SupplierPaymentRecord>
+        exportPaymentsCsv: (filters?: SupplierPaymentFilters) => Promise<ReportExportResult>
+        savePaymentsCsv: (filters?: SupplierPaymentFilters) => Promise<SaveCsvResult>
       }
 
       onError: (callback: (info: IpcErrorInfo) => void) => () => void

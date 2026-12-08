@@ -7,6 +7,8 @@ const arAgingService = require("../../../packages/services/arAgingService")
 const customerStatementService = require("../../../packages/services/customerStatementService")
 const stockTransferService = require("../../../packages/services/stockTransferService")
 const stockAdjustmentService = require("../../../packages/services/stockAdjustmentService")
+const supplierBillService = require("../../../packages/services/supplierBillService")
+const supplierPaymentService = require("../../../packages/services/supplierPaymentService")
 
 class ReportExportService {
   /**
@@ -155,6 +157,36 @@ class ReportExportService {
    */
   async exportStockAdjustmentsToCsv(filters = {}) {
     return stockAdjustmentService.exportAdjustmentsToCsv(filters)
+  }
+
+  /**
+   * Exports Supplier Bills (AP) to CSV and triggers download / save dialog.
+   */
+  async saveSupplierBillsCsvDialog(filters = {}, senderWebContents = null) {
+    const result = supplierBillService.exportBillsToCsv(filters)
+    return this._saveCsv(result, "Export Supplier Bills to CSV", senderWebContents)
+  }
+
+  /**
+   * Generates Supplier Bills CSV content and filename.
+   */
+  async exportSupplierBillsToCsv(filters = {}) {
+    return supplierBillService.exportBillsToCsv(filters)
+  }
+
+  /**
+   * Exports Supplier Payments & PDCs to CSV and triggers download / save dialog.
+   */
+  async saveSupplierPaymentsCsvDialog(filters = {}, senderWebContents = null) {
+    const result = supplierPaymentService.exportPaymentsToCsv(filters)
+    return this._saveCsv(result, "Export Supplier Payments to CSV", senderWebContents)
+  }
+
+  /**
+   * Generates Supplier Payments CSV content and filename.
+   */
+  async exportSupplierPaymentsToCsv(filters = {}) {
+    return supplierPaymentService.exportPaymentsToCsv(filters)
   }
 
   /**

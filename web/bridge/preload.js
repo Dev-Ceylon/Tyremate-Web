@@ -811,6 +811,31 @@ const api = {
     saveCsv: (filters) => ipcRenderer.invoke("stockAdjustment:saveCsv", filters),
   },
 
+  supplierPayables: {
+    getBills: (filters) => ipcRenderer.invoke("supplierPayables:getBills", filters),
+    getBillById: (id) => ipcRenderer.invoke("supplierPayables:getBillById", id),
+    getBillSummary: (filters) => ipcRenderer.invoke("supplierPayables:getBillSummary", filters),
+    getUnbilledGrns: (filters) => ipcRenderer.invoke("supplierPayables:getUnbilledGrns", filters),
+    getGrnForBilling: (grnId) => ipcRenderer.invoke("supplierPayables:getGrnForBilling", grnId),
+    getSupplierTotals: (supplierId, asOfDate) =>
+      ipcRenderer.invoke("supplierPayables:getSupplierTotals", supplierId, asOfDate),
+    createBillFromGrn: (payload) => ipcRenderer.invoke("supplierPayables:createBillFromGrn", payload),
+    createDirectBill: (payload) => ipcRenderer.invoke("supplierPayables:createDirectBill", payload),
+    createDebitNote: (payload) => ipcRenderer.invoke("supplierPayables:createDebitNote", payload),
+    cancelBill: (id, payload) => ipcRenderer.invoke("supplierPayables:cancelBill", id, payload),
+    exportBillsCsv: (filters) => ipcRenderer.invoke("supplierPayables:exportBillsCsv", filters),
+    saveBillsCsv: (filters) => ipcRenderer.invoke("supplierPayables:saveBillsCsv", filters),
+
+    getPayments: (filters) => ipcRenderer.invoke("supplierPayables:getPayments", filters),
+    getPaymentById: (id) => ipcRenderer.invoke("supplierPayables:getPaymentById", id),
+    recordPayment: (payload) => ipcRenderer.invoke("supplierPayables:recordPayment", payload),
+    clearCheque: (id, payload) => ipcRenderer.invoke("supplierPayables:clearCheque", id, payload),
+    bounceOrCancelPayment: (id, payload) =>
+      ipcRenderer.invoke("supplierPayables:bounceOrCancelPayment", id, payload),
+    exportPaymentsCsv: (filters) => ipcRenderer.invoke("supplierPayables:exportPaymentsCsv", filters),
+    savePaymentsCsv: (filters) => ipcRenderer.invoke("supplierPayables:savePaymentsCsv", filters),
+  },
+
   admin: {
     getCloudinaryConfig: () => ipcRenderer.invoke("admin:getCloudinaryConfig"),
     setCloudinaryConfig: (config) => ipcRenderer.invoke("admin:setCloudinaryConfig", config),
