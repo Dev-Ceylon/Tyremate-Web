@@ -38,6 +38,7 @@ export const DYNAMIC_ROUTES: DynamicRoute[] = [
   { pattern: "/invoices/:invoiceId", page: "/invoices/view" },
   { pattern: "/stock-transfers/:transferId", page: "/stock-transfers/view" },
   { pattern: "/stock-adjustments/:adjustmentId", page: "/stock-adjustments/view" },
+  { pattern: "/supplier-payables/bills/:billId", page: "/supplier-payables/bills/view" },
   {
     pattern: "/storage-manager/tyres/locations/:locationId/branches/:branchId",
     page: "/storage-manager/tyres/location",
@@ -112,6 +113,10 @@ export const STATIC_PAGES = new Set<string>([
   "/stock-transfers/new",
   "/stock-adjustments",
   "/stock-adjustments/new",
+  "/supplier-payables/bills",
+  "/supplier-payables/bills/new",
+  "/supplier-payables/payments",
+  "/supplier-payables/payments/new",
   "/used-tyres",
   "/opex",
   "/other-payment",
