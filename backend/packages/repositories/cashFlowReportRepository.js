@@ -77,6 +77,18 @@ exports.getCashFlowSummary = ({ fromDate, toDate }) => {
     `)
     .get(range.fromDate, range.toDate)
 
+  // 1d. Outflow from Cleared Supplier Payments (AP) & Pending PDCs
+  const supplierPaymentRow = db
+    .prepare(`
+      SELECT
+        COUNT(CASE WHEN sp.Status = 'CLEARED' THEN sp.ID END) AS supplierPaymentCount,
+        COALESCE(SUM(CASE WHEN sp.Status = 'CLEARED' THEN sp.Amount ELSE 0 END), 0) AS supplierPaymentTotal,
+        COALESCE(SUM(CASE WHEN sp.Status = 'PENDING' THEN sp.Amount ELSE 0 END), 0) AS supplierPaymentPendingPdcTotal
+      FROM SupplierPayment sp
+      WHERE substr(sp.PaymentDate, 1, 10) BETWEEN ? AND ?
+    `)
+    .get(range.fromDate, range.toDate)
+
   // Inflow metrics
   const cashTotal = Number(Number(inflowRow?.cashTotal || 0).toFixed(2))
   const bankTransferTotal = Number(Number(inflowRow?.bankTransferTotal || 0).toFixed(2))
@@ -89,7 +101,12 @@ exports.getCashFlowSummary = ({ fromDate, toDate }) => {
   // Outflow metrics
   const poSpend = Number(Number(poRow?.poSpend || 0).toFixed(2))
   const refundTotal = Number(Number(refundRow?.refundTotal || 0).toFixed(2))
-  const totalOutflow = Number((poSpend + refundTotal).toFixed(2))
+  const supplierPayments = Number(Number(supplierPaymentRow?.supplierPaymentTotal || 0).toFixed(2))
+  const supplierPaymentsPendingPdc = Number(
+    Number(supplierPaymentRow?.supplierPaymentPendingPdcTotal || 0).toFixed(2),
+  )
+  const supplierPaymentCount = Number(supplierPaymentRow?.supplierPaymentCount || 0)
+  const totalOutflow = Number((poSpend + refundTotal + supplierPayments).toFixed(2))
 
   // Net Cash Position
   const netRealizedCashFlow = Number((totalRealizedInflow - totalOutflow).toFixed(2))
@@ -120,18 +137,24 @@ exports.getCashFlowSummary = ({ fromDate, toDate }) => {
     outflow: {
       poSpend,
       refundTotal,
+      supplierPayments,
+      supplierPaymentsPendingPdc,
       totalOutflow,
       poCount: Number(poRow?.poCount || 0),
       refundCount: Number(refundRow?.refundCount || 0),
-      totalCount: Number(poRow?.poCount || 0) + Number(refundRow?.refundCount || 0),
+      supplierPaymentCount,
+      totalCount:
+        Number(poRow?.poCount || 0) + Number(refundRow?.refundCount || 0) + supplierPaymentCount,
     },
     counts: {
       inflowTransactions: Number(inflowRow?.totalInflowCount || 0),
-      outflowTransactions: Number(poRow?.poCount || 0) + Number(refundRow?.refundCount || 0),
+      outflowTransactions:
+        Number(poRow?.poCount || 0) + Number(refundRow?.refundCount || 0) + supplierPaymentCount,
       totalTransactions:
         Number(inflowRow?.totalInflowCount || 0) +
         Number(poRow?.poCount || 0) +
-        Number(refundRow?.refundCount || 0),
+        Number(refundRow?.refundCount || 0) +
+        supplierPaymentCount,
     },
   }
 }
@@ -556,6 +579,29 @@ exports.getCashFlowLedger = ({
       FROM RefundM r
       LEFT JOIN RefundMethodM rm ON rm.Id = r.MethodId
       LEFT JOIN CustomerM c ON c.CustomerID = r.CustomerID
+
+      UNION ALL
+
+      -- 4. Outflows from Cleared Supplier Payments (AP)
+      SELECT
+        ('OUT-SPAY-' || sp.ID) AS id,
+        substr(sp.PaymentDate, 1, 10) AS txDate,
+        COALESCE(sp.ClearedAt, sp.PaymentDate) AS fullDateTime,
+        'OUTFLOW' AS flowType,
+        CASE
+          WHEN sp.PaymentMethod = 'CASH' THEN 'csh'
+          WHEN sp.PaymentMethod = 'CHEQUE' THEN 'chq'
+          ELSE 'btr'
+        END AS paymentMethod,
+        sp.Amount AS amount,
+        'Supplier Payable' AS category,
+        sp.PaymentNo AS referenceNo,
+        COALESCE(sup.Name, 'Supplier') AS partyName,
+        'SETTLED' AS status,
+        COALESCE(sp.ChequeNumber, sp.ReferenceNo, '') AS instrumentReference
+      FROM SupplierPayment sp
+      LEFT JOIN SupplierM sup ON sup.SupplierID = sp.SupplierID
+      WHERE sp.Status = 'CLEARED'
     )
   `
 

@@ -3,6 +3,7 @@ const poReportService = require("../../../packages/services/poReportService")
 const cashFlowReportService = require("../../../packages/services/cashFlowReportService")
 const batteryReportService = require("../../../packages/services/batteryReportService")
 const arAgingService = require("../../../packages/services/arAgingService")
+const apAgingService = require("../../../packages/services/apAgingService")
 const reportExportService = require("../services/ReportExportService")
 const { registerIpcHandler } = require("./errorMiddleware")
 
@@ -119,4 +120,23 @@ registerIpcHandler("reports:exportArAgingToCsv", { permission: "reports.view" },
 // 5c. Save AR Aging Report CSV via Native Dialog / Browser Download
 registerIpcHandler("reports:saveArAgingCsv", { permission: "reports.view" }, async (event, params = {}) => {
   return reportExportService.saveArAgingCsvDialog(params, event.sender)
+})
+
+// ==========================================
+// 6. Accounts Payable (AP) Aging Report IPC Handlers
+// ==========================================
+
+// 6a. Get AP Aging Report (Summary KPIs, 5 Aging Buckets, Supplier Breakdown & Bill Drill-Down)
+registerIpcHandler("reports:getApAging", { permission: "reports.view" }, async (_event, params = {}) => {
+  return apAgingService.getApAgingReport(params)
+})
+
+// 6b. Export AP Aging Report to CSV (Returns Raw Content & Filename)
+registerIpcHandler("reports:exportApAgingToCsv", { permission: "reports.view" }, async (_event, params = {}) => {
+  return reportExportService.exportApAgingToCsv(params)
+})
+
+// 6c. Save AP Aging Report CSV via Native Dialog / Browser Download
+registerIpcHandler("reports:saveApAgingCsv", { permission: "reports.view" }, async (event, params = {}) => {
+  return reportExportService.saveApAgingCsvDialog(params, event.sender)
 })

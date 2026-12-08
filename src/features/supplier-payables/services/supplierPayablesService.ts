@@ -16,6 +16,10 @@ import type {
   SupplierPaymentRecord,
   UnbilledGoodsReceiptSummary,
 } from "../models/supplierPayables"
+import type {
+  SupplierStatementQueryParams,
+  SupplierStatementResult,
+} from "../models/supplierStatement"
 
 export const supplierPayablesService = {
   getBills(filters?: SupplierBillFilters): Promise<SupplierBillRecord[]> {
@@ -98,5 +102,17 @@ export const supplierPayablesService = {
 
   savePaymentsCsv(filters?: SupplierPaymentFilters) {
     return window.api.supplierPayables.savePaymentsCsv(filters)
+  },
+
+  getStatement(params: SupplierStatementQueryParams): Promise<SupplierStatementResult> {
+    return window.api.supplierPayables.getStatement(params)
+  },
+
+  exportStatementCsv(params: SupplierStatementQueryParams) {
+    return window.api.supplierPayables.exportStatementCsv(params)
+  },
+
+  saveStatementCsv(params: SupplierStatementQueryParams) {
+    return window.api.supplierPayables.saveStatementCsv(params)
   },
 }

@@ -761,6 +761,10 @@ const api = {
     getArAging: (params) => ipcRenderer.invoke("reports:getArAging", params),
     exportArAgingToCsv: (params) => ipcRenderer.invoke("reports:exportArAgingToCsv", params),
     saveArAgingCsv: (params) => ipcRenderer.invoke("reports:saveArAgingCsv", params),
+
+    getApAging: (params) => ipcRenderer.invoke("reports:getApAging", params),
+    exportApAgingToCsv: (params) => ipcRenderer.invoke("reports:exportApAgingToCsv", params),
+    saveApAgingCsv: (params) => ipcRenderer.invoke("reports:saveApAgingCsv", params),
   },
 
   // Web edition additions -------------------------------------------------
@@ -834,6 +838,9 @@ const api = {
       ipcRenderer.invoke("supplierPayables:bounceOrCancelPayment", id, payload),
     exportPaymentsCsv: (filters) => ipcRenderer.invoke("supplierPayables:exportPaymentsCsv", filters),
     savePaymentsCsv: (filters) => ipcRenderer.invoke("supplierPayables:savePaymentsCsv", filters),
+    getStatement: (params) => ipcRenderer.invoke("supplierPayables:getStatement", params),
+    exportStatementCsv: (params) => ipcRenderer.invoke("supplierPayables:exportStatementCsv", params),
+    saveStatementCsv: (params) => ipcRenderer.invoke("supplierPayables:saveStatementCsv", params),
   },
 
   admin: {

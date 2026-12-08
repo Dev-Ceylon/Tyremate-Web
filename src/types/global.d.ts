@@ -214,6 +214,15 @@ import type {
   ExportArAgingParams,
   ArAgingReportResult,
 } from "../features/reports/ar-aging-reports/models/arAgingReport"
+import type {
+  ApAgingQueryParams,
+  ExportApAgingParams,
+  ApAgingReportResult,
+} from "../features/reports/ap-aging-reports/models/apAgingReport"
+import type {
+  SupplierStatementQueryParams,
+  SupplierStatementResult,
+} from "../features/supplier-payables/models/supplierStatement"
 import type { GoodsReceiptPayload, GoodsReceiptLineRecord, PendingGoodsReceiptFilters, PendingGoodsReceiptRecord, PendingDagGoodsReceiptRecord, DagGoodsReceiptPayload, DagGoodsReceiptResult } from "../features/goods-receipt/models/goodsReceipt"
 import type {
   InvoiceRecord,
@@ -924,6 +933,9 @@ declare global {
         ) => Promise<SupplierPaymentRecord>
         exportPaymentsCsv: (filters?: SupplierPaymentFilters) => Promise<ReportExportResult>
         savePaymentsCsv: (filters?: SupplierPaymentFilters) => Promise<SaveCsvResult>
+        getStatement: (params: SupplierStatementQueryParams) => Promise<SupplierStatementResult>
+        exportStatementCsv: (params: SupplierStatementQueryParams) => Promise<ReportExportResult>
+        saveStatementCsv: (params: SupplierStatementQueryParams) => Promise<SaveCsvResult>
       }
 
       onError: (callback: (info: IpcErrorInfo) => void) => () => void
@@ -964,6 +976,10 @@ declare global {
         getArAging: (params?: ArAgingQueryParams) => Promise<ArAgingReportResult>
         exportArAgingToCsv: (params?: ExportArAgingParams) => Promise<ReportExportResult>
         saveArAgingCsv: (params?: ExportArAgingParams) => Promise<SaveCsvResult>
+
+        getApAging: (params?: ApAgingQueryParams) => Promise<ApAgingReportResult>
+        exportApAgingToCsv: (params?: ExportApAgingParams) => Promise<ReportExportResult>
+        saveApAgingCsv: (params?: ExportApAgingParams) => Promise<SaveCsvResult>
       }
     }
   }

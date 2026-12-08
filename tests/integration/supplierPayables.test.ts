@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest"
 import { createRequire } from "node:module"
 import { bootBackend, createSqlJsDriver, resetBackendModules } from "../helpers/backend"
+import { buildSupplierStatementPrintData } from "../../src/features/supplier-payables/services/supplierStatementPrintService"
 
 const nodeRequire = createRequire(import.meta.url)
 
@@ -563,5 +564,216 @@ describe("Phase 2 — Supplier Bills, Auto-GRN Billing & Payment Allocation Engi
     expect(paymentsCsv.csvContent).toContain("SPAY-2026-00001")
     expect(paymentsCsv.csvContent).toContain("CHQ-88201")
     expect(paymentsCsv.csvContent).toContain("BOUNCED")
+  })
+})
+
+describe("Phase 3 — AP Aging Engine, Supplier Statement, Printable PDF & Cash Flow Integration", () => {
+  beforeEach(() => {
+    resetBackendModules()
+  })
+
+  it("classifies open supplier bills into all 5 AP aging buckets, tracks upcoming dues & utilization, and exports CSV", async () => {
+    const driver = await createSqlJsDriver()
+    const backend = await bootBackend(driver)
+    await backend.login("admin", "1234")
+
+    const supA = await backend.invoke("suppliers:create", {
+      SupplierCode: "",
+      Name: "Amaron Importers LK",
+      CreditTermDays: 30,
+      CreditLimit: 500000,
+    })
+
+    // Seed 5 bills spanning every aging bucket as of 2026-12-08
+    const createBill = (billDate: string, dueDate: string, amount: number, inv: string) =>
+      backend.invoke("supplierPayables:createDirectBill", {
+        SupplierID: supA.SupplierID,
+        Category: "battery",
+        SupplierInvoiceNo: inv,
+        BillDate: billDate,
+        DueDate: dueDate,
+        Lines: [{ Description: `Batch ${inv}`, Qty: 1, UnitPrice: amount }],
+      })
+
+    const bCurrent = await createBill("2026-11-15", "2026-12-13", 100000, "INV-CUR") // due in 5 days -> Current & dueWithin7Days
+    await createBill("2026-10-26", "2026-11-25", 120000, "INV-130") // 13d overdue -> 1-30
+    await createBill("2026-09-20", "2026-10-20", 130000, "INV-3160") // 49d overdue -> 31-60
+    await createBill("2026-08-21", "2026-09-20", 140000, "INV-6190") // 79d overdue -> 61-90
+    await createBill("2026-07-02", "2026-08-01", 150000, "INV-90P") // 129d overdue -> 90+
+
+    // Issue a Pending PDC of 100,000 against Current bill
+    await backend.invoke("supplierPayables:recordPayment", {
+      SupplierID: supA.SupplierID,
+      PaymentDate: "2026-12-05",
+      PaymentMethod: "CHEQUE",
+      Amount: 100000,
+      ChequeNumber: "CHQ-AP-500",
+      ChequeDate: "2026-12-13",
+      BankName: "Commercial Bank",
+      Allocations: [{ BillID: bCurrent.ID, AllocatedAmount: 100000 }],
+    })
+
+    const report = await backend.invoke("reports:getApAging", { asOfDate: "2026-12-08" })
+    expect(report.asOfDate).toBe("2026-12-08")
+    expect(report.summary.totalPayable).toBe(640000)
+    expect(report.summary.totalCurrent).toBe(100000)
+    expect(report.summary.days1To30).toBe(120000)
+    expect(report.summary.days31To60).toBe(130000)
+    expect(report.summary.days61To90).toBe(140000)
+    expect(report.summary.days90Plus).toBe(150000)
+    expect(report.summary.totalOverdue).toBe(540000)
+    expect(report.summary.totalPendingCheques).toBe(100000)
+    expect(report.summary.dueWithin7Days).toBe(100000)
+    expect(report.summary.dueWithin14Days).toBe(100000)
+    expect(report.summary.openBillCount).toBe(5)
+    expect(report.summary.overdueBillCount).toBe(4)
+
+    expect(report.suppliers).toHaveLength(1)
+    const row = report.suppliers[0]
+    expect(row.SupplierID).toBe(supA.SupplierID)
+    expect(row.MaxDaysPastDue).toBe(129)
+    expect(row.CreditUtilizationPercent).toBe(128) // 640,000 / 500,000 = 128%
+    expect(row.IsOverLimit).toBe(true)
+    expect(row.NetExposureAfterPdc).toBe(540000)
+
+    const csv = await backend.invoke("reports:exportApAgingToCsv", { asOfDate: "2026-12-08" })
+    expect(csv.filename).toBe("ap-aging-report-2026-12-08.csv")
+    expect(csv.csvContent).toContain("Amaron Importers LK")
+    expect(csv.csvContent).toContain("640000.00")
+  })
+
+  it("reconciles supplier statement running balance, renders printable HTML template cleanly, and reflects cleared supplier payments in Cash Flow", async () => {
+    const driver = await createSqlJsDriver()
+    const backend = await bootBackend(driver)
+    await backend.login("admin", "1234")
+
+    const supplier = await backend.invoke("suppliers:create", {
+      SupplierCode: "",
+      Name: "Michelin Lanka Distributors",
+      TinNo: "TIN-ML-90",
+      VatNo: "VAT-ML-90",
+      CreditTermDays: 30,
+      CreditLimit: 1000000,
+      OpeningBalance: 50000,
+      OpeningBalanceDate: "2026-10-01",
+      Contacts: [{ PhoneNumber: "0112345678", IsPrimary: 1 }],
+    })
+
+    // Pre-period bill (2026-11-10: +200,000) & pre-period cleared payment (2026-11-20: -100,000)
+    // => Opening Balance on 2026-12-01 = 50,000 + 200,000 - 100,000 = 150,000
+    const preBill = await backend.invoke("supplierPayables:createDirectBill", {
+      SupplierID: supplier.SupplierID,
+      Category: "tyre",
+      SupplierInvoiceNo: "ML-NOV-01",
+      BillDate: "2026-11-10",
+      DueDate: "2026-12-05",
+      Lines: [{ Description: "Nov Michelin shipment", Qty: 10, UnitPrice: 20000 }],
+    })
+    await backend.invoke("supplierPayables:recordPayment", {
+      SupplierID: supplier.SupplierID,
+      PaymentDate: "2026-11-20",
+      PaymentMethod: "BANK_TRANSFER",
+      Amount: 100000,
+      ReferenceNo: "NOV-WIRE-1",
+      Allocations: [{ BillID: preBill.ID, AllocatedAmount: 100000 }],
+    })
+
+    // In-period transactions (2026-12-01..2026-12-08):
+    // 1) Bill on 2026-12-02: +180,000 (Running: 330,000)
+    // 2) Cleared Cash/Bank payment on 2026-12-04: -80,000 (Running: 250,000)
+    // 3) Debit Note on 2026-12-05: -20,000 (Running: 230,000)
+    // 4) Pending PDC on 2026-12-06: 50,000 (Excluded from Closing Balance, shown in pendingCheques)
+    const decBill = await backend.invoke("supplierPayables:createDirectBill", {
+      SupplierID: supplier.SupplierID,
+      Category: "tyre",
+      SupplierInvoiceNo: "ML-DEC-01",
+      BillDate: "2026-12-02",
+      DueDate: "2027-01-01",
+      Lines: [{ Description: "Dec Michelin shipment", Qty: 6, UnitPrice: 30000 }],
+    })
+    await backend.invoke("supplierPayables:recordPayment", {
+      SupplierID: supplier.SupplierID,
+      PaymentDate: "2026-12-04",
+      PaymentMethod: "BANK_TRANSFER",
+      Amount: 80000,
+      ReferenceNo: "DEC-WIRE-1",
+      Allocations: [{ BillID: preBill.ID, AllocatedAmount: 80000 }],
+    })
+    await backend.invoke("supplierPayables:createDebitNote", {
+      SupplierID: supplier.SupplierID,
+      BillID: preBill.ID,
+      DebitNoteDate: "2026-12-05",
+      Amount: 20000,
+      Reason: "Damaged tyre claim credit",
+    })
+    await backend.invoke("supplierPayables:recordPayment", {
+      SupplierID: supplier.SupplierID,
+      PaymentDate: "2026-12-06",
+      PaymentMethod: "CHEQUE",
+      Amount: 50000,
+      ChequeNumber: "CHQ-ML-999",
+      ChequeDate: "2026-12-28",
+      BankName: "HNB",
+      Allocations: [{ BillID: decBill.ID, AllocatedAmount: 50000 }],
+    })
+
+    const stmt = await backend.invoke("supplierPayables:getStatement", {
+      supplierId: supplier.SupplierID,
+      fromDate: "2026-12-01",
+      toDate: "2026-12-08",
+    })
+
+    expect(stmt.summary.openingBalance).toBe(150000)
+    expect(stmt.summary.totalBilled).toBe(180000)
+    expect(stmt.summary.totalSettled).toBe(100000) // 80,000 payment + 20,000 debit note
+    expect(stmt.summary.closingBalance).toBe(230000)
+    expect(stmt.summary.pendingChequeCount).toBe(1)
+    expect(stmt.summary.pendingChequeTotal).toBe(50000)
+    expect(stmt.summary.netBalanceAfterPendingCheques).toBe(180000)
+    expect(stmt.transactions).toHaveLength(3)
+    expect(stmt.transactions.map((t: any) => t.RunningBalance)).toEqual([330000, 250000, 230000])
+    expect(stmt.aging.totalOpenBills).toBe(180000) // preBill fully settled (100k+80k+20k); decBill 180k open
+
+    // CSV export
+    const stmtCsv = await backend.invoke("supplierPayables:exportStatementCsv", {
+      supplierId: supplier.SupplierID,
+      fromDate: "2026-12-01",
+      toDate: "2026-12-08",
+    })
+    expect(stmtCsv.filename).toContain("supplier-statement-")
+    expect(stmtCsv.csvContent).toContain("Opening Balance Brought Forward")
+    expect(stmtCsv.csvContent).toContain("230000.00")
+
+    // Printable HTML template rendering
+    const printTemplateService = nodeRequire("../../backend/apps/electron/services/PrintTemplateService")
+    const renderedHtml: string = printTemplateService.render(
+      "supplier-statement.html",
+      buildSupplierStatementPrintData(stmt),
+    )
+    expect(renderedHtml).toContain("Supplier Payable Statement")
+    expect(renderedHtml).toContain("Michelin Lanka Distributors")
+    expect(renderedHtml).toContain("Pending Post-Dated Cheques")
+    expect(renderedHtml).not.toMatch(/{{|}}/)
+
+    // Daily Cash Flow reflects the 80,000 cleared supplier payment (and NOT the 50,000 pending PDC) in realized outflow
+    const cfOverview = await backend.invoke("reports:getCashFlowOverview", {
+      preset: "custom",
+      fromDate: "2026-12-01",
+      toDate: "2026-12-08",
+    })
+    expect(cfOverview.summary.outflow.supplierPayments).toBe(80000)
+    expect(cfOverview.summary.outflow.supplierPaymentsPendingPdc).toBe(50000)
+    expect(cfOverview.summary.outflow.supplierPaymentCount).toBe(1)
+
+    const cfLedger = await backend.invoke("reports:getCashFlowLedger", {
+      preset: "custom",
+      fromDate: "2026-12-01",
+      toDate: "2026-12-08",
+      flowType: "OUTFLOW",
+    })
+    const spayRow = cfLedger.items.find((r: any) => r.category === "Supplier Payable")
+    expect(spayRow).toBeDefined()
+    expect(spayRow.amount).toBe(80000)
+    expect(spayRow.partyName).toBe("Michelin Lanka Distributors")
   })
 })

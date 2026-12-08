@@ -1,5 +1,6 @@
 const supplierBillService = require("../../../packages/services/supplierBillService")
 const supplierPaymentService = require("../../../packages/services/supplierPaymentService")
+const supplierStatementService = require("../../../packages/services/supplierStatementService")
 const reportExportService = require("../services/ReportExportService")
 const { registerIpcHandler, registerServiceHandler } = require("./errorMiddleware")
 
@@ -107,5 +108,26 @@ registerIpcHandler(
   { permission: "suppliers.view" },
   async (event, filters = {}) => {
     return reportExportService.saveSupplierPaymentsCsvDialog(filters, event.sender)
+  },
+)
+
+// Supplier Statement (AP Ledger)
+registerIpcHandler("supplierPayables:getStatement", { permission: "suppliers.view" }, (_event, params = {}) => {
+  return supplierStatementService.getSupplierStatement(params)
+})
+
+registerIpcHandler(
+  "supplierPayables:exportStatementCsv",
+  { permission: "suppliers.view" },
+  (_event, params = {}) => {
+    return reportExportService.exportSupplierStatementToCsv(params)
+  },
+)
+
+registerIpcHandler(
+  "supplierPayables:saveStatementCsv",
+  { permission: "suppliers.view" },
+  async (event, params = {}) => {
+    return reportExportService.saveSupplierStatementCsvDialog(params, event.sender)
   },
 )
