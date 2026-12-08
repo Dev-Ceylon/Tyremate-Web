@@ -59,6 +59,11 @@ export type SupplierPayload = {
   SupplierTypeID?: number | null
   SupplierTypeCode?: string | null
   SupplierTypeName?: string | null
+  CreditTermDays?: number | null
+  CreditLimit?: number | null
+  OpeningBalance?: number | null
+  OpeningBalanceDate?: string | null
+  CreditNotes?: string | null
   Contacts?: SupplierContact[]
   Emails?: SupplierEmail[]
   Addresses?: SupplierAddress[]
@@ -70,4 +75,5 @@ export type SupplierRecord = SupplierPayload & {
   SupplierID: number
   Contact?: string | null
   Address?: string | null
+  OutstandingPayable?: number | null
 }
