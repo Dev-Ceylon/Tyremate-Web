@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { useConfirm } from "../../../shared/ui/confirm/ConfirmProvider";
 import { StatusBadge } from "../../../shared/ui/StatusBadge";
 import { formatMoney } from "../../../shared/utils/formatters";
 import { getViolationItem } from "../utils/violationDisplay";
@@ -11,6 +12,7 @@ interface ViolationListProps {
 }
 
 export function ViolationList({ violations, onApprove, onViewDetails }: ViolationListProps) {
+  const confirm = useConfirm();
   const filteredViolations = useMemo(() => {
     return violations.filter((v) => {
       if (v.ViolationTypeCode === "ovmx" || v.ViolationTypeCode === "fsfo") {
@@ -85,8 +87,18 @@ export function ViolationList({ violations, onApprove, onViewDetails }: Violatio
                   <div className="table-actions">
                     {violation.IsApproved === 0 && (
                       <button
+                        type="button"
                         className="secondary-action table-action"
-                        onClick={() => window.confirm(`Approve violation #${violation.Id}?`) && onApprove(violation.Id)}
+                        onClick={() =>
+                          void confirm({
+                            title: `Approve Deviation #${violation.Id}`,
+                            message: `Are you sure you want to approve policy deviation #${violation.Id}?`,
+                            confirmLabel: "Approve",
+                            cancelLabel: "Cancel",
+                          }).then((ok) => {
+                            if (ok) onApprove(violation.Id);
+                          })
+                        }
                       >
                         Approve
                       </button>

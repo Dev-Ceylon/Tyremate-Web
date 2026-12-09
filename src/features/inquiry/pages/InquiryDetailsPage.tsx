@@ -16,9 +16,9 @@ export default function InquiryDetailsPage() {
   const { showToast } = useToast()
   const { inquiry, violations, loading, error, refresh } = useInquiryDetails()
 
-  const handleApproveViolation = async (violationId: number) => {
+  const handleApproveViolation = async (violationId: number, approveNote?: string) => {
     try {
-      await violationService.approve(violationId)
+      await violationService.approve(violationId, approveNote)
       showToast({
         variant: "success",
         title: "Deviation approved",

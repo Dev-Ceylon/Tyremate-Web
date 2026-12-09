@@ -57,6 +57,7 @@ type InquiryFormProps = {
     loadingTyres?: boolean
     loadingBatteries?: boolean
     submitting: boolean
+    totalAmount?: number
     walkinCustomerErrors: WalkinCustomerFieldErrors
     discountViolations?: InquiryDiscountViolationPreview[]
   }
@@ -109,6 +110,7 @@ export function InquiryForm({ state, actions }: InquiryFormProps) {
       }, 0),
     [state.lines],
   )
+  const inquiryTotal = state.totalAmount ?? estimatedTotal
 
   const {
     evaluation: creditEvaluation,
@@ -252,6 +254,7 @@ export function InquiryForm({ state, actions }: InquiryFormProps) {
               <th>Qty</th>
               <th className="text-right">On Hand</th>
               <th className="text-right">To Order</th>
+              <th className="text-right">Line Total</th>
               <th>Actions</th>
             </tr>
           </thead>
@@ -261,6 +264,10 @@ export function InquiryForm({ state, actions }: InquiryFormProps) {
                 ? line.BatteryID === "" || !line.BatteryID ? null : availableByBatteryId.get(Number(line.BatteryID)) ?? 0
                 : line.TyreID === "" || !line.TyreID ? null : availableByTyreId.get(Number(line.TyreID)) ?? 0
               const toOrder = stock === null ? null : Math.max(line.Qty - stock, 0)
+              const lineTotal = Math.max(
+                0,
+                (Number(line.Price) || 0) * (Number(line.Qty) || 0) * (1 - (Number(line.Discount) || 0) / 100),
+              )
 
               return (
                 <tr key={line.RowId} className="inq-item-row">
@@ -394,6 +401,10 @@ export function InquiryForm({ state, actions }: InquiryFormProps) {
                       )}
                     </span>
                   </td>
+                  <td className="inq-cell inq-line-total-cell text-right">
+                    <span className="inq-cell-label">Line Total</span>
+                    <span className="inq-cell-value table-count">{lineTotal.toFixed(2)}</span>
+                  </td>
                   <td className="inq-cell inq-action-cell">
                     <button
                       type="button"
@@ -474,6 +485,13 @@ export function InquiryForm({ state, actions }: InquiryFormProps) {
           </ul>
         </div>
       )}
+
+      <div className="table-panel-header login-form-full-span">
+        <div>
+          <p className="hero-text">Inquiry Total</p>
+          <h3>{inquiryTotal.toFixed(2)}</h3>
+        </div>
+      </div>
 
       <div className="header-actions login-form-full-span">
         <button type="button" className="secondary-action" onClick={actions.onCancel} disabled={state.submitting}>

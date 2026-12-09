@@ -1,3 +1,4 @@
+import { useConfirm } from "../../../shared/ui/confirm/ConfirmProvider";
 import { StatusBadge } from "../../../shared/ui/StatusBadge";
 import { formatMoney } from "../../../shared/utils/formatters";
 import { VIOLATION_TYPE_CODES, getStatusBadgeTone } from "../constants/violationConstants";
@@ -11,8 +12,20 @@ interface ViolationCardProps {
 }
 
 export function ViolationCard({ violation, onApprove, onViewDetails }: ViolationCardProps) {
+  const confirm = useConfirm();
   const isApprovedViolation = violation.IsApproved === 1;
   const item = getViolationItem(violation);
+
+  const handleApproveClick = async () => {
+    if (!violation.Id) return;
+    const confirmed = await confirm({
+      title: `Approve Deviation #${violation.Id}`,
+      message: "Are you sure you want to approve this policy deviation?",
+      confirmLabel: "Approve",
+      cancelLabel: "Cancel",
+    });
+    if (confirmed) onApprove(violation.Id);
+  };
 
   return (
     <div className={`violation-card panel panel-strong ${violation.ViolationTypeCode}`}>
@@ -121,8 +134,9 @@ export function ViolationCard({ violation, onApprove, onViewDetails }: Violation
         <div className="violation-actions">
           {!isApprovedViolation && (
             <button
+              type="button"
               className="primary-action"
-              onClick={() => violation.Id && window.confirm(`Approve this deviation?`) && onApprove(violation.Id)}
+              onClick={() => void handleApproveClick()}
             >
               Approve
             </button>

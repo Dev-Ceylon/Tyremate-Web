@@ -69,6 +69,7 @@ export default function InquiryCreatePage() {
     loadingBatteries,
     submitting,
     error,
+    totalAmount,
     updateField,
     changeCategory,
     addLine,
@@ -115,6 +116,7 @@ export default function InquiryCreatePage() {
             loadingTyres,
             loadingBatteries,
             submitting,
+            totalAmount,
             walkinCustomerErrors,
             discountViolations,
           }}

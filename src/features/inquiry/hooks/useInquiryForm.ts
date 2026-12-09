@@ -249,6 +249,18 @@ export function useInquiryForm(options?: UseInquiryFormOptions) {
     }
   }, [formData, lines])
 
+  const totalAmount = useMemo(
+    () =>
+      lines.reduce((sum, line) => {
+        const lineAmount =
+          (Number(line.Price) || 0) *
+          (Number(line.Qty) || 0) *
+          (1 - (Number(line.Discount) || 0) / 100)
+        return sum + Math.max(0, lineAmount)
+      }, 0),
+    [lines],
+  )
+
   const discountViolations = useMemo<InquiryDiscountViolationPreview[]>(() => {
     const isBattery = formData.Category === "battery"
     const result: InquiryDiscountViolationPreview[] = []
@@ -384,6 +396,7 @@ export function useInquiryForm(options?: UseInquiryFormOptions) {
     loadingBatteries,
     submitting,
     error,
+    totalAmount,
     walkinCustomerErrors,
     discountViolations,
     updateField,
