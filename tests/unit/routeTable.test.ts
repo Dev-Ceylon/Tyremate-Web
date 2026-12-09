@@ -53,6 +53,19 @@ describe("route table", () => {
       "/stock-adjustments/new?category=battery&locationId=3",
     )
     expect(toPageHref("/stock-adjustments/21")).toBe("/stock-adjustments/view?adjustmentId=21")
+    expect(toPageHref("/supplier-payables/bills")).toBe("/supplier-payables/bills")
+    expect(toPageHref("/supplier-payables/bills/new?mode=grn&grnId=5")).toBe(
+      "/supplier-payables/bills/new?mode=grn&grnId=5",
+    )
+    expect(toPageHref("/supplier-payables/bills/33")).toBe("/supplier-payables/bills/view?billId=33")
+    expect(toPageHref("/supplier-payables/payments")).toBe("/supplier-payables/payments")
+    expect(toPageHref("/supplier-payables/payments/new?supplierId=4")).toBe(
+      "/supplier-payables/payments/new?supplierId=4",
+    )
+    expect(toPageHref("/reports/ap-aging")).toBe("/reports/ap-aging")
+    expect(toPageHref("/master-data/suppliers/7/statement")).toBe(
+      "/master-data/suppliers/statement?supplierId=7",
+    )
     expect(toPageHref("/storage-manager/tyres/locations/5/branches/2")).toBe(
       "/storage-manager/tyres/location?locationId=5&branchId=2",
     )
@@ -75,6 +88,16 @@ describe("route table", () => {
     expect(fromPageLocation("/stock-adjustments/view/", new URLSearchParams("adjustmentId=21"))).toEqual({
       pathname: "/stock-adjustments/21",
       params: { adjustmentId: "21" },
+      search: "",
+    })
+    expect(fromPageLocation("/supplier-payables/bills/view/", new URLSearchParams("billId=33"))).toEqual({
+      pathname: "/supplier-payables/bills/33",
+      params: { billId: "33" },
+      search: "",
+    })
+    expect(fromPageLocation("/master-data/suppliers/statement/", new URLSearchParams("supplierId=7"))).toEqual({
+      pathname: "/master-data/suppliers/7/statement",
+      params: { supplierId: "7" },
       search: "",
     })
   })

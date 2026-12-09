@@ -22,6 +22,8 @@ async function seedRecords(page: Page) {
     so: number
     invoice: number
     customer: number
+    supplier: number
+    supplierBill: number
     location: number
     transfer: number
     adjustment: number
@@ -68,11 +70,20 @@ async function seedRecords(page: Page) {
       Notes: "E2E alignment physical count",
       Lines: [{ StorageManagerID: firstLot.StorageManagerID, BatchID: firstLot.BatchID, AdjustmentQty: -1 }],
     })
+    const supplier = (await window.api.suppliers.getSuppliers())[0]
+    const supplierBill = await window.api.supplierPayables.createDirectBill({
+      SupplierID: supplier.SupplierID,
+      Category: "tyre",
+      SupplierInvoiceNo: "E2E-AP-001",
+      Lines: [{ Description: "E2E alignment supplier bill", Qty: 2, UnitPrice: 25000 }],
+    })
     sessionStorage.setItem("tyremate.defaultPasswordBannerDismissed", "1")
     return {
       so: res.so.SoID,
       invoice: invoice.InvoiceID,
       customer: customer.CustomerID,
+      supplier: supplier.SupplierID,
+      supplierBill: supplierBill.ID,
       location: lot.LocationID,
       transfer: transfer.ID,
       adjustment: adjustment.ID,
@@ -227,6 +238,8 @@ test.describe("desktop alignment", () => {
       `master-data/customers/statement/?customerId=${ids.customer}`,
       `stock-transfers/view/?transferId=${ids.transfer}`,
       `stock-adjustments/view/?adjustmentId=${ids.adjustment}`,
+      `supplier-payables/bills/view/?billId=${ids.supplierBill}`,
+      `master-data/suppliers/statement/?supplierId=${ids.supplier}`,
       `storage-manager/tyres/location/?locationId=${ids.location}&branchId=1`,
     ]
     const failures: string[] = []
@@ -267,7 +280,7 @@ test.describe("desktop alignment", () => {
   test("the final action row of a form is right-aligned and toolbars stay left", async ({ page }) => {
     await page.setViewportSize(WIDE)
     await login(page)
-    for (const route of ["sales-orders/new/", "inquiries/new/", "dag/new/", "invoices/new/", "stock-transfers/new/", "stock-adjustments/new/"]) {
+    for (const route of ["sales-orders/new/", "inquiries/new/", "dag/new/", "invoices/new/", "stock-transfers/new/", "stock-adjustments/new/", "supplier-payables/bills/new/", "supplier-payables/payments/new/"]) {
       await page.goto(route)
       await waitForPage(page)
       const panel = (await page.locator(".table-panel").last().boundingBox())!

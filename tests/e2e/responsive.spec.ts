@@ -49,6 +49,8 @@ async function seedDetailRecords(page: Page) {
     so: number
     invoice: number
     customer: number
+    supplier: number
+    supplierBill: number
     location: number
     transfer: number
     adjustment: number
@@ -95,10 +97,19 @@ async function seedDetailRecords(page: Page) {
       Notes: "E2E responsive physical count",
       Lines: [{ StorageManagerID: firstLot.StorageManagerID, BatchID: firstLot.BatchID, AdjustmentQty: -1 }],
     })
+    const supplier = (await window.api.suppliers.getSuppliers())[0]
+    const supplierBill = await window.api.supplierPayables.createDirectBill({
+      SupplierID: supplier.SupplierID,
+      Category: "tyre",
+      SupplierInvoiceNo: "E2E-AP-002",
+      Lines: [{ Description: "E2E responsive supplier bill", Qty: 2, UnitPrice: 25000 }],
+    })
     return {
       so: res.so.SoID,
       invoice: invoice.InvoiceID,
       customer: customer.CustomerID,
+      supplier: supplier.SupplierID,
+      supplierBill: supplierBill.ID,
       location: lot.LocationID,
       transfer: transfer.ID,
       adjustment: adjustment.ID,
@@ -132,6 +143,8 @@ test.describe("responsive layout", () => {
       `master-data/customers/statement/?customerId=${ids.customer}`,
       `stock-transfers/view/?transferId=${ids.transfer}`,
       `stock-adjustments/view/?adjustmentId=${ids.adjustment}`,
+      `supplier-payables/bills/view/?billId=${ids.supplierBill}`,
+      `master-data/suppliers/statement/?supplierId=${ids.supplier}`,
       `storage-manager/tyres/location/?locationId=${ids.location}&branchId=1`,
     ]
     const failures: string[] = []

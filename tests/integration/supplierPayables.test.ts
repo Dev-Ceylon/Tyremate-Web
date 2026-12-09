@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest"
 import { createRequire } from "node:module"
+import Database from "better-sqlite3"
 import { bootBackend, createSqlJsDriver, resetBackendModules } from "../helpers/backend"
 import { buildSupplierStatementPrintData } from "../../src/features/supplier-payables/services/supplierStatementPrintService"
 
@@ -775,5 +776,217 @@ describe("Phase 3 — AP Aging Engine, Supplier Statement, Printable PDF & Cash 
     expect(spayRow).toBeDefined()
     expect(spayRow.amount).toBe(80000)
     expect(spayRow.partyName).toBe("Michelin Lanka Distributors")
+  })
+})
+
+describe("Phase 6 — RBAC Enforcement & Native vs sql.js Engine Parity", () => {
+  beforeEach(() => {
+    resetBackendModules()
+  })
+
+  it("enforces suppliers.view, suppliers.manage, reports.view, and violations.approve RBAC across viewer, clerk, and admin roles", async () => {
+    const driver = await createSqlJsDriver()
+    const backend = await bootBackend(driver)
+    await backend.login("admin", "1234")
+
+    const supplier = await backend.invoke("suppliers:create", {
+      SupplierCode: "",
+      Name: "RBAC Test Importer",
+      CreditTermDays: 30,
+    })
+
+    // Seed custom roles:
+    // Role 97: Supplier Viewer (suppliers.view only)
+    // Role 98: Procurement Clerk (suppliers.view + suppliers.manage, NO violations.approve)
+    backend.db
+      .prepare("INSERT INTO Roles (RoleId, RoleName, Description) VALUES (97, 'AP Viewer', 'Read-only AP viewer')")
+      .run()
+    backend.db
+      .prepare(
+        `INSERT INTO RolePermissions (RoleId, PermissionId)
+         SELECT 97, PermissionId FROM Permissions WHERE PermissionKey IN ('suppliers.view')`,
+      )
+      .run()
+
+    backend.db
+      .prepare("INSERT INTO Roles (RoleId, RoleName, Description) VALUES (98, 'AP Clerk', 'Procurement clerk without reversal rights')")
+      .run()
+    backend.db
+      .prepare(
+        `INSERT INTO RolePermissions (RoleId, PermissionId)
+         SELECT 98, PermissionId FROM Permissions WHERE PermissionKey IN ('suppliers.view', 'suppliers.manage')`,
+      )
+      .run()
+
+    await backend.invoke("admin:createUser", {
+      username: "ap_viewer",
+      displayName: "AP Viewer",
+      password: "Password123!",
+      roleIds: [97],
+    })
+    await backend.invoke("admin:createUser", {
+      username: "ap_clerk",
+      displayName: "AP Clerk",
+      password: "Password123!",
+      roleIds: [98],
+    })
+
+    // 1. Viewer: can read bills/payments/statements, DENIED mutations & AP Aging report (reports.view)
+    await backend.invoke("auth:clearUser")
+    await backend.login("ap_viewer", "Password123!")
+
+    await expect(backend.invoke("supplierPayables:getBills")).resolves.toEqual([])
+    await expect(backend.invoke("supplierPayables:getPayments")).resolves.toEqual([])
+    await expect(
+      backend.invoke("supplierPayables:createDirectBill", {
+        SupplierID: supplier.SupplierID,
+        Lines: [{ Description: "Blocked bill", Qty: 1, UnitPrice: 10000 }],
+      }),
+    ).rejects.toThrow(/suppliers\.manage/i)
+    await expect(backend.invoke("reports:getApAging", {})).rejects.toThrow(/reports\.view/i)
+
+    // 2. Procurement Clerk: can create bills, record payments, clear cheques; DENIED cancelBill & bounceOrCancelPayment
+    await backend.invoke("auth:clearUser")
+    await backend.login("ap_clerk", "Password123!")
+
+    const bill = await backend.invoke("supplierPayables:createDirectBill", {
+      SupplierID: supplier.SupplierID,
+      Category: "tyre",
+      BillDate: "2026-12-01",
+      DueDate: "2026-12-31",
+      Lines: [{ Description: "Clerk bill", Qty: 2, UnitPrice: 30000 }],
+    })
+    expect(bill.Status).toBe("UNPAID")
+
+    const pdc = await backend.invoke("supplierPayables:recordPayment", {
+      SupplierID: supplier.SupplierID,
+      PaymentDate: "2026-12-05",
+      PaymentMethod: "CHEQUE",
+      Amount: 60000,
+      ChequeNumber: "CHQ-CLERK-1",
+      ChequeDate: "2026-12-25",
+      Allocations: [{ BillID: bill.ID, AllocatedAmount: 60000 }],
+    })
+    expect(pdc.Status).toBe("PENDING")
+
+    const cleared = await backend.invoke("supplierPayables:clearCheque", pdc.ID, {
+      clearedDate: "2026-12-25",
+    })
+    expect(cleared.Status).toBe("CLEARED")
+
+    await expect(
+      backend.invoke("supplierPayables:bounceOrCancelPayment", pdc.ID, {
+        status: "BOUNCED",
+        reason: "Clerk trying to bounce",
+      }),
+    ).rejects.toThrow(/violations\.approve/i)
+
+    await expect(
+      backend.invoke("supplierPayables:cancelBill", bill.ID, {
+        reason: "Clerk trying to cancel",
+      }),
+    ).rejects.toThrow(/violations\.approve/i)
+
+    // 3. Admin reverses the cheque and cancels the now-unpaid bill cleanly
+    await backend.invoke("auth:clearUser")
+    await backend.login("admin", "1234")
+
+    const bounced = await backend.invoke("supplierPayables:bounceOrCancelPayment", pdc.ID, {
+      status: "BOUNCED",
+      reason: "Bank returned cheque",
+    })
+    expect(bounced.Status).toBe("BOUNCED")
+
+    const cancelled = await backend.invoke("supplierPayables:cancelBill", bill.ID, {
+      reason: "Cancelled by Admin after cheque bounce",
+    })
+    expect(cancelled.Status).toBe("CANCELLED")
+  })
+
+  it("produces identical AP bills, payments, aging buckets, statements, and cash flow across native better-sqlite3 and web sql.js", async () => {
+    const runFlow = async (backend: any) => {
+      await backend.login("admin", "1234")
+      const { supplier, grnId } = await seedSupplierWithPostedGrn(backend)
+
+      const grnBill = await backend.invoke("supplierPayables:createBillFromGrn", {
+        GoodsReceiptID: grnId,
+        SupplierInvoiceNo: "PARITY-INV-1",
+        BillDate: "2026-11-10",
+        DueDate: "2026-12-01",
+      })
+      const freightBill = await backend.invoke("supplierPayables:createDirectBill", {
+        SupplierID: supplier.SupplierID,
+        Category: "general",
+        SupplierInvoiceNo: "PARITY-INV-2",
+        BillDate: "2026-12-02",
+        DueDate: "2026-12-20",
+        Lines: [{ Description: "Clearing charges", Qty: 1, UnitPrice: 40000 }],
+      })
+
+      const pay1 = await backend.invoke("supplierPayables:recordPayment", {
+        SupplierID: supplier.SupplierID,
+        PaymentDate: "2026-12-04",
+        PaymentMethod: "BANK_TRANSFER",
+        Amount: 100000,
+        ReferenceNo: "PARITY-TXN-1",
+        autoAllocate: true,
+      })
+      const pdc = await backend.invoke("supplierPayables:recordPayment", {
+        SupplierID: supplier.SupplierID,
+        PaymentDate: "2026-12-05",
+        PaymentMethod: "CHEQUE",
+        Amount: 50000,
+        ChequeNumber: "PARITY-CHQ-1",
+        ChequeDate: "2026-12-22",
+        Allocations: [{ BillID: grnBill.ID, AllocatedAmount: 50000 }],
+      })
+      const dn = await backend.invoke("supplierPayables:createDebitNote", {
+        SupplierID: supplier.SupplierID,
+        BillID: freightBill.ID,
+        DebitNoteDate: "2026-12-06",
+        Amount: 5000,
+        Reason: "Rebate",
+      })
+
+      const aging = await backend.invoke("reports:getApAging", { asOfDate: "2026-12-08" })
+      const statement = await backend.invoke("supplierPayables:getStatement", {
+        supplierId: supplier.SupplierID,
+        fromDate: "2026-12-01",
+        toDate: "2026-12-08",
+      })
+      const cashFlow = await backend.invoke("reports:getCashFlowOverview", {
+        preset: "custom",
+        fromDate: "2026-12-01",
+        toDate: "2026-12-08",
+      })
+
+      return {
+        grnBillNo: grnBill.BillNo,
+        freightBillNo: freightBill.BillNo,
+        pay1No: pay1.PaymentNo,
+        pdcNo: pdc.PaymentNo,
+        dnNo: dn.DebitNoteNo,
+        agingSummary: aging.summary,
+        statementSummary: statement.summary,
+        statementBalances: statement.transactions.map((t: any) => t.RunningBalance),
+        cashFlowSupplierOutflow: cashFlow.summary.outflow.supplierPayments,
+        cashFlowPendingPdc: cashFlow.summary.outflow.supplierPaymentsPendingPdc,
+      }
+    }
+
+    resetBackendModules()
+    const nativeRes = await runFlow(await bootBackend({ native: new Database(":memory:") }))
+
+    resetBackendModules()
+    const sqlJsRes = await runFlow(await bootBackend(await createSqlJsDriver()))
+
+    expect(sqlJsRes).toEqual(nativeRes)
+    expect(sqlJsRes.agingSummary.totalPayable).toBe(115000) // (180k - 100k) + (40k - 5k)
+    expect(sqlJsRes.agingSummary.days1To30).toBe(80000)
+    expect(sqlJsRes.agingSummary.totalCurrent).toBe(35000)
+    expect(sqlJsRes.statementSummary.openingBalance).toBe(180000)
+    expect(sqlJsRes.statementSummary.closingBalance).toBe(115000)
+    expect(sqlJsRes.cashFlowSupplierOutflow).toBe(100000)
+    expect(sqlJsRes.cashFlowPendingPdc).toBe(50000)
   })
 })
