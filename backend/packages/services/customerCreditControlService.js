@@ -214,6 +214,7 @@ exports.enforceOrderCredit = ({
   orderTotal,
   upfrontPayment = 0,
   creditOverride = null,
+  approvedInquiryViolationCodes = null,
   ctx = null,
 } = {}) => {
   if (!customerId) {
@@ -227,6 +228,15 @@ exports.enforceOrderCredit = ({
   })
 
   if (!evaluation || evaluation.breaches.length === 0) {
+    return { evaluation, overrideApproved: false, overrideReason: null }
+  }
+
+  const suppressedCodes =
+    approvedInquiryViolationCodes instanceof Set ? approvedInquiryViolationCodes : new Set()
+  const remainingBreaches = evaluation.breaches.filter((b) => !suppressedCodes.has(b.code))
+
+  // All credit breaches were already approved on the linked inquiry — allow without re-logging.
+  if (remainingBreaches.length === 0) {
     return { evaluation, overrideApproved: false, overrideReason: null }
   }
 
@@ -244,7 +254,7 @@ exports.enforceOrderCredit = ({
     return { evaluation, overrideApproved: true, overrideReason: reason }
   }
 
-  const breachText = evaluation.breaches.map((b) => b.message).join("; ")
+  const breachText = remainingBreaches.map((b) => b.message).join("; ")
   throw new Error(`Order blocked by credit control: ${breachText}.`)
 }
 
@@ -252,14 +262,28 @@ exports.enforceOrderCredit = ({
  * Logs one pre-approved SOPolicyViolation row per credit breach when a
  * Manager/Admin overrides credit control on a Sales Order.
  */
-exports.recordCreditOverrideViolations = ({ soId, customerId, evaluation, overrideReason, ctx }) => {
+exports.recordCreditOverrideViolations = ({
+  soId,
+  customerId,
+  evaluation,
+  overrideReason,
+  suppressedViolationCodes = null,
+  ctx,
+}) => {
   if (!evaluation || !Array.isArray(evaluation.breaches) || evaluation.breaches.length === 0) {
     return []
   }
+  const suppressed =
+    suppressedViolationCodes instanceof Set ? suppressedViolationCodes : new Set()
+  const breachesToRecord = evaluation.breaches.filter((b) => !suppressed.has(b.code))
+  if (breachesToRecord.length === 0) {
+    return []
+  }
+
   const actor = ctx?.user?.displayName || ctx?.user?.username || ctx?.changedBy || "System"
   const nowIso = new Date().toISOString()
 
-  return evaluation.breaches.map((breach) =>
+  return breachesToRecord.map((breach) =>
     soPolicyViolationRepo.insertSOPolicyViolation({
       SoID: soId,
       SoTyreID: null,

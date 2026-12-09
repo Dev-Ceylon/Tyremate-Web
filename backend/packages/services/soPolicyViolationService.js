@@ -192,7 +192,10 @@ exports.getSOPolicyViolationGroupsBySoId = (soId) => {
 
   for (const violation of violations) {
     const group = toViolationGroup(violation)
-    const key = `${violation.SoTyreID ?? "so"}::${violation.ViolationTypeCode}`
+    const lineKey =
+      violation.SoTyreID ??
+      (violation.BatteryID ? `bat-${violation.BatteryID}` : "so")
+    const key = `${lineKey}::${violation.ViolationTypeCode}`
 
     const existing = groups.get(key)
 

@@ -4734,6 +4734,11 @@
   color: var(--text-muted, #64748b);
 }
 
+.so-approved-discount-label {
+  color: var(--color-success, #15803d);
+  font-weight: 600;
+}
+
 .discount-input-exceeded {
   border-color: var(--color-danger, #ef4444) !important;
   color: var(--color-danger, #ef4444);

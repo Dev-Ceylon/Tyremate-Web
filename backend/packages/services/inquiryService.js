@@ -208,6 +208,7 @@ exports.getInquiryById = (id) => {
 
   const walkinCustomer = inquiryWalkinLinkRepo.getWalkinCustomerForInquiry(normalizedId);
   const reminders = reminderRepo.getInquiryRemindersByInquiryId(normalizedId);
+  const approvedViolations = soPolicyViolationRepo.getApprovedViolationsByInquiryIds([normalizedId]);
 
   return {
     ...inquiry,
@@ -218,6 +219,7 @@ exports.getInquiryById = (id) => {
     RequestedDate: reminders.length > 0 ? reminders[0].ReminderDate : null,
     LinkedPOs: inquiryPoService.getLinkedPosByInquiryId(normalizedId),
     LinkedSOs: inquirySoService.getLinkedSosByInquiryId(normalizedId),
+    ApprovedViolations: approvedViolations,
   };
 };
 

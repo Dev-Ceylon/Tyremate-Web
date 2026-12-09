@@ -89,6 +89,18 @@ export interface InquiryRecord {
   RequestedDate?: string | null
   LinkedPOs?: LinkedPoRecord[]
   LinkedSOs?: SoLinkedInquiryRecord[]
+  ApprovedViolations?: Array<{
+    Id: number
+    ViolationTypeCode: string
+    TyreID?: number | null
+    BatteryID?: number | null
+    MaxDiscountAllowed?: number | null
+    AppliedDiscount?: number | null
+    DiscountExcess?: number | null
+    IsApproved: number
+    ApproveNote?: string | null
+    ApprovedBy?: string | null
+  }>
 }
 
 export interface InquiryReminderPayload {

@@ -37,6 +37,7 @@ export type SalesOrderLineForm = {
   MRP_WithVAT: number
   Discount: number
   MaxDiscount: number | null
+  ApprovedInquiryDiscount?: number | null
   Qty: number
   Allocations: StorageAllocationInput[]
   AllocationsVersion: number
@@ -71,6 +72,7 @@ const createEmptyLine = (category: SOCategory = "tyre", itemId: number | "" = ""
   MRP_WithVAT: 0,
   Discount: 0,
   MaxDiscount: null,
+  ApprovedInquiryDiscount: null,
   Qty: 1,
   Allocations: [{ StorageManagerID: null, StorageManagerBatchID: null, Qty: 1 }],
   AllocationsVersion: 0,
@@ -105,9 +107,29 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
     approved: false,
     reason: "",
   })
+  const [approvedDiscountByTyreId, setApprovedDiscountByTyreId] = useState<Record<number, number>>({})
+  const [approvedDiscountByBatteryId, setApprovedDiscountByBatteryId] = useState<Record<number, number>>({})
 
   const applyInquiryPrefill = useCallback(
     (inquiry: InquiryRecord, tyreRows: TyreRecord[], batteryRows: BatteryRecord[]) => {
+      const approvedByTyre: Record<number, number> = {}
+      const approvedByBattery: Record<number, number> = {}
+
+      for (const v of inquiry.ApprovedViolations ?? []) {
+        if (v.IsApproved !== 1 || v.ViolationTypeCode !== "ovmx") continue
+        const pct = Number(v.AppliedDiscount)
+        if (!Number.isFinite(pct)) continue
+        if (v.BatteryID) {
+          const id = Number(v.BatteryID)
+          approvedByBattery[id] = Math.max(approvedByBattery[id] ?? -Infinity, pct)
+        } else if (v.TyreID) {
+          const id = Number(v.TyreID)
+          approvedByTyre[id] = Math.max(approvedByTyre[id] ?? -Infinity, pct)
+        }
+      }
+      setApprovedDiscountByTyreId(approvedByTyre)
+      setApprovedDiscountByBatteryId(approvedByBattery)
+
       const customer = inquiry.Customer
 
       if (customer?.IsWalkinCustomer) {
@@ -164,6 +186,7 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
               MRP_WithVAT: mrpWithVat,
               Discount: Number(b.Discount ?? 0) || 0,
               MaxDiscount: maxDiscount,
+              ApprovedInquiryDiscount: approvedByBattery[b.BatteryID] ?? null,
               Qty: qty,
               Allocations: [{ StorageManagerID: null, StorageManagerBatchID: null, Qty: qty }],
               AllocationsVersion: 0,
@@ -198,6 +221,7 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
               MRP_WithVAT: mrpWithVat,
               Discount: Number(t.Discount ?? 0) || 0,
               MaxDiscount: maxDiscount,
+              ApprovedInquiryDiscount: approvedByTyre[t.TyreID] ?? null,
               Qty: qty,
               Allocations: [{ StorageManagerID: null, StorageManagerBatchID: null, Qty: qty }],
               AllocationsVersion: 0,
@@ -383,12 +407,14 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
           Price: sellingPrice,
           MRP_WithVAT: mrpWithVat,
           MaxDiscount: maxDiscount,
+          ApprovedInquiryDiscount:
+            tyreId !== "" ? (approvedDiscountByTyreId[Number(tyreId)] ?? null) : null,
           NeedToOrderQty: needToOrderQty,
           TakeNowQty: Math.max(0, line.Qty - needToOrderQty),
         }
       }),
     )
-  }, [tyres])
+  }, [tyres, approvedDiscountByTyreId])
 
   const setLineBattery = useCallback((rowId: number, batteryId: number | "") => {
     const selectedBattery =
@@ -415,12 +441,14 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
           Price: sellingPrice,
           MRP_WithVAT: mrpWithVat,
           MaxDiscount: maxDiscount,
+          ApprovedInquiryDiscount:
+            batteryId !== "" ? (approvedDiscountByBatteryId[Number(batteryId)] ?? null) : null,
           NeedToOrderQty: needToOrderQty,
           TakeNowQty: Math.max(0, line.Qty - needToOrderQty),
         }
       }),
     )
-  }, [batteries])
+  }, [batteries, approvedDiscountByBatteryId])
 
   const onChangeLineQty = useCallback((rowId: number, value: number) => {
     setLines((prev) =>
@@ -513,6 +541,7 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
       selectedTyre?.DiscountOffered !== null && selectedTyre?.DiscountOffered !== undefined
         ? Number(selectedTyre.DiscountOffered)
         : null
+    const approvedInquiryDiscount = approvedDiscountByTyreId[tyreId] ?? null
     const availableQty = getAvailableQuantity(selectedTyre)
 
     setLines((prev) => {
@@ -530,6 +559,7 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
             Price: sellingPrice,
             MRP_WithVAT: mrpWithVat,
             MaxDiscount: maxDiscount,
+            ApprovedInquiryDiscount: approvedInquiryDiscount,
             NeedToOrderQty: needToOrderQty,
             TakeNowQty: Math.max(0, line.Qty - needToOrderQty),
           }
@@ -544,12 +574,13 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
           Price: sellingPrice,
           MRP_WithVAT: mrpWithVat,
           MaxDiscount: maxDiscount,
+          ApprovedInquiryDiscount: approvedInquiryDiscount,
           NeedToOrderQty: needToOrderQty,
           TakeNowQty: Math.max(0, 1 - needToOrderQty),
         },
       ]
     })
-  }, [tyres])
+  }, [tyres, approvedDiscountByTyreId])
 
   const selectBatteryForOrder = useCallback((batteryId: number) => {
     const selectedBattery = batteries.find((battery) => battery.Id === batteryId) ?? null
@@ -559,6 +590,7 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
       selectedBattery?.DiscountOffered !== null && selectedBattery?.DiscountOffered !== undefined
         ? Number(selectedBattery.DiscountOffered)
         : null
+    const approvedInquiryDiscount = approvedDiscountByBatteryId[batteryId] ?? null
     const availableQty = getAvailableQuantity(selectedBattery)
 
     setLines((prev) => {
@@ -576,6 +608,7 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
             Price: sellingPrice,
             MRP_WithVAT: mrpWithVat,
             MaxDiscount: maxDiscount,
+            ApprovedInquiryDiscount: approvedInquiryDiscount,
             NeedToOrderQty: needToOrderQty,
             TakeNowQty: Math.max(0, line.Qty - needToOrderQty),
           }
@@ -590,12 +623,13 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
           Price: sellingPrice,
           MRP_WithVAT: mrpWithVat,
           MaxDiscount: maxDiscount,
+          ApprovedInquiryDiscount: approvedInquiryDiscount,
           NeedToOrderQty: needToOrderQty,
           TakeNowQty: Math.max(0, 1 - needToOrderQty),
         },
       ]
     })
-  }, [batteries])
+  }, [batteries, approvedDiscountByBatteryId])
 
   const totalAmount = useMemo(() => {
     return lines.reduce((sum, line) => sum + calculateLineTotal(line), 0)
@@ -610,6 +644,8 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
     setFormData(createInitialState())
     setLines([createEmptyLine(formData.Category)])
     setCreditOverride({ approved: false, reason: "" })
+    setApprovedDiscountByTyreId({})
+    setApprovedDiscountByBatteryId({})
     setError(null)
   }, [formData.Category])
 

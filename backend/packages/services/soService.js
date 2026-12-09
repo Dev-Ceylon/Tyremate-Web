@@ -1288,13 +1288,74 @@ exports.recordDelivery = (soId, payload, ctx) => {
 
 
 /**
- * Detects lines whose discount exceeds the tyre's maximum discount offered.
+ * Builds lookup tables of deviations that were ALREADY approved by an Admin /
+ * Manager on linked inquiries (IsApproved === 1). Only explicitly approved
+ * deviations suppress duplicate deviation logging when converting an inquiry
+ * into a Sales Order.
+ */
+const buildApprovedInquiryDeviations = (inquiryIds = []) => {
+  const approvedDiscountByTyreId = new Map()
+  const approvedDiscountByBatteryId = new Map()
+  const approvedFsfoTyreIds = new Set()
+  const approvedViolationCodes = new Set()
+
+  if (!Array.isArray(inquiryIds) || inquiryIds.length === 0) {
+    return {
+      approvedDiscountByTyreId,
+      approvedDiscountByBatteryId,
+      approvedFsfoTyreIds,
+      approvedViolationCodes,
+    }
+  }
+
+  const approvedViolations = soPolicyViolationRepo.getApprovedViolationsByInquiryIds(inquiryIds)
+
+  for (const v of approvedViolations) {
+    if (v.IsApproved !== 1) continue
+
+    if (v.ViolationTypeCode === POLICY_VIOLATION_CODES.OVER_MAX_DISCOUNT) {
+      const approvedPct = Number(v.AppliedDiscount)
+      if (!Number.isFinite(approvedPct)) continue
+
+      if (v.BatteryID) {
+        const prev = approvedDiscountByBatteryId.get(Number(v.BatteryID)) ?? -Infinity
+        if (approvedPct > prev) {
+          approvedDiscountByBatteryId.set(Number(v.BatteryID), approvedPct)
+        }
+      } else if (v.TyreID) {
+        const prev = approvedDiscountByTyreId.get(Number(v.TyreID)) ?? -Infinity
+        if (approvedPct > prev) {
+          approvedDiscountByTyreId.set(Number(v.TyreID), approvedPct)
+        }
+      }
+    } else if (v.ViolationTypeCode === POLICY_VIOLATION_CODES.SKIPPED_OLD_STOCK) {
+      if (v.TyreID) {
+        approvedFsfoTyreIds.add(Number(v.TyreID))
+      }
+    } else if (v.ViolationTypeCode) {
+      approvedViolationCodes.add(v.ViolationTypeCode)
+    }
+  }
+
+  return {
+    approvedDiscountByTyreId,
+    approvedDiscountByBatteryId,
+    approvedFsfoTyreIds,
+    approvedViolationCodes,
+  }
+}
+
+/**
+ * Detects lines whose discount exceeds the product's maximum discount offered.
  * Returns a Map keyed by line index -> violation details. Unlike the old
  * blocking validator, it does not throw: the order is allowed through and the
- * over-discount is recorded as a policy violation for later review.
+ * over-discount is recorded as a policy violation for later review — unless an
+ * Admin/Manager already approved that discount on a linked Inquiry.
  */
-const detectLineDiscountViolations = (lines) => {
+const detectLineDiscountViolations = (lines, approvedInquiryDeviations = null) => {
   const violations = new Map()
+  const approvedByTyre = approvedInquiryDeviations?.approvedDiscountByTyreId
+  const approvedByBattery = approvedInquiryDeviations?.approvedDiscountByBatteryId
 
   lines.forEach((line, index) => {
     const row = index + 1
@@ -1302,6 +1363,22 @@ const detectLineDiscountViolations = (lines) => {
       const battery = batteryRepo.getBatteryById(line.BatteryID)
       if (!battery) {
         throw new Error(`Battery not found on line ${row}`)
+      }
+      if (
+        battery.DiscountOffered !== null &&
+        battery.DiscountOffered !== undefined &&
+        line.Discount > Number(battery.DiscountOffered)
+      ) {
+        const approvedCap = approvedByBattery?.get(Number(line.BatteryID))
+        if (approvedCap !== undefined && line.Discount <= approvedCap) {
+          return
+        }
+        const maxAllowed = Number(battery.DiscountOffered)
+        violations.set(index, {
+          MaxDiscountAllowed: maxAllowed,
+          AppliedDiscount: line.Discount,
+          DiscountExcess: Math.round((line.Discount - maxAllowed) * 10000) / 10000,
+        })
       }
       return
     }
@@ -1315,12 +1392,17 @@ const detectLineDiscountViolations = (lines) => {
     if (
       tyre.DiscountOffered !== null &&
       tyre.DiscountOffered !== undefined &&
-      line.Discount > tyre.DiscountOffered
+      line.Discount > Number(tyre.DiscountOffered)
     ) {
+      const approvedCap = approvedByTyre?.get(Number(line.TyreID))
+      if (approvedCap !== undefined && line.Discount <= approvedCap) {
+        return
+      }
+      const maxAllowed = Number(tyre.DiscountOffered)
       violations.set(index, {
-        MaxDiscountAllowed: tyre.DiscountOffered,
+        MaxDiscountAllowed: maxAllowed,
         AppliedDiscount: line.Discount,
-        DiscountExcess: line.Discount - tyre.DiscountOffered,
+        DiscountExcess: Math.round((line.Discount - maxAllowed) * 10000) / 10000,
       })
     }
   })
@@ -1328,14 +1410,17 @@ const detectLineDiscountViolations = (lines) => {
   return violations
 }
 
-const recordDiscountViolation = ({ so, soTyre, line, violation, ctx }) => {
+const recordDiscountViolation = ({ so, soTyre, soBattery, line, violation, customerId, ctx }) => {
   const { user, changedBy } = ctx ?? {}
   const responsibleUser = user?.displayName || user?.username || changedBy || null
+  const isBatteryLine = Boolean(line.BatteryID)
 
   soPolicyViolationRepo.insertSOPolicyViolation({
     SoID: so.SoID,
-    SoTyreID: soTyre.ID || soTyre.Id,
-    TyreID: line.TyreID,
+    SoTyreID: isBatteryLine ? null : (soTyre?.ID || soTyre?.Id || null),
+    TyreID: isBatteryLine ? null : line.TyreID,
+    BatteryID: isBatteryLine ? line.BatteryID : null,
+    CustomerID: customerId ?? null,
     ViolationTypeCode: POLICY_VIOLATION_CODES.OVER_MAX_DISCOUNT,
     Qty: line.Qty,
     Price: line.Price,
@@ -1487,17 +1572,21 @@ exports.createSOWithAutoPO = (payload, ctx) => {
       ? Math.max(0, roundMoney(payload.UpfrontPaymentAmount))
       : customerCreditControlService.computeSettledUpfrontFromPayment(data.Payment)
 
+  const inquiryIds = collectInquiryIds(payload)
+  const approvedInquiryDeviations = buildApprovedInquiryDeviations(inquiryIds)
+
   const creditCheck = data.CustomerID
     ? customerCreditControlService.enforceOrderCredit({
         customerId: data.CustomerID,
         orderTotal,
         upfrontPayment,
         creditOverride: payload?.CreditOverride ?? null,
+        approvedInquiryViolationCodes: approvedInquiryDeviations.approvedViolationCodes,
         ctx,
       })
     : { evaluation: null, overrideApproved: false, overrideReason: null }
 
-  const discountViolations = detectLineDiscountViolations(data.Lines)
+  const discountViolations = detectLineDiscountViolations(data.Lines, approvedInquiryDeviations)
 
   const createTransaction = db.transaction(() => {
     const so = soRepo.createSO({
@@ -1519,11 +1608,11 @@ exports.createSOWithAutoPO = (payload, ctx) => {
         customerId: data.CustomerID,
         evaluation: creditCheck.evaluation,
         overrideReason: creditCheck.overrideReason,
+        suppressedViolationCodes: approvedInquiryDeviations.approvedViolationCodes,
         ctx,
       })
     }
 
-    const inquiryIds = collectInquiryIds(payload)
     if (inquiryIds.length > 0) {
       inquirySoService.linkSoToInquiries(so.SoID, inquiryIds, ctx)
     }
@@ -1740,6 +1829,18 @@ exports.createSOWithAutoPO = (payload, ctx) => {
           NeedToOrderQty: realNeedToOrderQty,
           IsAdminApproved: line.IsAdminApproved,
         })
+
+        const batteryDiscountViolation = discountViolations.get(index)
+        if (batteryDiscountViolation) {
+          recordDiscountViolation({
+            so,
+            soBattery: createdSoBattery,
+            line,
+            violation: batteryDiscountViolation,
+            customerId: data.CustomerID,
+            ctx,
+          })
+        }
 
         const createdAllocations = []
         for (const allocation of drainedAllocations) {
@@ -2009,17 +2110,20 @@ exports.createSOWithAutoPO = (payload, ctx) => {
           soTyre: createdSoTyre,
           line,
           violation: discountViolation,
+          customerId: data.CustomerID,
           ctx,
         })
       }
 
-      recordSkippedOldStockViolation({
-        so,
-        soTyre: createdSoTyre,
-        line,
-        violations: fifoViolations,
-        ctx,
-      })
+      if (!approvedInquiryDeviations.approvedFsfoTyreIds.has(Number(line.TyreID))) {
+        recordSkippedOldStockViolation({
+          so,
+          soTyre: createdSoTyre,
+          line,
+          violations: fifoViolations,
+          ctx,
+        })
+      }
 
       const createdAllocations = []
       for (const allocation of drainedAllocations) {

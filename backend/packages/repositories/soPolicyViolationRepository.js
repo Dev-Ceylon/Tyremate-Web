@@ -211,6 +211,32 @@ exports.getSOPolicyViolationsByInquiryId = (inquiryId) => {
   )
 }
 
+exports.getApprovedViolationsByInquiryIds = (inquiryIds = []) => {
+  const validIds = [
+    ...new Set(
+      (Array.isArray(inquiryIds) ? inquiryIds : [])
+        .map((id) => Number(id))
+        .filter((id) => Number.isInteger(id) && id > 0)
+    ),
+  ]
+
+  if (validIds.length === 0) {
+    return []
+  }
+
+  const placeholders = validIds.map(() => "?").join(", ")
+  return withDots(
+    db
+      .prepare(`
+        ${selectSOPolicyViolations}
+        WHERE v.InquiryID IN (${placeholders})
+          AND v.IsApproved = 1
+        ORDER BY v.Id DESC
+      `)
+      .all(...validIds)
+  )
+}
+
 exports.deletePendingInquiryViolations = (inquiryId, violationTypeCode = null) => {
   if (violationTypeCode) {
     return db

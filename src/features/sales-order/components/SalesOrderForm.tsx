@@ -407,47 +407,73 @@ export function SalesOrderForm(props: SalesOrderFormProps) {
                     </span>
                   </td>
                   <td className="so-discount-cell">
-                    <div className="qty-input-container qty-input-stacked so-discount-container">
-                      <input
-                        className={`text-input ${
-                          line.MaxDiscount !== null && line.Discount > line.MaxDiscount
-                            ? "discount-input-exceeded"
-                            : ""
-                        }`}
-                        type="text"
-                        inputMode="decimal"
-                        value={line.Discount}
-                        onChange={(event) => handleLineDiscountChange(line, event.target.value)}
-                        disabled={state.submitting}
-                        placeholder={line.MaxDiscount !== null ? `Max ${line.MaxDiscount}%` : undefined}
-                      />
-                      <span className="qty-label-row so-discount-label-row">
-                        <span
-                          className="qty-available-label"
-                          title={`Current discount amount: ${calculateDiscountAmount(line).toFixed(2)}`}
-                        >
-                          Amt: {calculateDiscountAmount(line).toFixed(2)}
-                        </span>
-                        <span
-                          className={`qty-available-label so-max-discount-label ${
-                            line.MaxDiscount !== null && line.Discount > line.MaxDiscount
-                              ? "error-text font-medium"
-                              : ""
-                          }`}
-                          title={
-                            line.MaxDiscount !== null
-                              ? `Maximum discount allowed for this item: ${line.MaxDiscount}% (${(
-                                  calculateUnitMaxDiscountAmount(line) ?? 0
-                                ).toFixed(2)}/unit, Total: ${(
-                                  calculateMaxDiscountAmount(line) ?? 0
-                                ).toFixed(2)})`
-                              : "No maximum discount set for this item"
-                          }
-                        >
-                          Max: {line.MaxDiscount !== null ? `${line.MaxDiscount}%` : "-"}
-                        </span>
-                      </span>
-                    </div>
+                    {(() => {
+                      const approvedCap = line.ApprovedInquiryDiscount ?? null
+                      const hasPreApprovedCap =
+                        approvedCap !== null &&
+                        (line.MaxDiscount === null || approvedCap > line.MaxDiscount)
+                      const effectiveMax = hasPreApprovedCap
+                        ? Math.max(line.MaxDiscount ?? 0, approvedCap)
+                        : line.MaxDiscount
+                      const isExceeded = effectiveMax !== null && line.Discount > effectiveMax
+
+                      return (
+                        <div className="qty-input-container qty-input-stacked so-discount-container">
+                          <input
+                            className={`text-input ${
+                              isExceeded ? "discount-input-exceeded" : ""
+                            }`}
+                            type="text"
+                            inputMode="decimal"
+                            value={line.Discount}
+                            onChange={(event) => handleLineDiscountChange(line, event.target.value)}
+                            disabled={state.submitting}
+                            placeholder={
+                              effectiveMax !== null ? `Max ${effectiveMax}%` : undefined
+                            }
+                          />
+                          <span className="qty-label-row so-discount-label-row">
+                            <span
+                              className="qty-available-label"
+                              title={`Current discount amount: ${calculateDiscountAmount(line).toFixed(2)}`}
+                            >
+                              Amt: {calculateDiscountAmount(line).toFixed(2)}
+                            </span>
+                            {hasPreApprovedCap ? (
+                              <span
+                                className={`qty-available-label ${
+                                  isExceeded
+                                    ? "error-text font-medium"
+                                    : "so-approved-discount-label"
+                                }`}
+                                title={`Pre-approved on linked Inquiry up to ${approvedCap}% (Standard product max: ${
+                                  line.MaxDiscount !== null ? `${line.MaxDiscount}%` : "-"
+                                })`}
+                              >
+                                Approved: {approvedCap}%
+                              </span>
+                            ) : (
+                              <span
+                                className={`qty-available-label so-max-discount-label ${
+                                  isExceeded ? "error-text font-medium" : ""
+                                }`}
+                                title={
+                                  line.MaxDiscount !== null
+                                    ? `Maximum discount allowed for this item: ${line.MaxDiscount}% (${(
+                                        calculateUnitMaxDiscountAmount(line) ?? 0
+                                      ).toFixed(2)}/unit, Total: ${(
+                                        calculateMaxDiscountAmount(line) ?? 0
+                                      ).toFixed(2)})`
+                                    : "No maximum discount set for this item"
+                                }
+                              >
+                                Max: {line.MaxDiscount !== null ? `${line.MaxDiscount}%` : "-"}
+                              </span>
+                            )}
+                          </span>
+                        </div>
+                      )
+                    })()}
                   </td>
                   <td>
                     <div className="qty-input-container qty-input-stacked">

@@ -210,4 +210,199 @@ describe.each(drivers)("Inquiry Max Discount & Violation Detection ($name)", ({ 
     const remaining = await backend.invoke("violations:getByInquiryId", batteryInquiry.InquiryID)
     expect(remaining).toHaveLength(0)
   })
+
+  it("suppresses SO ovmx deviations when the linked inquiry deviation is Admin-approved, but still logs when unapproved or exceeded", async () => {
+    const backend = await boot()
+    await backend.login()
+
+    const customer = await backend.invoke("customers:create", {
+      CustomerCode: "CUST-INQ-SO-SUPP",
+      Name: "Ceylon Express Fleet",
+      Phone: "+94778889900",
+      Address: "100 Duplication Road, Colombo",
+    })
+
+    const tyre = await backend.invoke("tyres:create", {
+      Brand: "Michelin",
+      Size: "215/60R17",
+      Pattern: "Primacy",
+      PurchasedPrice: 30000,
+      DiscountOffered: 10,
+      MRP_WithoutVAT: 38000,
+      MRP_WithVAT: 44840,
+      ActualSellingPrice: 40000,
+    })
+
+    const battery = await backend.invoke("batteries:create", {
+      Brand: "Exide",
+      Model: "DIN80",
+      Voltage: "12V",
+      Capacity: "80Ah",
+      Technology: "MF",
+      Application: "Automotive",
+      DiscountOffered: 8,
+      MRP_WithVAT: 55000,
+      ActualSellingPrice: 50000,
+    })
+
+    // --- 1. Unapproved Tyre Inquiry deviation -> creating SO MUST still record ovmx on SO ---
+    const unapprovedTyreInq = await backend.invoke("inquiries:create", {
+      Category: "tyre",
+      CustomerID: customer.CustomerID,
+      ReminderDate: "2026-12-20",
+      Notes: "Pending discount approval",
+      tyres: [{ TyreID: tyre.Id, Price: 40000, Discount: 15, Qty: 2 }],
+    })
+    const unapprovedInqViolations = await backend.invoke("violations:getByInquiryId", unapprovedTyreInq.InquiryID)
+    expect(unapprovedInqViolations).toHaveLength(1)
+    expect(unapprovedInqViolations[0].IsApproved).toBe(0)
+
+    const soFromUnapproved = await backend.invoke("so:createWithAutoPO", {
+      Date: "2026-12-10",
+      Category: "tyre",
+      InquiryID: unapprovedTyreInq.InquiryID,
+      CustomerID: customer.CustomerID,
+      IsAdminApproved: 1,
+      IsCompleted: 0,
+      Lines: [
+        {
+          TyreID: tyre.Id,
+          Price: 40000,
+          MRP_WithVAT: 44840,
+          Discount: 15,
+          Allocations: [{ StorageManagerID: null, StorageManagerBatchID: null, Qty: 2 }],
+          NeedToOrderQty: 2,
+          TakeNowQty: 0,
+          IsAdminApproved: 0,
+        },
+      ],
+    })
+    const soUnapprovedViolations = await backend.invoke("violations:getBySoId", soFromUnapproved.so.SoID)
+    expect(soUnapprovedViolations).toHaveLength(1)
+    expect(soUnapprovedViolations[0].ViolationTypeCode).toBe("ovmx")
+    expect(soUnapprovedViolations[0].AppliedDiscount).toBe(15)
+
+    // --- 2. Admin-approved Tyre Inquiry deviation (15% approved) -> SO at 15% creates ZERO deviations ---
+    await backend.invoke("violations:approve", unapprovedInqViolations[0].Id, {
+      ApproveNote: "Admin approved 15% for fleet order",
+    })
+
+    const fetchedApprovedInq = await backend.invoke("inquiries:getById", unapprovedTyreInq.InquiryID)
+    expect(fetchedApprovedInq.ApprovedViolations).toHaveLength(1)
+    expect(fetchedApprovedInq.ApprovedViolations[0].AppliedDiscount).toBe(15)
+
+    const soFromApproved = await backend.invoke("so:createWithAutoPO", {
+      Date: "2026-12-10",
+      Category: "tyre",
+      InquiryID: unapprovedTyreInq.InquiryID,
+      CustomerID: customer.CustomerID,
+      IsAdminApproved: 1,
+      IsCompleted: 0,
+      Lines: [
+        {
+          TyreID: tyre.Id,
+          Price: 40000,
+          MRP_WithVAT: 44840,
+          Discount: 15,
+          Allocations: [{ StorageManagerID: null, StorageManagerBatchID: null, Qty: 2 }],
+          NeedToOrderQty: 2,
+          TakeNowQty: 0,
+          IsAdminApproved: 0,
+        },
+      ],
+    })
+    const soApprovedViolations = await backend.invoke("violations:getBySoId", soFromApproved.so.SoID)
+    expect(soApprovedViolations).toHaveLength(0)
+
+    // --- 3. Raising SO discount ABOVE Admin-approved 15% (to 18%) -> MUST record new ovmx deviation ---
+    const soExceededApproved = await backend.invoke("so:createWithAutoPO", {
+      Date: "2026-12-10",
+      Category: "tyre",
+      InquiryID: unapprovedTyreInq.InquiryID,
+      CustomerID: customer.CustomerID,
+      IsAdminApproved: 1,
+      IsCompleted: 0,
+      Lines: [
+        {
+          TyreID: tyre.Id,
+          Price: 40000,
+          MRP_WithVAT: 44840,
+          Discount: 18,
+          Allocations: [{ StorageManagerID: null, StorageManagerBatchID: null, Qty: 2 }],
+          NeedToOrderQty: 2,
+          TakeNowQty: 0,
+          IsAdminApproved: 0,
+        },
+      ],
+    })
+    const soExceededViolations = await backend.invoke("violations:getBySoId", soExceededApproved.so.SoID)
+    expect(soExceededViolations).toHaveLength(1)
+    expect(soExceededViolations[0].ViolationTypeCode).toBe("ovmx")
+    expect(soExceededViolations[0].AppliedDiscount).toBe(18)
+    expect(soExceededViolations[0].DiscountExcess).toBe(8)
+
+    // --- 4. Battery Inquiry: unapproved vs approved -> exact same parity ---
+    const batInq = await backend.invoke("inquiries:create", {
+      Category: "battery",
+      CustomerID: customer.CustomerID,
+      ReminderDate: "2026-12-22",
+      Notes: "Battery fleet discount",
+      batteries: [{ BatteryID: battery.Id, Price: 50000, Discount: 14, Qty: 2 }],
+    })
+    const batInqViolations = await backend.invoke("violations:getByInquiryId", batInq.InquiryID)
+    expect(batInqViolations).toHaveLength(1)
+
+    // Before approval -> Battery SO logs ovmx
+    const batSoPending = await backend.invoke("so:createWithAutoPO", {
+      Date: "2026-12-10",
+      Category: "battery",
+      InquiryID: batInq.InquiryID,
+      CustomerID: customer.CustomerID,
+      IsAdminApproved: 1,
+      IsCompleted: 0,
+      Lines: [
+        {
+          BatteryID: battery.Id,
+          Price: 50000,
+          MRP_WithVAT: 55000,
+          Discount: 14,
+          Allocations: [{ StorageManagerID: null, StorageManagerBatchID: null, Qty: 2 }],
+          NeedToOrderQty: 2,
+          TakeNowQty: 0,
+          IsAdminApproved: 0,
+        },
+      ],
+    })
+    const batSoPendingViolations = await backend.invoke("violations:getBySoId", batSoPending.so.SoID)
+    expect(batSoPendingViolations).toHaveLength(1)
+    expect(batSoPendingViolations[0].BatteryID).toBe(battery.Id)
+    expect(batSoPendingViolations[0].AppliedDiscount).toBe(14)
+
+    // After Admin approval -> Battery SO at 14% logs ZERO deviations
+    await backend.invoke("violations:approve", batInqViolations[0].Id, {
+      ApproveNote: "Approved 14% battery discount",
+    })
+    const batSoApproved = await backend.invoke("so:createWithAutoPO", {
+      Date: "2026-12-10",
+      Category: "battery",
+      InquiryID: batInq.InquiryID,
+      CustomerID: customer.CustomerID,
+      IsAdminApproved: 1,
+      IsCompleted: 0,
+      Lines: [
+        {
+          BatteryID: battery.Id,
+          Price: 50000,
+          MRP_WithVAT: 55000,
+          Discount: 14,
+          Allocations: [{ StorageManagerID: null, StorageManagerBatchID: null, Qty: 2 }],
+          NeedToOrderQty: 2,
+          TakeNowQty: 0,
+          IsAdminApproved: 0,
+        },
+      ],
+    })
+    const batSoApprovedViolations = await backend.invoke("violations:getBySoId", batSoApproved.so.SoID)
+    expect(batSoApprovedViolations).toHaveLength(0)
+  })
 })
