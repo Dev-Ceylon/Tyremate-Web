@@ -111,6 +111,8 @@ export default function AppLayout() {
               label="Supplier Procurement"
               items={[
                 hasPermission("suppliers.view") && { label: "Supplier Master", to: "/master-data/suppliers" },
+                hasPermission("suppliers.view") && { label: "Supplier Bills (AP)", to: "/supplier-payables/bills" },
+                hasPermission("suppliers.view") && { label: "Supplier Payments & PDCs", to: "/supplier-payables/payments" },
                 hasPermission("reports.view") && { label: "Purchase Order Reports", to: "/reports/purchase-orders" },
               ].filter(Boolean) as any[]}
             />
@@ -209,6 +211,7 @@ export default function AppLayout() {
                 { label: "Battery Reports", to: "/reports/batteries" },
                 { label: "Daily Cash Flow Reports", to: "/reports/cash-flow" },
                 { label: "AR Aging Report", to: "/reports/ar-aging" },
+                { label: "AP Aging Report", to: "/reports/ap-aging" },
               ]}
             />
           </PermissionGate>

@@ -13,6 +13,7 @@ export interface DynamicRoute {
 
 export const DYNAMIC_ROUTES: DynamicRoute[] = [
   { pattern: "/master-data/suppliers/:supplierId/edit", page: "/master-data/suppliers/edit" },
+  { pattern: "/master-data/suppliers/:supplierId/statement", page: "/master-data/suppliers/statement" },
   { pattern: "/master-data/contractors/:contractorId/edit", page: "/master-data/contractors/edit" },
   { pattern: "/master-data/customers/:customerId/edit", page: "/master-data/customers/edit" },
   { pattern: "/master-data/customers/:customerId/statement", page: "/master-data/customers/statement" },
@@ -133,6 +134,7 @@ export const STATIC_PAGES = new Set<string>([
   "/reports/cash-flow",
   "/reports/batteries",
   "/reports/ar-aging",
+  "/reports/ap-aging",
   "/sales-targets",
   "/my-targets",
 ])

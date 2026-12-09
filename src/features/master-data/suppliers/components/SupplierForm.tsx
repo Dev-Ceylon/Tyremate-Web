@@ -223,6 +223,66 @@ export function SupplierForm({
           />
         </label>
 
+        <label className="field-label">
+          Credit Terms (Days)
+          <input
+            type="number"
+            min={0}
+            className="text-input"
+            value={formData.CreditTermDays ?? 30}
+            onChange={(event) =>
+              onChange(
+                "CreditTermDays",
+                event.target.value === "" ? 0 : Math.max(0, Math.floor(Number(event.target.value) || 0)),
+              )
+            }
+          />
+        </label>
+
+        <label className="field-label">
+          Supplier Credit Limit (LKR, optional)
+          <input
+            type="number"
+            min={0}
+            step="0.01"
+            className="text-input"
+            value={formData.CreditLimit ?? ""}
+            onChange={(event) =>
+              onChange(
+                "CreditLimit",
+                event.target.value === "" ? null : Number(event.target.value),
+              )
+            }
+            placeholder="Unlimited"
+          />
+        </label>
+
+        <label className="field-label">
+          Opening Payable Balance (LKR)
+          <input
+            type="number"
+            step="0.01"
+            className="text-input"
+            value={formData.OpeningBalance ?? 0}
+            onChange={(event) =>
+              onChange(
+                "OpeningBalance",
+                event.target.value === "" ? 0 : Number(event.target.value),
+              )
+            }
+          />
+        </label>
+
+        <label className="field-label">
+          Opening Balance Date
+          <input
+            type="date"
+            className="text-input"
+            value={formData.OpeningBalanceDate ?? ""}
+            onChange={(event) => onChange("OpeningBalanceDate", event.target.value)}
+          />
+        </label>
+
         <div className="field-label contractor-tyre-field login-form-full-span">
           <div className="contractor-tyre-field-header">
             <span>Mobile Numbers</span>

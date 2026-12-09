@@ -15,6 +15,11 @@ const initialFormState: SupplierPayload = {
   SupplierTypeID: null,
   SupplierTypeCode: SUPPLIER_TYPE_CODES.TYRES,
   SupplierTypeName: "Tyres",
+  CreditTermDays: 30,
+  CreditLimit: null,
+  OpeningBalance: 0,
+  OpeningBalanceDate: "",
+  CreditNotes: "",
   Contacts: [],
   Emails: [],
   Addresses: [],
@@ -252,6 +257,17 @@ export function useSupplierForm(options?: UseSupplierFormOptions) {
       VatNo: formData.VatNo?.trim() || null,
       SupplierTypeID: formData.SupplierTypeID ?? null,
       SupplierTypeCode: formData.SupplierTypeCode ?? null,
+      CreditTermDays:
+        formData.CreditTermDays === undefined || formData.CreditTermDays === null
+          ? 30
+          : Math.max(0, Math.floor(Number(formData.CreditTermDays) || 0)),
+      CreditLimit:
+        formData.CreditLimit === undefined || formData.CreditLimit === null
+          ? null
+          : Math.max(0, Number(formData.CreditLimit) || 0),
+      OpeningBalance: Number(formData.OpeningBalance) || 0,
+      OpeningBalanceDate: formData.OpeningBalanceDate?.trim() || null,
+      CreditNotes: formData.CreditNotes?.trim() || null,
       Contacts: formData.Contacts,
       Emails: formData.Emails,
       Addresses: formData.Addresses,
@@ -324,6 +340,11 @@ function toFormState(supplier: SupplierRecord): SupplierPayload {
     SupplierTypeID: supplier.SupplierTypeID ?? null,
     SupplierTypeCode: supplier.SupplierTypeCode ?? SUPPLIER_TYPE_CODES.TYRES,
     SupplierTypeName: supplier.SupplierTypeName ?? "Tyres",
+    CreditTermDays: supplier.CreditTermDays ?? 30,
+    CreditLimit: supplier.CreditLimit ?? null,
+    OpeningBalance: supplier.OpeningBalance ?? 0,
+    OpeningBalanceDate: supplier.OpeningBalanceDate ?? "",
+    CreditNotes: supplier.CreditNotes ?? "",
     Contacts: supplier.Contacts ?? [],
     Emails: supplier.Emails ?? [],
     Addresses: supplier.Addresses ?? [],
