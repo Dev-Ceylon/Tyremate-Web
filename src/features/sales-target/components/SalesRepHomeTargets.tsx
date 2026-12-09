@@ -1,15 +1,15 @@
 import React, { useState } from "react"
 import { Link } from "@/lib/router"
-import { Award, RotateCw, Target, TrendingUp } from "lucide-react"
+import { ArrowRight, RotateCw, Target } from "lucide-react"
 import { useMyTargets } from "../hooks/useMyTargets"
 import { MyActiveTargetCard } from "./MyActiveTargetCard"
 import { LoadingState } from "../../../shared/ui/progress"
 import type { PeriodType, SalesTargetRecord } from "../models/salesTarget"
 
 const CADENCE_SHORT_LABEL: Record<PeriodType, string> = {
-  daily: "Today",
-  weekly: "Week",
-  monthly: "Month",
+  daily: "Daily",
+  weekly: "Weekly",
+  monthly: "Monthly",
   annually: "Annual",
 }
 
@@ -18,7 +18,6 @@ export function SalesRepHomeTargets() {
     activeTargets,
     loading,
     error,
-    summary,
     refresh,
   } = useMyTargets()
 
@@ -27,17 +26,21 @@ export function SalesRepHomeTargets() {
   // Collect only the active targets currently assigned/derived
   const activeList: Array<{ cadence: PeriodType; title: string; target: SalesTargetRecord }> = []
   if (activeTargets.daily) {
-    activeList.push({ cadence: "daily", title: "Today's Target", target: activeTargets.daily })
+    activeList.push({ cadence: "daily", title: "Daily", target: activeTargets.daily })
   }
   if (activeTargets.weekly) {
-    activeList.push({ cadence: "weekly", title: "This Week's Target", target: activeTargets.weekly })
+    activeList.push({ cadence: "weekly", title: "Weekly", target: activeTargets.weekly })
   }
   if (activeTargets.monthly) {
-    activeList.push({ cadence: "monthly", title: "This Month's Target", target: activeTargets.monthly })
+    activeList.push({ cadence: "monthly", title: "Monthly", target: activeTargets.monthly })
   }
   if (activeTargets.annually) {
-    activeList.push({ cadence: "annually", title: "Annual Target", target: activeTargets.annually })
+    activeList.push({ cadence: "annually", title: "Annual", target: activeTargets.annually })
   }
+
+  const achievedCount = activeList.filter(
+    (item) => item.target.IsAchieved === 1 || item.target.Status === "achieved"
+  ).length
 
   const effectiveSelected =
     selectedCadence === "all" || activeList.some((item) => item.cadence === selectedCadence)
@@ -51,13 +54,19 @@ export function SalesRepHomeTargets() {
 
   return (
     <section className="sales-rep-home-targets-card panel panel-strong">
-      <div className="table-panel-header sales-rep-section-header">
+      <div className="table-panel-header sales-rep-section-header sales-rep-targets-header-compact">
         <div>
-          <p className="section-label">Sales Targets & Performance</p>
-          <h2>My Active Quotas</h2>
-          <p className="sales-rep-targets-subtitle">
-            Real-time revenue tracking and quota attainment from approved sales orders.
-          </p>
+          <p className="section-label">Sales Targets</p>
+          <div className="sales-rep-targets-title-row">
+            <h2>My Active Quotas</h2>
+            {!loading && !error && activeList.length > 0 && (
+              <span
+                className={`sales-rep-targets-progress-chip${achievedCount === activeList.length ? " is-complete" : ""}`}
+              >
+                {achievedCount}/{activeList.length} achieved
+              </span>
+            )}
+          </div>
         </div>
         <div className="header-actions sales-rep-section-actions">
           <button
@@ -71,7 +80,8 @@ export function SalesRepHomeTargets() {
             <span>Refresh</span>
           </button>
           <Link className="secondary-action sales-rep-all-link-btn" to="/my-targets">
-            <span>View All Targets &rarr;</span>
+            <span>Full Breakdown</span>
+            <ArrowRight size={14} />
           </Link>
         </div>
       </div>
@@ -85,49 +95,7 @@ export function SalesRepHomeTargets() {
         </div>
       ) : (
         <>
-          {/* Summary Strip */}
-          <div className="sales-rep-summary-strip">
-            <div className="sales-rep-summary-item sales-rep-summary-featured">
-              <div className="sales-rep-summary-icon-wrap">
-                <TrendingUp size={18} />
-              </div>
-              <div className="sales-rep-summary-content">
-                <span className="sales-rep-summary-label">Monthly Attainment</span>
-                <div className="sales-rep-summary-value-row">
-                  <span className="sales-rep-summary-value">{summary.monthlyAttainment}%</span>
-                  {summary.monthlyAttainment >= 100 ? (
-                    <span className="status-badge status-approved">Target Met</span>
-                  ) : summary.monthlyAttainment > 0 ? (
-                    <span className="status-badge status-pending">In Progress</span>
-                  ) : (
-                    <span className="status-badge">Pending</span>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            <div className="sales-rep-summary-item">
-              <div className="sales-rep-summary-icon-wrap">
-                <Target size={18} />
-              </div>
-              <div className="sales-rep-summary-content">
-                <span className="sales-rep-summary-label">Active Quotas</span>
-                <span className="sales-rep-summary-value">{summary.activeCount}</span>
-              </div>
-            </div>
-
-            <div className="sales-rep-summary-item">
-              <div className="sales-rep-summary-icon-wrap">
-                <Award size={18} />
-              </div>
-              <div className="sales-rep-summary-content">
-                <span className="sales-rep-summary-label">Goals Achieved</span>
-                <span className="sales-rep-summary-value">{summary.totalAchieved}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Quick Cadence Pill Switcher (ideal for mobile quick-focus without endless scrolling) */}
+          {/* Quick Cadence Pill Switcher */}
           {activeList.length > 1 && (
             <div
               className="sales-rep-cadence-pills"
@@ -161,13 +129,14 @@ export function SalesRepHomeTargets() {
 
           {/* Active Cards Grid */}
           {visibleList.length > 0 ? (
-            <div className="my-targets-grid">
+            <div className="my-targets-grid my-targets-grid--compact">
               {visibleList.map((item) => (
                 <MyActiveTargetCard
                   key={item.cadence}
                   cadence={item.cadence}
                   title={item.title}
                   target={item.target}
+                  variant="compact"
                 />
               ))}
             </div>
@@ -179,7 +148,7 @@ export function SalesRepHomeTargets() {
               <p className="sales-rep-empty-title">No Active Targets Assigned</p>
               <p className="sales-rep-empty-desc">
                 Your sales manager has not assigned any active monthly or annual quotas yet.
-                Once assigned, your monthly, annual, weekly, and daily quotas will track here in real time.
+                Once assigned, your daily, weekly, and monthly quotas will track here in real time.
               </p>
               <Link className="secondary-action" to="/my-targets">
                 Check Target History

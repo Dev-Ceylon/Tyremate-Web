@@ -1,4 +1,5 @@
 import React from "react"
+import { CheckCircle2 } from "lucide-react"
 import type { PeriodType, SalesTargetRecord } from "../models/salesTarget"
 import { Icons } from "../../../shared/ui/icons/icon"
 
@@ -6,6 +7,7 @@ interface MyActiveTargetCardProps {
   cadence: PeriodType
   title: string
   target: SalesTargetRecord | null
+  variant?: "detailed" | "compact"
 }
 
 function formatCurrency(amount: number): string {
@@ -13,6 +15,18 @@ function formatCurrency(amount: number): string {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })
+}
+
+function formatCompactCurrency(amount: number): string {
+  const value = Number(amount || 0)
+  const hasFraction = Math.abs(value % 1) >= 0.005
+  return (
+    "Rs. " +
+    value.toLocaleString("en-US", {
+      minimumFractionDigits: hasFraction ? 2 : 0,
+      maximumFractionDigits: hasFraction ? 2 : 0,
+    })
+  )
 }
 
 function getCategoryIcon(category: string) {
@@ -37,7 +51,23 @@ function getCategoryName(category: string) {
   }
 }
 
-export function MyActiveTargetCard({ cadence, title, target }: MyActiveTargetCardProps) {
+function getCompactCategoryLabel(category: string): string | null {
+  switch (category) {
+    case "tyre":
+      return "Tyres"
+    case "battery":
+      return "Batteries"
+    default:
+      return null
+  }
+}
+
+export function MyActiveTargetCard({
+  cadence,
+  title,
+  target,
+  variant = "detailed",
+}: MyActiveTargetCardProps) {
   if (!target) {
     const emptyDesc =
       cadence === "daily" || cadence === "weekly"
@@ -63,6 +93,105 @@ export function MyActiveTargetCard({ cadence, title, target }: MyActiveTargetCar
   const carryForwardQty = Number(target.CarryForwardQty) || 0
   const hasCarryForward = carryForwardAmount > 0 || carryForwardQty > 0
   const baseAmount = target.BaseTargetAmount ?? target.TargetAmount
+
+  if (variant === "compact") {
+    const compactCategoryLabel = getCompactCategoryLabel(target.Category)
+    const carryTitle =
+      carryForwardAmount > 0
+        ? `Includes +${formatCurrency(carryForwardAmount)} carried forward (Base: ${formatCurrency(baseAmount)})`
+        : undefined
+    const hasUnitQuota = target.TargetQty != null && target.TargetQty > 0
+
+    return (
+      <article
+        className={`my-target-card my-target-card--compact my-target-card--${cadence} panel panel-strong${isAchieved ? " is-achieved" : ""}`}
+      >
+        <div className="my-target-compact-header">
+          <div className="my-target-compact-title-group">
+            <h3 className="my-target-compact-title">{title}</h3>
+            {compactCategoryLabel && (
+              <span className="my-target-compact-cat">
+                {getCategoryIcon(target.Category)}
+                <span>{compactCategoryLabel}</span>
+              </span>
+            )}
+          </div>
+          {isAchieved ? (
+            <span className="my-target-compact-status is-achieved">
+              <CheckCircle2 size={13} />
+              <span>Achieved</span>
+            </span>
+          ) : daysLeft > 0 ? (
+            <span className="my-target-compact-status">{daysLeft}d left</span>
+          ) : daysLeft === 0 ? (
+            <span className="my-target-compact-status is-urgent">Ends today</span>
+          ) : (
+            <span className="my-target-compact-status is-ended">Ended</span>
+          )}
+        </div>
+
+        <div className="my-target-compact-kpi">
+          <div className="my-target-compact-amounts">
+            <span className="my-target-compact-actual">
+              {formatCompactCurrency(target.ActualAmount)}
+            </span>
+            <span className="my-target-compact-target">
+              <span>of {formatCompactCurrency(target.TargetAmount)}</span>
+              {carryForwardAmount > 0 && (
+                <span className="my-target-compact-carry" title={carryTitle}>
+                  +{formatCompactCurrency(carryForwardAmount)} c/f
+                </span>
+              )}
+            </span>
+          </div>
+          <span className={`my-target-compact-pct${isAchieved ? " is-achieved" : ""}`}>
+            {target.AmountPercentage}%
+          </span>
+        </div>
+
+        <progress
+          className={`target-stat-progress-bar my-target-compact-progress${isAchieved ? " is-achieved" : ""}`}
+          value={cappedPercentage}
+          max={100}
+          aria-label={`${title} revenue progress`}
+        />
+
+        <div className="my-target-compact-footer">
+          <span className={`my-target-compact-remaining${isAchieved ? " is-achieved" : ""}`}>
+            {isAchieved ? (
+              surpassedAmount > 0 ? (
+                <>
+                  <strong>+{formatCompactCurrency(surpassedAmount)}</strong> ahead
+                </>
+              ) : (
+                <strong>Goal met</strong>
+              )
+            ) : (
+              <>
+                <strong>{formatCompactCurrency(target.RemainingAmount)}</strong> left
+              </>
+            )}
+          </span>
+          <span className="my-target-compact-meta">
+            <span>
+              {target.OrderCount} {target.OrderCount === 1 ? "order" : "orders"}
+            </span>
+            {hasUnitQuota && (
+              <>
+                <span className="my-target-compact-dot" aria-hidden="true">
+                  &middot;
+                </span>
+                <span>
+                  {target.ActualQty}/{target.TargetQty} units
+                </span>
+              </>
+            )}
+          </span>
+        </div>
+      </article>
+    )
+  }
+
   const derivedLabel = target.IsDerived
     ? target.DerivedFromPeriodType === "annually"
       ? "Auto-divided from Annual"
