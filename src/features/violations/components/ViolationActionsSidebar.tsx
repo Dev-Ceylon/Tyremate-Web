@@ -1,5 +1,6 @@
 import { StatusBadge } from "../../../shared/ui/StatusBadge";
 import type { ViolationGroup } from "../models/violation";
+import { getViolationSource } from "../utils/violationDisplay";
 
 interface ViolationActionsSidebarProps {
   isPending: boolean;
@@ -33,6 +34,7 @@ export function ViolationActionsSidebar({
 
   const isApproved = violation.IsApproved === 1;
   const isRejected = violation.IsApproved === -1 || violation.IsApproved === 2;
+  const source = getViolationSource(violation);
 
   return (
     <section className="info-panel panel panel-strong violation-sidebar-panel">
@@ -84,13 +86,15 @@ export function ViolationActionsSidebar({
           </>
         )}
 
-        <button
-          type="button"
-          className="secondary-action w-full"
-          onClick={() => navigate(`/sales-orders/${violation.SoID}`)}
-        >
-          View Sales Order #{violation.SoID} →
-        </button>
+        {source.path && (
+          <button
+            type="button"
+            className="secondary-action w-full"
+            onClick={() => navigate(source.path!)}
+          >
+            View {source.label} #{source.id} →
+          </button>
+        )}
 
         <button
           type="button"
@@ -107,8 +111,8 @@ export function ViolationActionsSidebar({
           <strong>#{violation.Id}</strong>
         </div>
         <div className="violation-sidebar-meta-row">
-          <span>Sales Order:</span>
-          <strong>SO-#{violation.SoID}</strong>
+          <span>{source.label}:</span>
+          <strong>{source.code}</strong>
         </div>
         <div className="violation-sidebar-meta-row">
           <span>Deviation Type:</span>

@@ -7,7 +7,7 @@ registerIpcHandler("inquiries:getById", { permission: "inquiry.view" }, (_event,
 
 registerServiceHandler("inquiries:create", { permission: "inquiry.create" }, inquiryService, "createInquiry")
 
-registerIpcHandler("inquiries:update", { permission: "inquiry.edit" }, (_event, inquiryId, payload) => inquiryService.updateInquiry(inquiryId, payload))
+registerServiceHandler("inquiries:update", { permission: "inquiry.edit" }, inquiryService, "updateInquiry")
 
 registerIpcHandler("inquiries:delete", { permission: "inquiry.delete" }, (_event, inquiryId) => inquiryService.deleteInquiry(inquiryId))
 

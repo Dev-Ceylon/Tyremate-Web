@@ -1,6 +1,7 @@
 import { StatusBadge } from "../../../shared/ui/StatusBadge";
 import { formatMoney } from "../../../shared/utils/formatters";
 import { VIOLATION_TYPE_CODES, getStatusBadgeTone } from "../constants/violationConstants";
+import { getViolationItem } from "../utils/violationDisplay";
 import type { ViolationGroup, PolicyViolationDOTRecord } from "../models/violation";
 
 interface ViolationCardProps {
@@ -11,6 +12,7 @@ interface ViolationCardProps {
 
 export function ViolationCard({ violation, onApprove, onViewDetails }: ViolationCardProps) {
   const isApprovedViolation = violation.IsApproved === 1;
+  const item = getViolationItem(violation);
 
   return (
     <div className={`violation-card panel panel-strong ${violation.ViolationTypeCode}`}>
@@ -29,9 +31,9 @@ export function ViolationCard({ violation, onApprove, onViewDetails }: Violation
 
       <div className="violation-details">
         <div className="detail-row">
-          <span className="detail-label">Tyre:</span>
+          <span className="detail-label">{item.label}:</span>
           <span className="detail-value">
-            {violation.TyreID} - {formatMoney(violation.Price)}
+            {item.title} - {formatMoney(violation.Price)}
           </span>
         </div>
         <div className="detail-row">

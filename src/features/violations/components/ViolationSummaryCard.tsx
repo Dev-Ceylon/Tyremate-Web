@@ -1,4 +1,5 @@
 import type { ViolationGroup } from "../models/violation";
+import { getViolationItem, getViolationSource } from "../utils/violationDisplay";
 
 interface ViolationSummaryCardProps {
   violation: ViolationGroup;
@@ -6,6 +7,7 @@ interface ViolationSummaryCardProps {
   formatMoney: (amount: number) => string;
   formatDate: (date: string | null | undefined) => string;
   onViewSO?: (soId: number) => void;
+  onViewInquiry?: (inquiryId: number) => void;
 }
 
 export function ViolationSummaryCard({
@@ -14,23 +16,40 @@ export function ViolationSummaryCard({
   formatMoney,
   formatDate,
   onViewSO,
+  onViewInquiry,
 }: ViolationSummaryCardProps) {
-  const tyreDesc = [violation.TyreSize, violation.TyrePattern].filter(Boolean).join(" - ");
+  const source = getViolationSource(violation);
+  const item = getViolationItem(violation);
+  const canOpenSource =
+    (source.kind === "inquiry" && source.id != null && Boolean(onViewInquiry)) ||
+    (source.kind === "so" && source.id != null && Boolean(onViewSO));
+  const handleOpenSource = () => {
+    if (source.kind === "inquiry" && source.id != null) {
+      onViewInquiry?.(source.id);
+    } else if (source.kind === "so" && source.id != null) {
+      onViewSO?.(source.id);
+    }
+  };
+  const lineIdValue = source.kind === "inquiry"
+    ? (violation.InquiryItemID ? `#${violation.InquiryItemID}` : "Line N/A")
+    : (violation.SoTyreID ? `#${violation.SoTyreID}` : "Line N/A");
 
   return (
     <section className="info-panel panel panel-strong">
       <div className="panel-header violation-card-header">
         <div>
-          <h2>Order &amp; Inventory Line Item Context</h2>
-          <p className="secondary-text">Detailed transactional link to the underlying sales order and product record.</p>
+          <h2>{source.kind === "inquiry" ? "Inquiry & Inventory Line Item Context" : "Order & Inventory Line Item Context"}</h2>
+          <p className="secondary-text">
+            Detailed transactional link to the underlying {source.kind === "inquiry" ? "inquiry" : "sales order"} and product record.
+          </p>
         </div>
-        {onViewSO && (
+        {canOpenSource && (
           <button
             type="button"
             className="secondary-action"
-            onClick={() => onViewSO(violation.SoID)}
+            onClick={handleOpenSource}
           >
-            <span>Open Sales Order #{violation.SoID}</span>
+            <span>{source.openLabel}</span>
             <span className="violation-arrow-icon" aria-hidden="true">↗</span>
           </button>
         )}
@@ -40,20 +59,20 @@ export function ViolationSummaryCard({
         <div className="violation-context-row">
           <span className="violation-context-key">
             <span className="violation-context-key-icon" aria-hidden="true">📋</span>
-            Sales Order
+            {source.label}
           </span>
           <span className="violation-context-val">
-            {onViewSO ? (
+            {canOpenSource ? (
               <button
                 type="button"
                 className="violation-pill-link"
-                onClick={() => onViewSO(violation.SoID)}
+                onClick={handleOpenSource}
               >
-                <span>SO-#{violation.SoID}</span>
+                <span>{source.code}</span>
                 <span className="violation-arrow-icon" aria-hidden="true">↗</span>
               </button>
             ) : (
-              <span>SO-#{violation.SoID}</span>
+              <span>{source.code}</span>
             )}
           </span>
         </div>
@@ -61,21 +80,21 @@ export function ViolationSummaryCard({
         <div className="violation-context-row">
           <span className="violation-context-key">
             <span className="violation-context-key-icon" aria-hidden="true">🔢</span>
-            SO Line ID
+            {source.kind === "inquiry" ? "Inquiry Line ID" : "SO Line ID"}
           </span>
           <span className="violation-context-val">
-            {violation.SoTyreID ? `#${violation.SoTyreID}` : "Line N/A"}
+            {lineIdValue}
           </span>
         </div>
 
         <div className="violation-context-row">
           <span className="violation-context-key">
-            <span className="violation-context-key-icon" aria-hidden="true">🛞</span>
-            Tyre Master Record
+            <span className="violation-context-key-icon" aria-hidden="true">{item.icon}</span>
+            {item.label} Master Record
           </span>
-          <span className="violation-context-val" title={tyreDesc || undefined}>
-            <span>Tyre #{violation.TyreID}</span>
-            {tyreDesc ? <span className="secondary-text">({tyreDesc})</span> : null}
+          <span className="violation-context-val" title={item.subtitle || undefined}>
+            <span>{item.title}</span>
+            {item.subtitle ? <span className="secondary-text">({item.subtitle})</span> : null}
           </span>
         </div>
 

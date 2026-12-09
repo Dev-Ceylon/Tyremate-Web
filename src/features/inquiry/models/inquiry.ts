@@ -18,6 +18,7 @@ export interface InquiryTyreRecord extends InquiryTyrePayload {
   Size?: string
   Pattern?: string
   Brand?: string
+  DiscountOffered?: number | null
   AvailableQuantity?: number
   NeedToOrderQty?: number
 }
@@ -40,6 +41,7 @@ export interface InquiryBatteryRecord extends InquiryBatteryPayload {
   Application?: string
   Technology?: string
   PartNumber?: string
+  DiscountOffered?: number | null
   AvailableQuantity?: number
   NeedToOrderQty?: number
 }

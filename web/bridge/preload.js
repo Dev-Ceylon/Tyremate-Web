@@ -727,6 +727,7 @@ const api = {
 
   violations: {
     getBySoId: (soId) => ipcRenderer.invoke("violations:getBySoId", soId),
+    getByInquiryId: (inquiryId) => ipcRenderer.invoke("violations:getByInquiryId", inquiryId),
     getByTyreId: (soTyreId) => ipcRenderer.invoke("violations:getByTyreId", soTyreId),
     getAll: (filters) => ipcRenderer.invoke("violations:getAll", filters),
     getPending: () => ipcRenderer.invoke("violations:getPending"),

@@ -6,11 +6,33 @@ import { WALKIN_CUSTOMER_FIELDS } from "../../../shared/walkinCustomer/models/wa
 import { StatusBadge } from "../../../shared/ui/StatusBadge"
 import { LoadingState } from "../../../shared/ui/progress"
 import { LinkedSalesOrdersCard } from "../components/LinkedSalesOrdersCard"
+import { ViolationSection } from "../../violations/components/ViolationSection"
+import { violationService } from "../../violations/services/violationService"
+import { useToast } from "../../../shared/ui/toast/ToastProvider"
 
 export default function InquiryDetailsPage() {
   const navigate = useNavigate()
   const { hasPermission } = useAuthorization()
-  const { inquiry, loading, error } = useInquiryDetails()
+  const { showToast } = useToast()
+  const { inquiry, violations, loading, error, refresh } = useInquiryDetails()
+
+  const handleApproveViolation = async (violationId: number) => {
+    try {
+      await violationService.approve(violationId)
+      showToast({
+        variant: "success",
+        title: "Deviation approved",
+        message: `Policy deviation #${violationId} has been approved.`,
+      })
+      await refresh()
+    } catch (err) {
+      showToast({
+        variant: "error",
+        title: "Failed to approve deviation",
+        message: err instanceof Error ? err.message : "Unable to approve deviation.",
+      })
+    }
+  }
 
   if (!hasPermission("inquiry.view")) return <Navigate to="/inquiries" replace />
   if (loading) return <main className="app-shell"><LoadingState message="Loading inquiry details…" /></main>
@@ -195,7 +217,25 @@ export default function InquiryDetailsPage() {
                       <span className="font-medium">{specText}</span>
                     </td>
                     <td className="text-right">Rs {item.Price.toLocaleString()}</td>
-                    <td className="text-right">{item.Discount}%</td>
+                    <td className="text-right">
+                      <span
+                        className={
+                          item.DiscountOffered != null && Number(item.Discount) > Number(item.DiscountOffered)
+                            ? "error-text font-medium"
+                            : undefined
+                        }
+                        title={
+                          item.DiscountOffered != null
+                            ? `Max allowed discount: ${item.DiscountOffered}%`
+                            : undefined
+                        }
+                      >
+                        {item.Discount}%
+                      </span>
+                      {item.DiscountOffered != null && (
+                        <div className="secondary-text text-xs">Max: {item.DiscountOffered}%</div>
+                      )}
+                    </td>
                     <td className="text-right font-bold">{item.Qty}</td>
                     <td className="text-right">{available}</td>
                     <td className="text-right">
@@ -214,6 +254,14 @@ export default function InquiryDetailsPage() {
           </table>
         </div>
       </section>
+
+      <PermissionGate permission="violations.view">
+        <ViolationSection
+          violations={violations}
+          onApprove={handleApproveViolation}
+          onViewDetails={(violationId) => navigate(`/deviations/${violationId}`)}
+        />
+      </PermissionGate>
 
       <PermissionGate permission="so.view">
         <LinkedSalesOrdersCard inquiryId={inquiry.InquiryID} />

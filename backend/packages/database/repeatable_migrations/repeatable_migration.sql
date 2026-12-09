@@ -7,18 +7,25 @@ ALTER TABLE CustomerM ADD COLUMN CreditPeriodDays INTEGER NOT NULL DEFAULT 0 CHE
 ALTER TABLE CustomerM ADD COLUMN CreditHold INTEGER NOT NULL DEFAULT 0 CHECK (CreditHold IN (0, 1));
 ALTER TABLE CustomerM ADD COLUMN CreditHoldReason TEXT;
 
--- 2. Backfill SOPolicyViolation.CustomerID and rebuild SOPolicyViolation with nullable TyreID
---    so order-level credit breaches (Tyre & Battery SOs) unify cleanly in the deviations queue.
+-- 2. Backfill SOPolicyViolation columns (CustomerID, InquiryID, InquiryItemID, BatteryID)
+--    and rebuild SOPolicyViolation with nullable SoID & TyreID so order-level credit breaches
+--    and inquiry discount violations (Tyres & Batteries) unify cleanly in the deviations queue.
 ALTER TABLE SOPolicyViolation ADD COLUMN CustomerID INTEGER;
+ALTER TABLE SOPolicyViolation ADD COLUMN InquiryID INTEGER;
+ALTER TABLE SOPolicyViolation ADD COLUMN InquiryItemID INTEGER;
+ALTER TABLE SOPolicyViolation ADD COLUMN BatteryID INTEGER;
 
 DROP TABLE IF EXISTS SOPolicyViolationDOT_migrated;
 DROP TABLE IF EXISTS SOPolicyViolation_migrated;
 
 CREATE TABLE SOPolicyViolation_migrated (
   Id INTEGER PRIMARY KEY AUTOINCREMENT,
-  SoID INTEGER NOT NULL,
+  SoID INTEGER,
   SoTyreID INTEGER,
+  InquiryID INTEGER,
+  InquiryItemID INTEGER,
   TyreID INTEGER,
+  BatteryID INTEGER,
   CustomerID INTEGER,
   ViolationTypeCode TEXT NOT NULL,
   Qty INTEGER NOT NULL DEFAULT 1,
@@ -36,12 +43,14 @@ CREATE TABLE SOPolicyViolation_migrated (
 );
 
 INSERT INTO SOPolicyViolation_migrated (
-  Id, SoID, SoTyreID, TyreID, CustomerID, ViolationTypeCode, Qty, Price,
+  Id, SoID, SoTyreID, InquiryID, InquiryItemID, TyreID, BatteryID, CustomerID,
+  ViolationTypeCode, Qty, Price,
   MaxDiscountAllowed, AppliedDiscount, DiscountExcess, Details,
   IsApproved, ApproveNote, ApprovedBy, ApprovedDateTime, ResponsibleUser, CreatedDateTime
 )
 SELECT
-  Id, SoID, SoTyreID, TyreID, CustomerID, ViolationTypeCode, Qty, Price,
+  Id, SoID, SoTyreID, InquiryID, InquiryItemID, TyreID, BatteryID, CustomerID,
+  ViolationTypeCode, Qty, Price,
   MaxDiscountAllowed, AppliedDiscount, DiscountExcess, Details,
   IsApproved, ApproveNote, ApprovedBy, ApprovedDateTime, ResponsibleUser, CreatedDateTime
 FROM SOPolicyViolation;
@@ -74,8 +83,10 @@ ALTER TABLE SOPolicyViolation_migrated RENAME TO SOPolicyViolation;
 ALTER TABLE SOPolicyViolationDOT_migrated RENAME TO SOPolicyViolationDOT;
 
 CREATE INDEX IF NOT EXISTS idx_so_policy_violation_soid ON SOPolicyViolation (SoID);
+CREATE INDEX IF NOT EXISTS idx_so_policy_violation_inquiry ON SOPolicyViolation (InquiryID);
 CREATE INDEX IF NOT EXISTS idx_so_policy_violation_type ON SOPolicyViolation (ViolationTypeCode);
 CREATE INDEX IF NOT EXISTS idx_so_policy_violation_tyre ON SOPolicyViolation (TyreID);
+CREATE INDEX IF NOT EXISTS idx_so_policy_violation_battery ON SOPolicyViolation (BatteryID);
 CREATE INDEX IF NOT EXISTS idx_so_policy_violation_customer ON SOPolicyViolation (CustomerID);
 CREATE INDEX IF NOT EXISTS idx_so_policy_violation_dot_parent ON SOPolicyViolationDOT (PolicyViolationID);
 CREATE INDEX IF NOT EXISTS idx_so_policy_violation_dot_batch ON SOPolicyViolationDOT (StorageManagerBatchID);

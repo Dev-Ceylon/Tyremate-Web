@@ -1,6 +1,7 @@
 import { StatusBadge } from "../../../shared/ui/StatusBadge";
 import { formatMoney } from "../../../shared/utils/formatters";
 import { VIOLATION_TYPE_CODES, VIOLATION_TYPE_NAMES, VIOLATION_TYPE_LABELS } from "../constants/violationConstants";
+import { getViolationItem } from "../utils/violationDisplay";
 import type { ViolationGroup } from "../models/violation";
 
 const OVMAX_CODE = VIOLATION_TYPE_CODES.OVER_MAX_DISCOUNT;
@@ -25,12 +26,14 @@ function renderDiscountViolations(violations: ViolationGroup[], onApprove: (id: 
         </h3>
       </div>
       <div className="violation-list">
-        {discountViolations.map((violation) => (
+        {discountViolations.map((violation) => {
+          const item = getViolationItem(violation);
+          return (
           <div key={violation.Id} className="violation-item">
             <div className="violation-header">
               <div className="violation-info">
                 <span className={`violation-type-badge ${OVMAX_CODE}`}>{VIOLATION_TYPE_LABELS[OVMAX_CODE]}</span>
-                <span className="violation-tyre">Tyre #{violation.TyreID}</span>
+                <span className="violation-tyre">{item.title}</span>
                 <span className="violation-qty">Qty: {violation.Qty}</span>
                 <span className="violation-price">{formatMoney(violation.Price)}</span>
               </div>
@@ -95,7 +98,8 @@ function renderDiscountViolations(violations: ViolationGroup[], onApprove: (id: 
               </button>
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>
     </section>
   );
@@ -114,12 +118,14 @@ function renderFSFOViolations(violations: ViolationGroup[], onApprove: (id: numb
         </h3>
       </div>
       <div className="violation-list">
-        {fsfoViolations.map((violation) => (
+        {fsfoViolations.map((violation) => {
+          const item = getViolationItem(violation);
+          return (
           <div key={violation.Id} className="violation-item">
             <div className="violation-header">
               <div className="violation-info">
                 <span className={`violation-type-badge ${FSFO_CODE}`}>{VIOLATION_TYPE_LABELS[FSFO_CODE]}</span>
-                <span className="violation-tyre">Tyre #{violation.TyreID}</span>
+                <span className="violation-tyre">{item.title}</span>
                 <span className="violation-qty">Qty: {violation.Qty}</span>
                 <span className="violation-price">{formatMoney(violation.Price)}</span>
               </div>
@@ -201,7 +207,8 @@ function renderFSFOViolations(violations: ViolationGroup[], onApprove: (id: numb
               </button>
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>
     </section>
   );

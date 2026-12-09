@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { StatusBadge } from "../../../shared/ui/StatusBadge";
 import { formatMoney } from "../../../shared/utils/formatters";
+import { getViolationItem } from "../utils/violationDisplay";
 import type { ViolationGroup } from "../models/violation";
 
 interface ViolationListProps {
@@ -55,7 +56,7 @@ export function ViolationList({ violations, onApprove, onViewDetails }: Violatio
                 </td>
                 <td>
                   <div>
-                    <span className="font-medium">{violation.TyreID}</span>
+                    <span className="font-medium">{getViolationItem(violation).title}</span>
                     <div className="secondary-text">{formatMoney(violation.Price)}</div>
                   </div>
                 </td>

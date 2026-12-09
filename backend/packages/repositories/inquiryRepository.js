@@ -49,6 +49,7 @@ exports.getInquiryTyresByInquiryId = (inquiryId) => {
       t.Size, 
       t.Pattern, 
       t.Brand,
+      t.DiscountOffered,
       COALESCE(stock.AvailableQuantity, 0) AS AvailableQuantity
     FROM InquiryTyres it
     INNER JOIN TyreM t ON t.Id = it.TyreID

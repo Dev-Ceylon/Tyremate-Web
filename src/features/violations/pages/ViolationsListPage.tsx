@@ -29,7 +29,7 @@ export function ViolationsListPage() {
           <div>
             <p className="eyebrow">Policy Deviations</p>
             <h1>All Deviations</h1>
-            <p className="hero-text">View and manage all policy deviations across sales orders.</p>
+            <p className="hero-text">View and manage all policy deviations across sales orders and inquiries.</p>
           </div>
         </section>
         <section className="table-panel panel panel-strong">
@@ -96,7 +96,7 @@ export function ViolationsListPage() {
             <input
               id="search"
               type="text"
-              placeholder="Search by type, tyre, SO, details..."
+              placeholder="Search by type, item, SO, Inquiry, details..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="text-input filter-min-280"

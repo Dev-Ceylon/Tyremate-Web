@@ -942,6 +942,7 @@ declare global {
 
       violations: {
         getBySoId: (soId: number) => Promise<any[]>
+        getByInquiryId: (inquiryId: number) => Promise<any[]>
         getByTyreId: (soTyreId: number) => Promise<any[]>
         getAll: (filters?: any) => Promise<any[]>
         getPending: () => Promise<any[]>

@@ -5,6 +5,7 @@ import { ViolationFSFOTable } from "../components/ViolationFSFOTable";
 import { ViolationDiscountDetails } from "../components/ViolationDiscountDetails";
 import { ViolationAdditionalDetails } from "../components/ViolationAdditionalDetails";
 import { ViolationActionsSidebar } from "../components/ViolationActionsSidebar";
+import { getViolationItem, getViolationSource } from "../utils/violationDisplay";
 
 export function ViolationDetailPage() {
   const {
@@ -70,7 +71,8 @@ export function ViolationDetailPage() {
     return "pending" as const;
   };
 
-  const tyreDesc = [violation.TyreSize, violation.TyrePattern].filter(Boolean).join(" - ");
+  const source = getViolationSource(violation);
+  const item = getViolationItem(violation);
 
   return (
     <main className="app-shell">
@@ -89,7 +91,7 @@ export function ViolationDetailPage() {
               </div>
             </div>
             <p className="hero-text">
-              {violationTypeName} &bull; Sales Order #{violation.SoID} &bull; Recorded on {formatDate(violation.CreatedDateTime)}
+              {violationTypeName} &bull; {source.label} {source.id ? `#${source.id}` : "—"} &bull; Recorded on {formatDate(violation.CreatedDateTime)}
             </p>
           </div>
 
@@ -117,15 +119,17 @@ export function ViolationDetailPage() {
               </div>
             )}
             <div className="violation-nav-btn-group">
-              <button
-                type="button"
-                className="secondary-action violation-btn-nav"
-                onClick={() => navigate(`/sales-orders/${violation.SoID}`)}
-                title={`Open Sales Order #${violation.SoID}`}
-              >
-                <span>Open Order #{violation.SoID}</span>
-                <span className="violation-arrow-icon" aria-hidden="true">↗</span>
-              </button>
+              {source.path && (
+                <button
+                  type="button"
+                  className="secondary-action violation-btn-nav"
+                  onClick={() => navigate(source.path!)}
+                  title={source.openLabel}
+                >
+                  <span>{source.shortOpenLabel}</span>
+                  <span className="violation-arrow-icon" aria-hidden="true">↗</span>
+                </button>
+              )}
               <button
                 type="button"
                 className="secondary-action violation-btn-nav"
@@ -142,31 +146,37 @@ export function ViolationDetailPage() {
           <div className="violation-stat-tile">
             <div className="violation-tile-header">
               <span className="violation-tile-icon" aria-hidden="true">📋</span>
-              <span className="violation-tile-label">Sales Order</span>
+              <span className="violation-tile-label">{source.label}</span>
             </div>
             <div className="violation-tile-value">
-              <button
-                type="button"
-                className="violation-pill-link"
-                onClick={() => navigate(`/sales-orders/${violation.SoID}`)}
-                title={`Open Sales Order #${violation.SoID}`}
-              >
-                <span>SO-#{violation.SoID}</span>
-                <span className="violation-arrow-icon" aria-hidden="true">↗</span>
-              </button>
+              {source.path ? (
+                <button
+                  type="button"
+                  className="violation-pill-link"
+                  onClick={() => navigate(source.path!)}
+                  title={source.openLabel}
+                >
+                  <span>{source.code}</span>
+                  <span className="violation-arrow-icon" aria-hidden="true">↗</span>
+                </button>
+              ) : (
+                <span>{source.code}</span>
+              )}
             </div>
-            <span className="violation-tile-hint">Order #{violation.SoID}</span>
+            <span className="violation-tile-hint">
+              {source.id ? `${source.label} #${source.id}` : "Reference"}
+            </span>
           </div>
 
           <div className="violation-stat-tile">
             <div className="violation-tile-header">
-              <span className="violation-tile-icon" aria-hidden="true">🛞</span>
+              <span className="violation-tile-icon" aria-hidden="true">{item.icon}</span>
               <span className="violation-tile-label">Affected Item</span>
             </div>
-            <div className="violation-tile-value" title={tyreDesc || undefined}>
-              Tyre #{violation.TyreID}
+            <div className="violation-tile-value" title={item.subtitle || undefined}>
+              {item.title}
             </div>
-            <span className="violation-tile-hint">{tyreDesc || "Tyre Record"}</span>
+            <span className="violation-tile-hint">{item.subtitle}</span>
           </div>
 
           <div className="violation-stat-tile">
@@ -284,13 +294,14 @@ export function ViolationDetailPage() {
             />
           )}
 
-          {/* Transactional Order Context */}
+          {/* Transactional Order / Inquiry Context */}
           <ViolationSummaryCard
             violation={violation}
             totalValue={totalValue}
             formatMoney={formatMoney}
             formatDate={formatDate}
             onViewSO={(soId) => navigate(`/sales-orders/${soId}`)}
+            onViewInquiry={(inquiryId) => navigate(`/inquiries/${inquiryId}`)}
           />
 
           {/* Audit History & Timeline */}

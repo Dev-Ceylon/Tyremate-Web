@@ -4,7 +4,10 @@ const VIOLATION_COLUMNS = `
   v.Id,
   v.SoID,
   v.SoTyreID,
+  v.InquiryID,
+  v.InquiryItemID,
   v.TyreID,
+  v.BatteryID,
   v.CustomerID,
   v.ViolationTypeCode,
   vt.ViolationTypeName,
@@ -20,8 +23,13 @@ const VIOLATION_COLUMNS = `
   v.ApprovedDateTime,
   v.ResponsibleUser,
   v.CreatedDateTime,
+  t.Brand AS TyreBrand,
   t.Size AS TyreSize,
   t.Pattern AS TyrePattern,
+  b.Brand AS BatteryBrand,
+  b.Model AS BatteryModel,
+  b.Capacity AS BatteryCapacity,
+  b.Voltage AS BatteryVoltage,
   c.Name AS CustomerName,
   c.CustomerCode AS CustomerCode
 `
@@ -42,6 +50,7 @@ const selectSOPolicyViolations = `
   FROM SOPolicyViolation v
   LEFT JOIN PolicyViolationTypeM vt ON vt.ViolationTypeCode = v.ViolationTypeCode
   LEFT JOIN TyreM t ON t.Id = v.TyreID
+  LEFT JOIN BatteryM b ON b.Id = v.BatteryID
   LEFT JOIN CustomerM c ON c.CustomerID = v.CustomerID
 `
 
@@ -71,7 +80,10 @@ exports.insertSOPolicyViolation = (violation) => {
       INSERT INTO SOPolicyViolation (
         SoID,
         SoTyreID,
+        InquiryID,
+        InquiryItemID,
         TyreID,
+        BatteryID,
         CustomerID,
         ViolationTypeCode,
         Qty,
@@ -86,12 +98,15 @@ exports.insertSOPolicyViolation = (violation) => {
         ApprovedDateTime,
         ResponsibleUser
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `)
     .run(
-      violation.SoID,
+      violation.SoID ?? null,
       violation.SoTyreID ?? null,
+      violation.InquiryID ?? null,
+      violation.InquiryItemID ?? null,
       violation.TyreID ?? null,
+      violation.BatteryID ?? null,
       violation.CustomerID ?? null,
       violation.ViolationTypeCode,
       violation.Qty ?? 1,
@@ -182,6 +197,29 @@ exports.getSOPolicyViolationsBySoId = (soId) => {
       `)
       .all(soId)
   )
+}
+
+exports.getSOPolicyViolationsByInquiryId = (inquiryId) => {
+  return withDots(
+    db
+      .prepare(`
+        ${selectSOPolicyViolations}
+        WHERE v.InquiryID = ?
+        ORDER BY v.Id DESC
+      `)
+      .all(inquiryId)
+  )
+}
+
+exports.deletePendingInquiryViolations = (inquiryId, violationTypeCode = null) => {
+  if (violationTypeCode) {
+    return db
+      .prepare("DELETE FROM SOPolicyViolation WHERE InquiryID = ? AND IsApproved = 0 AND ViolationTypeCode = ?")
+      .run(inquiryId, violationTypeCode)
+  }
+  return db
+    .prepare("DELETE FROM SOPolicyViolation WHERE InquiryID = ? AND IsApproved = 0")
+    .run(inquiryId)
 }
 
 exports.getSOPolicyViolationsByTyreId = (tyreId) => {
