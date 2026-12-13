@@ -608,6 +608,44 @@ describe.each(drivers)("Inquiry Max Discount & Violation Detection ($name)", ({ 
     expect(finalInqListRow?.PendingDeliveryCount).toBe(0)
     expect(finalInqListRow?.CompletedDeliveryCount).toBe(1)
 
+    // Still partial (2/3 delivered): SO and Inquiry cannot be marked completed yet
+    await expect(backend.invoke("so:complete", soResult.so.SoID)).rejects.toThrow(
+      /must be delivered and completed/i,
+    )
+    expect((await backend.invoke("inquiries:getById", inq.InquiryID)).IsCompleted).toBe(0)
+
+    // Deliver remaining 1 unit -> Delivery #2 starts incomplete (IsCompleted = 0)
+    const secondDelivery = await backend.invoke("so:recordDelivery", soResult.so.SoID, {
+      DeliveryDate: "2026-12-15",
+      Lines: [
+        {
+          SoTyreStorageAllocationID: progressBefore.Allocations[0].AllocationID,
+          Qty: 1,
+        },
+      ],
+    })
+    expect(secondDelivery.IsCompleted).toBe(0)
+    expect(secondDelivery.Progress.IsFullyDelivered).toBe(false)
+
+    // Still cannot complete SO while Delivery #2 is pending sales rep completion
+    await expect(backend.invoke("so:complete", soResult.so.SoID)).rejects.toThrow(
+      /must be delivered and completed/i,
+    )
+
+    // Sales rep completes Delivery #2 -> now all 3 units are delivered & completed
+    await backend.login("salesrep", "1234")
+    await backend.invoke("inquiries:completeDelivery", inq.InquiryID, secondDelivery.ID)
+    await backend.login()
+
+    const fullProgress = await backend.invoke("so:getDeliveryProgress", soResult.so.SoID)
+    expect(fullProgress.IsFullyDelivered).toBe(true)
+    expect(fullProgress.Totals.DeliveredQty).toBe(3)
+
+    // Now SO completion succeeds and cascades to Inquiry
+    await backend.invoke("so:complete", soResult.so.SoID)
+    expect((await backend.invoke("so:getById", soResult.so.SoID)).IsCompleted).toBe(1)
+    expect((await backend.invoke("inquiries:getById", inq.InquiryID)).IsCompleted).toBe(1)
+
     // Standalone SO (no linked inquiry) still marks created deliveries completed immediately
     const standaloneSo = await backend.invoke("so:createWithAutoPO", {
       Date: "2026-12-14",

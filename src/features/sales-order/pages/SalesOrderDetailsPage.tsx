@@ -115,6 +115,7 @@ export default function SalesOrderDetailsPage() {
   } = useSalesOrderDetailsActions({
     order,
     deliveries,
+    deliveryProgress,
     makePayment,
     completeChequePayment,
     refreshOrder: refresh,

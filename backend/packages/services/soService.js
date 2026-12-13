@@ -97,6 +97,16 @@ const isSoLinkedToInquiry = (soId) => {
 const resolveAuditActorName = (ctx) =>
   ctx?.user?.displayName || ctx?.user?.username || ctx?.changedBy || null
 
+const assertLinkedInquiryDeliveryCompleted = (soId) => {
+  if (!isSoLinkedToInquiry(soId)) return
+  const progress = exports.getDeliveryProgress(soId)
+  if (progress.Lines.length > 0 && !progress.IsFullyDelivered) {
+    throw new Error(
+      `Cannot complete Sales Order: all ordered products must be delivered and completed by the sales representative first (${progress.Totals.DeliveredQty}/${progress.Totals.OrderedQty} delivered).`
+    )
+  }
+}
+
 const getDeliveryValue = (delivery) =>
   (delivery?.Lines ?? []).reduce((sum, line) => sum + (Number(line.Amount) || 0), 0)
 
@@ -842,9 +852,12 @@ exports.getDeliveryWarehouseDispatch = (soId, deliveryId) => {
 
 exports.createSO = (payload, ctx) => {
   const so = toSOPayload(payload, ctx)
-  const created = soRepo.createSO(so)
-
   const inquiryIds = collectInquiryIds(payload)
+  const created = soRepo.createSO({
+    ...so,
+    IsCompleted: inquiryIds.length > 0 ? 0 : so.IsCompleted,
+  })
+
   if (inquiryIds.length > 0) {
     inquirySoService.linkSoToInquiries(created.SoID, inquiryIds, ctx)
   }
@@ -1621,7 +1634,7 @@ exports.createSOWithAutoPO = (payload, ctx) => {
       Date: data.Date,
       Category: data.Category || "tyre",
       IsAdminApproved: data.IsAdminApproved,
-      IsCompleted: data.IsCompleted,
+      IsCompleted: inquiryIds.length > 0 ? 0 : data.IsCompleted,
       IsPaymentCompleted: isPaymentCompleted,
       SalesRepID: data.SalesRepID,
     })
@@ -2513,6 +2526,8 @@ exports.completeSO = (soId, ctx) => {
       throw new Error("SO not found");
     }
 
+    assertLinkedInquiryDeliveryCompleted(normalizedSoId);
+
     const before = exports.getSOById(normalizedSoId);
 
     const updated = soRepo.updateSO(normalizedSoId, {
@@ -2565,6 +2580,9 @@ exports.updateSO = (soId, payload, ctx) => {
   const normalizedId = normalizeSOId(soId)
   const before = exports.getSOById(normalizedId)
   const so = toSOPayload(payload, ctx)
+  if (so.IsCompleted === 1 && before?.IsCompleted !== 1) {
+    assertLinkedInquiryDeliveryCompleted(normalizedId)
+  }
   const updatedSO = soRepo.updateSO(normalizedId, so)
 
   if (!updatedSO) {
