@@ -405,4 +405,109 @@ describe.each(drivers)("Inquiry Max Discount & Violation Detection ($name)", ({ 
     const batSoApprovedViolations = await backend.invoke("violations:getBySoId", batSoApproved.so.SoID)
     expect(batSoApprovedViolations).toHaveLength(0)
   })
+
+  it("creates SO from Inquiry with zero initial deliveries or payments when TakeNowQty is omitted, then allows delivery from SO Details", async () => {
+    const backend = await boot()
+    await backend.login()
+
+    const branch = await backend.invoke("branches:create", {
+      BranchCode: "BR-INQ-DEL1",
+      BranchName: "Delivery Test Branch",
+    })
+    const locationTypes = await backend.invoke("storageLocationTypes:getAll")
+    const defaultType = locationTypes.find((lt: any) => lt.LocationTypeCode?.toLowerCase() === "df") || locationTypes[0]
+    const location = await backend.invoke("storageLocations:create", {
+      LocationCode: "LOC-INQ-DEL1",
+      LocationName: "Tyre Showroom",
+      BranchId: branch.Id,
+      LocationTypeId: defaultType.Id,
+      Capacity: 50,
+    })
+
+    const customer = await backend.invoke("customers:create", {
+      CustomerCode: "CUST-INQ-DEL1",
+      Name: "Lanka Deliveries Ltd",
+      Phone: "+94775551122",
+      Address: "50 Union Place, Colombo",
+    })
+
+    const tyre = await backend.invoke("tyres:create", {
+      Brand: "Dunlop",
+      Size: "195/65R15",
+      Pattern: "Enasave",
+      PurchasedPrice: 20000,
+      DiscountOffered: 10,
+      MRP_WithoutVAT: 26000,
+      MRP_WithVAT: 30680,
+      ActualSellingPrice: 28000,
+    })
+
+    await backend.invoke("storageManagers:create", {
+      TyreId: tyre.Id,
+      LocationID: location.Id,
+      Qty: 5,
+      DOT: "1225",
+    })
+
+    const inq = await backend.invoke("inquiries:create", {
+      Category: "tyre",
+      CustomerID: customer.CustomerID,
+      ReminderDate: "2026-12-25",
+      Notes: "Convert to SO without immediate delivery",
+      tyres: [{ TyreID: tyre.Id, Price: 28000, Discount: 5, Qty: 3 }],
+    })
+
+    // Convert inquiry without explicit TakeNowQty or Payment -> reserves stock, creates NO delivery or payment
+    const soResult = await backend.invoke("so:createWithAutoPO", {
+      Date: "2026-12-13",
+      Category: "tyre",
+      InquiryID: inq.InquiryID,
+      CustomerID: customer.CustomerID,
+      IsAdminApproved: 1,
+      IsCompleted: 0,
+      Lines: [
+        {
+          TyreID: tyre.Id,
+          Price: 28000,
+          MRP_WithVAT: 30680,
+          Discount: 5,
+          Allocations: [{ StorageManagerID: null, StorageManagerBatchID: null, Qty: 3 }],
+          NeedToOrderQty: 0,
+          IsAdminApproved: 0,
+        },
+      ],
+    })
+
+    expect(soResult.so.SoID).toBeDefined()
+    expect(soResult.delivery).toBeNull()
+
+    const deliveriesBefore = await backend.invoke("so:getDeliveries", soResult.so.SoID)
+    expect(deliveriesBefore).toHaveLength(0)
+
+    const soDetail = await backend.invoke("so:getById", soResult.so.SoID)
+    expect(soDetail.Payments ?? []).toHaveLength(0)
+
+    const progressBefore = await backend.invoke("so:getDeliveryProgress", soResult.so.SoID)
+    expect(progressBefore.Totals.DeliveredQty).toBe(0)
+    expect(progressBefore.Totals.RemainingCollectable).toBe(3)
+    expect(progressBefore.Allocations).toHaveLength(1)
+    expect(progressBefore.Allocations[0].Qty).toBe(3)
+
+    // Record delivery later from SO Details page
+    const recorded = await backend.invoke("so:recordDelivery", soResult.so.SoID, {
+      DeliveryDate: "2026-12-14",
+      Lines: [
+        {
+          SoTyreStorageAllocationID: progressBefore.Allocations[0].AllocationID,
+          Qty: 2,
+        },
+      ],
+    })
+    expect(recorded.ID).toBeDefined()
+    expect(recorded.Progress.Totals.DeliveredQty).toBe(2)
+    expect(recorded.Progress.Totals.RemainingToCollect).toBe(1)
+
+    const deliveriesAfter = await backend.invoke("so:getDeliveries", soResult.so.SoID)
+    expect(deliveriesAfter).toHaveLength(1)
+  })
 })

@@ -18,6 +18,7 @@ type QuantitySelectModalProps = {
   itemLabel?: string
   category?: SOCategory
   initialAllocations: StorageAllocationInput[]
+  hideTakeNow?: boolean
   onClose: () => void
   onConfirm: (allocations: StorageAllocationInput[]) => void
 }
@@ -48,6 +49,7 @@ export function QuantitySelectModal({
   itemLabel = "",
   category = "tyre",
   initialAllocations,
+  hideTakeNow = false,
   onClose,
   onConfirm,
 }: QuantitySelectModalProps) {
@@ -110,12 +112,14 @@ export function QuantitySelectModal({
         return `Quantity for batch ${renderDot(row)} exceeds its available stock (${row.availableQty})`
       }
 
-      const takeNow = toNonNegativeInt(row.takeNow)
-      if (Number.isNaN(takeNow)) {
-        return `Take now must be a whole number for batch ${renderDot(row)}`
-      }
-      if (takeNow > value) {
-        return `Take now for batch ${renderDot(row)} cannot exceed its allocated quantity (${value})`
+      if (!hideTakeNow) {
+        const takeNow = toNonNegativeInt(row.takeNow)
+        if (Number.isNaN(takeNow)) {
+          return `Take now must be a whole number for batch ${renderDot(row)}`
+        }
+        if (takeNow > value) {
+          return `Take now for batch ${renderDot(row)} cannot exceed its allocated quantity (${value})`
+        }
       }
     }
     if (allocatedTotal <= 0) {
@@ -129,7 +133,7 @@ export function QuantitySelectModal({
     for (const row of rows) {
       const value = toNonNegativeInt(row.allocated)
       if (value > 0) {
-        const takeNow = toNonNegativeInt(row.takeNow)
+        const takeNow = hideTakeNow ? 0 : toNonNegativeInt(row.takeNow)
         allocations.push({
           StorageManagerID: row.StorageManagerID,
           StorageManagerBatchID: row.StorageManagerBatchID,
@@ -189,7 +193,7 @@ export function QuantitySelectModal({
                     <th>Location</th>
                     <th>Available</th>
                     <th>Qty</th>
-                    <th>Take Now</th>
+                    {!hideTakeNow && <th>Take Now</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -227,6 +231,7 @@ export function QuantitySelectModal({
                           }
                         />
                       </td>
+                      {!hideTakeNow && (
                       <td>
                         <div className="stock-take-now-cell">
                           <input
@@ -259,12 +264,13 @@ export function QuantitySelectModal({
                           </div>
                         </div>
                       </td>
+                      )}
                     </tr>
                   ))}
                   {rows.length === 0 && (
                     <tr>
-                      <td colSpan={5} className="secondary-text">
-                        No stock batches found for this tyre.
+                      <td colSpan={hideTakeNow ? 4 : 5} className="secondary-text">
+                        No stock batches found for this {category === "battery" ? "battery" : "tyre"}.
                       </td>
                     </tr>
                   )}
@@ -287,16 +293,20 @@ export function QuantitySelectModal({
                   {allocatedTotal}
                 </strong>
               </div>
-              <div className="qty-manager-total-item">
-                <span className="qty-manager-total-label">Take Now</span>
-                <strong className="qty-manager-total-value">{takeNowTotal}</strong>
-              </div>
-              <div className="qty-manager-total-item">
-                <span className="qty-manager-total-label">Later</span>
-                <strong className="qty-manager-total-value">
-                  {Math.max(allocatedTotal - takeNowTotal, 0)}
-                </strong>
-              </div>
+              {!hideTakeNow && (
+                <>
+                  <div className="qty-manager-total-item">
+                    <span className="qty-manager-total-label">Take Now</span>
+                    <strong className="qty-manager-total-value">{takeNowTotal}</strong>
+                  </div>
+                  <div className="qty-manager-total-item">
+                    <span className="qty-manager-total-label">Later</span>
+                    <strong className="qty-manager-total-value">
+                      {Math.max(allocatedTotal - takeNowTotal, 0)}
+                    </strong>
+                  </div>
+                </>
+              )}
             </div>
 
             {rowError && <p className="text-danger">{rowError}</p>}

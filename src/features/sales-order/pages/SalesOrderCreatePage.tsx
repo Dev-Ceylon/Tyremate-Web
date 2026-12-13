@@ -101,7 +101,12 @@ export default function SalesOrderCreatePage() {
     handleSkipPayment,
     finishWithGatePassWithheld,
     handleIssueGatePassOverride,
-  } = useSalesOrderCreateWorkflow({ lines, totalAmount, submitOrder })
+  } = useSalesOrderCreateWorkflow({
+    lines,
+    totalAmount,
+    isFromInquiry: Boolean(inquiryId),
+    submitOrder,
+  })
   const paymentForm = useSalesOrderPaymentForm({ totalAmount: paymentTargetAmount })
 
   const handleCustomerCreated = useCallback(async (customer: CustomerRecord) => {
@@ -197,6 +202,7 @@ export default function SalesOrderCreatePage() {
             loadingBatteries,
             totalAmount,
             takingAmount,
+            isFromInquiry: Boolean(inquiryId),
             submitting: submitting || initializing,
             walkinCustomerErrors,
             creditEvaluation,
@@ -275,6 +281,7 @@ export default function SalesOrderCreatePage() {
           itemId={managedItemId}
           itemLabel={managedItemId !== null ? getItemLabel(managedItemId) : ""}
           initialAllocations={managedLine?.Allocations ?? []}
+          hideTakeNow={Boolean(inquiryId)}
           onClose={handleManageClose}
           onConfirm={handleManageConfirm}
         />

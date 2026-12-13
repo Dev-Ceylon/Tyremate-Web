@@ -1857,7 +1857,10 @@ exports.createSOWithAutoPO = (payload, ctx) => {
         }
 
         const collectableQty = createdAllocations.reduce((sum, allocation) => sum + allocation.Qty, 0)
-        const takeNowQty = line.TakeNowQty === null ? collectableQty : line.TakeNowQty
+        const takeNowQty =
+          line.TakeNowQty === null
+            ? (inquiryIds.length > 0 ? 0 : collectableQty)
+            : line.TakeNowQty
 
         if (takeNowQty > collectableQty) {
           throw new Error(
@@ -2140,9 +2143,13 @@ exports.createSOWithAutoPO = (payload, ctx) => {
       }
 
       // Take-now: null means "auto" (everything fulfilled from stock leaves at
-      // creation); anything to-order stays reserved for a later hand-over.
+      // creation for direct SOs; 0 for inquiry-linked SOs so deliveries happen
+      // from the SO details page).
       const collectableQty = createdAllocations.reduce((sum, allocation) => sum + allocation.Qty, 0)
-      const takeNowQty = line.TakeNowQty === null ? collectableQty : line.TakeNowQty
+      const takeNowQty =
+        line.TakeNowQty === null
+          ? (inquiryIds.length > 0 ? 0 : collectableQty)
+          : line.TakeNowQty
 
       if (takeNowQty > collectableQty) {
         throw new Error(

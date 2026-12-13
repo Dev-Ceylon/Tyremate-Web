@@ -92,6 +92,7 @@ const createInitialState = (): SalesOrderFormState => ({
 export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
   const onError = options?.onError
   const inquiryId = options?.inquiryId ?? null
+  const isFromInquiry = Boolean(inquiryId)
   const [formData, setFormData] = useState<SalesOrderFormState>(createInitialState)
   const [lines, setLines] = useState<SalesOrderLineForm[]>([createEmptyLine()])
   const [customers, setCustomers] = useState<CustomerRecord[]>([])
@@ -191,7 +192,7 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
               Allocations: [{ StorageManagerID: null, StorageManagerBatchID: null, Qty: qty }],
               AllocationsVersion: 0,
               NeedToOrderQty: needToOrderQty,
-              TakeNowQty: Math.max(0, qty - needToOrderQty),
+              TakeNowQty: 0,
               LineTotal: null,
             }
           })
@@ -226,7 +227,7 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
               Allocations: [{ StorageManagerID: null, StorageManagerBatchID: null, Qty: qty }],
               AllocationsVersion: 0,
               NeedToOrderQty: needToOrderQty,
-              TakeNowQty: Math.max(0, qty - needToOrderQty),
+              TakeNowQty: 0,
               LineTotal: null,
             }
           })
@@ -410,11 +411,11 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
           ApprovedInquiryDiscount:
             tyreId !== "" ? (approvedDiscountByTyreId[Number(tyreId)] ?? null) : null,
           NeedToOrderQty: needToOrderQty,
-          TakeNowQty: Math.max(0, line.Qty - needToOrderQty),
+          TakeNowQty: isFromInquiry ? 0 : Math.max(0, line.Qty - needToOrderQty),
         }
       }),
     )
-  }, [tyres, approvedDiscountByTyreId])
+  }, [tyres, approvedDiscountByTyreId, isFromInquiry])
 
   const setLineBattery = useCallback((rowId: number, batteryId: number | "") => {
     const selectedBattery =
@@ -444,11 +445,11 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
           ApprovedInquiryDiscount:
             batteryId !== "" ? (approvedDiscountByBatteryId[Number(batteryId)] ?? null) : null,
           NeedToOrderQty: needToOrderQty,
-          TakeNowQty: Math.max(0, line.Qty - needToOrderQty),
+          TakeNowQty: isFromInquiry ? 0 : Math.max(0, line.Qty - needToOrderQty),
         }
       }),
     )
-  }, [batteries, approvedDiscountByBatteryId])
+  }, [batteries, approvedDiscountByBatteryId, isFromInquiry])
 
   const onChangeLineQty = useCallback((rowId: number, value: number) => {
     setLines((prev) =>
@@ -467,11 +468,11 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
           Qty: value,
           Allocations: [{ StorageManagerID: null, StorageManagerBatchID: null, Qty: value }],
           NeedToOrderQty: needToOrderQty,
-          TakeNowQty: Math.max(0, value - needToOrderQty),
+          TakeNowQty: isFromInquiry ? 0 : Math.max(0, value - needToOrderQty),
         }
       }),
     )
-  }, [tyres, batteries, formData.Category])
+  }, [tyres, batteries, formData.Category, isFromInquiry])
 
   // Commits explicit lot quantities picked in the Quantity Manager. Qty always
   // equals the sum of the allocation quantities and, once committed, the Qty
@@ -498,16 +499,18 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
 
           return {
             ...line,
-            Allocations: allocations,
+            Allocations: isFromInquiry
+              ? allocations.map((allocation) => ({ ...allocation, TakeNowQty: 0 }))
+              : allocations,
             Qty: total,
             AllocationsVersion: line.AllocationsVersion + 1,
             NeedToOrderQty: needToOrderQty,
-            TakeNowQty: Math.min(takeNowTotal, collectable),
+            TakeNowQty: isFromInquiry ? 0 : Math.min(takeNowTotal, collectable),
           }
         }),
       )
     },
-    [tyres, batteries, formData.Category],
+    [tyres, batteries, formData.Category, isFromInquiry],
   )
 
   // Editing the line-level Take Now redistributes the take-now across the
@@ -561,7 +564,7 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
             MaxDiscount: maxDiscount,
             ApprovedInquiryDiscount: approvedInquiryDiscount,
             NeedToOrderQty: needToOrderQty,
-            TakeNowQty: Math.max(0, line.Qty - needToOrderQty),
+            TakeNowQty: isFromInquiry ? 0 : Math.max(0, line.Qty - needToOrderQty),
           }
         })
       }
@@ -576,11 +579,11 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
           MaxDiscount: maxDiscount,
           ApprovedInquiryDiscount: approvedInquiryDiscount,
           NeedToOrderQty: needToOrderQty,
-          TakeNowQty: Math.max(0, 1 - needToOrderQty),
+          TakeNowQty: isFromInquiry ? 0 : Math.max(0, 1 - needToOrderQty),
         },
       ]
     })
-  }, [tyres, approvedDiscountByTyreId])
+  }, [tyres, approvedDiscountByTyreId, isFromInquiry])
 
   const selectBatteryForOrder = useCallback((batteryId: number) => {
     const selectedBattery = batteries.find((battery) => battery.Id === batteryId) ?? null
@@ -610,7 +613,7 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
             MaxDiscount: maxDiscount,
             ApprovedInquiryDiscount: approvedInquiryDiscount,
             NeedToOrderQty: needToOrderQty,
-            TakeNowQty: Math.max(0, line.Qty - needToOrderQty),
+            TakeNowQty: isFromInquiry ? 0 : Math.max(0, line.Qty - needToOrderQty),
           }
         })
       }
@@ -625,11 +628,11 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
           MaxDiscount: maxDiscount,
           ApprovedInquiryDiscount: approvedInquiryDiscount,
           NeedToOrderQty: needToOrderQty,
-          TakeNowQty: Math.max(0, 1 - needToOrderQty),
+          TakeNowQty: isFromInquiry ? 0 : Math.max(0, 1 - needToOrderQty),
         },
       ]
     })
-  }, [batteries, approvedDiscountByBatteryId])
+  }, [batteries, approvedDiscountByBatteryId, isFromInquiry])
 
   const totalAmount = useMemo(() => {
     return lines.reduce((sum, line) => sum + calculateLineTotal(line), 0)
@@ -724,20 +727,26 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
         const isAdminApproved = 1
         const isCompleted = isAdminApproved === 1 && lines.every((line) => line.NeedToOrderQty === 0) ? 1 : 0
 
-        const payloadLines = lines.map((line) => ({
-          ...(isBattery
-            ? { BatteryID: Number(line.BatteryID), TyreID: null }
-            : { TyreID: Number(line.TyreID), BatteryID: null }),
-          Price: line.Price,
-          MRP_WithVAT: line.MRP_WithVAT,
-          Discount: line.Discount,
-          Allocations: line.Allocations.length > 0
-            ? line.Allocations.map((allocation) => ({ ...allocation }))
-            : [{ StorageManagerID: null, StorageManagerBatchID: null, Qty: line.Qty }],
-          NeedToOrderQty: line.NeedToOrderQty,
-          TakeNowQty: line.TakeNowQty,
-          IsAdminApproved: 0,
-        }))
+        const payloadLines = lines.map((line) => {
+          const allocations = line.Allocations.length > 0
+            ? line.Allocations.map((allocation) =>
+                isFromInquiry ? { ...allocation, TakeNowQty: 0 } : { ...allocation },
+              )
+            : [{ StorageManagerID: null, StorageManagerBatchID: null, Qty: line.Qty, ...(isFromInquiry ? { TakeNowQty: 0 } : {}) }]
+
+          return {
+            ...(isBattery
+              ? { BatteryID: Number(line.BatteryID), TyreID: null }
+              : { TyreID: Number(line.TyreID), BatteryID: null }),
+            Price: line.Price,
+            MRP_WithVAT: line.MRP_WithVAT,
+            Discount: line.Discount,
+            Allocations: allocations,
+            NeedToOrderQty: line.NeedToOrderQty,
+            TakeNowQty: isFromInquiry ? 0 : line.TakeNowQty,
+            IsAdminApproved: 0,
+          }
+        })
 
         const isWalkin = formData.CustomerMode === "walkin"
 
@@ -757,8 +766,8 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
           IsAdminApproved: isAdminApproved,
           IsCompleted: isCompleted,
           Lines: payloadLines,
-          Payment: payment,
-          UpfrontPaymentAmount: submitOptions?.upfrontPaymentAmount,
+          Payment: isFromInquiry ? undefined : payment,
+          UpfrontPaymentAmount: isFromInquiry ? undefined : submitOptions?.upfrontPaymentAmount,
           CreditOverride:
             !isWalkin && creditOverride.approved
               ? { approved: true, reason: creditOverride.reason.trim() }
@@ -786,7 +795,7 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
         setSubmitting(false)
       }
     },
-    [formData, lines, creditOverride, onError, resetForm, validate, inquiryId],
+    [formData, isFromInquiry, lines, creditOverride, onError, resetForm, validate, inquiryId],
   )
 
   const handleSubmit = useCallback(
