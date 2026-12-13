@@ -531,8 +531,12 @@ describe.each(drivers)("Inquiry Max Discount & Violation Detection ($name)", ({ 
       ],
     })
     expect(recorded.ID).toBeDefined()
-    expect(recorded.Progress.Totals.DeliveredQty).toBe(2)
-    expect(recorded.Progress.Totals.RemainingToCollect).toBe(1)
+    // For inquiry-linked SOs, delivery status remains pending (not delivered) until completed by sales rep
+    expect(recorded.Progress.Totals.DeliveredQty).toBe(0)
+    expect(recorded.Progress.Totals.PendingDeliveryQty).toBe(2)
+    expect(recorded.Progress.Totals.RemainingToCollect).toBe(3)
+    expect(recorded.Progress.Totals.RemainingCollectable).toBe(1)
+    expect(recorded.Progress.IsFullyDelivered).toBe(false)
 
     const deliveriesAfter = await backend.invoke("so:getDeliveries", soResult.so.SoID)
     expect(deliveriesAfter).toHaveLength(1)
@@ -590,6 +594,13 @@ describe.each(drivers)("Inquiry Max Discount & Violation Detection ($name)", ({ 
     await backend.login()
     const deliveriesCompleted = await backend.invoke("so:getDeliveries", soResult.so.SoID)
     expect(deliveriesCompleted[0].IsCompleted).toBe(1)
+
+    const progressAfterComplete = await backend.invoke("so:getDeliveryProgress", soResult.so.SoID)
+    expect(progressAfterComplete.Totals.DeliveredQty).toBe(2)
+    expect(progressAfterComplete.Totals.PendingDeliveryQty).toBe(0)
+    expect(progressAfterComplete.Totals.RemainingToCollect).toBe(1)
+    expect(progressAfterComplete.Totals.RemainingCollectable).toBe(1)
+    expect(progressAfterComplete.IsFullyDelivered).toBe(false)
 
     const finalInqListRow = (await backend.invoke("inquiries:getAll")).find(
       (row: any) => row.InquiryID === inq.InquiryID,

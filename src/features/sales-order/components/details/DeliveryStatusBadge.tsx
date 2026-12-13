@@ -12,8 +12,16 @@ type DeliveryStatusBadgeProps = {
 export function DeliveryStatusBadge({ progress }: DeliveryStatusBadgeProps) {
   if (!progress) return null
 
+  const pendingQty = progress.Totals.PendingDeliveryQty ?? 0
+
   if (progress.IsFullyDelivered) {
     return <StatusBadge label="Delivered" tone="completed" />
+  }
+  if (pendingQty > 0 && progress.Totals.DeliveredQty > 0) {
+    return <StatusBadge label="Partially Delivered (Pending Completion)" tone="arrived" />
+  }
+  if (pendingQty > 0) {
+    return <StatusBadge label="Pending Completion" tone="pending" />
   }
   if (progress.Totals.DeliveredQty > 0 && progress.Totals.RemainingCollectable > 0) {
     return <StatusBadge label="Partially Delivered (Ready to Collect)" tone="arrived" />

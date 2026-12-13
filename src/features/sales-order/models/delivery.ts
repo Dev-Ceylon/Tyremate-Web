@@ -17,6 +17,7 @@ export type SoDeliveryAllocation = {
   Discount?: number
   Qty: number
   DeliveredQty: number
+  PendingDeliveryQty?: number
   RemainingQty: number
 }
 
@@ -35,6 +36,7 @@ export type SoDeliveryProgressLine = {
   Voltage?: string
   OrderedQty: number
   DeliveredQty: number
+  PendingDeliveryQty?: number
   RemainingToCollect: number
   AllocatedQty: number
   RemainingCollectable: number
@@ -46,6 +48,7 @@ export type SoDeliveryProgressLine = {
 export type SoDeliveryProgressTotals = {
   OrderedQty: number
   DeliveredQty: number
+  PendingDeliveryQty?: number
   RemainingToCollect: number
   RemainingCollectable: number
   ToOrderQty: number

@@ -889,17 +889,20 @@ exports.getDeliveryProgress = (soId) => {
     ? soBatteryAllocationRepo.getAllocationsBySoId(normalizedSoId)
     : soAllocationRepo.getAllocationsBySoId(normalizedSoId)
 
-  const deliveredByAllocation = new Map(
+  const deliverySummaryByAllocation = new Map(
     soDeliveryLineRepo
       .getAllocationDeliverySummary(normalizedSoId)
-      .map((row) => [row.AllocationID, row.DeliveredQty])
+      .map((row) => [row.AllocationID, row])
   )
 
   const allocationsByLineId = new Map()
 
   const allocationDetails = allocations.map((allocation) => {
-    const deliveredQty = deliveredByAllocation.get(allocation.AllocationID) || 0
-    const remainingQty = Math.max(0, allocation.Qty - deliveredQty)
+    const summary = deliverySummaryByAllocation.get(allocation.AllocationID)
+    const deliveredQty = summary?.DeliveredQty || 0
+    const pendingDeliveryQty = summary?.PendingDeliveryQty || 0
+    const allocatedDeliveryQty = summary?.AllocatedDeliveryQty ?? (deliveredQty + pendingDeliveryQty)
+    const remainingQty = Math.max(0, allocation.Qty - allocatedDeliveryQty)
     const lineId = isBattery ? allocation.SoBatteryID : allocation.SoTyreID
 
     const detail = {
@@ -914,6 +917,7 @@ exports.getDeliveryProgress = (soId) => {
       Discount: allocation.Discount,
       Qty: allocation.Qty,
       DeliveredQty: deliveredQty,
+      PendingDeliveryQty: pendingDeliveryQty,
       RemainingQty: remainingQty,
     }
 
@@ -933,6 +937,8 @@ exports.getDeliveryProgress = (soId) => {
     const lineAllocations = allocationsByLineId.get(line.ID) || []
     const allocatedQty = lineAllocations.reduce((sum, a) => sum + a.Qty, 0)
     const deliveredQty = lineAllocations.reduce((sum, a) => sum + a.DeliveredQty, 0)
+    const pendingDeliveryQty = lineAllocations.reduce((sum, a) => sum + (a.PendingDeliveryQty || 0), 0)
+    const allocatedDeliveryQty = deliveredQty + pendingDeliveryQty
 
     const remainingToOrder = Math.max(0, line.Qty - allocatedQty)
 
@@ -949,9 +955,10 @@ exports.getDeliveryProgress = (soId) => {
       Voltage: isBattery ? line.Voltage : null,
       OrderedQty: line.Qty,
       DeliveredQty: deliveredQty,
+      PendingDeliveryQty: pendingDeliveryQty,
       RemainingToCollect: Math.max(0, line.Qty - deliveredQty),
       AllocatedQty: allocatedQty,
-      RemainingCollectable: Math.max(0, allocatedQty - deliveredQty),
+      RemainingCollectable: Math.max(0, allocatedQty - allocatedDeliveryQty),
       ToOrderQty: Math.min(line.NeedToOrderQty, remainingToOrder),
       IsFullyDelivered: line.Qty > 0 && deliveredQty >= line.Qty,
       Allocations: lineAllocations,
@@ -962,6 +969,7 @@ exports.getDeliveryProgress = (soId) => {
     (acc, line) => {
       acc.OrderedQty += line.OrderedQty
       acc.DeliveredQty += line.DeliveredQty
+      acc.PendingDeliveryQty += line.PendingDeliveryQty
       acc.RemainingToCollect += line.RemainingToCollect
       acc.RemainingCollectable += line.RemainingCollectable
       acc.ToOrderQty += line.ToOrderQty
@@ -970,6 +978,7 @@ exports.getDeliveryProgress = (soId) => {
     {
       OrderedQty: 0,
       DeliveredQty: 0,
+      PendingDeliveryQty: 0,
       RemainingToCollect: 0,
       RemainingCollectable: 0,
       ToOrderQty: 0,
@@ -1187,10 +1196,10 @@ exports.recordDelivery = (soId, payload, ctx) => {
       allocationsList.map((allocation) => [allocation.AllocationID, allocation])
     )
 
-    const deliveredByAllocation = new Map(
+    const allocatedToDeliveriesByAllocation = new Map(
       soDeliveryLineRepo
         .getAllocationDeliverySummary(normalizedSoId)
-        .map((row) => [row.AllocationID, row.DeliveredQty])
+        .map((row) => [row.AllocationID, row.AllocatedDeliveryQty ?? row.DeliveredQty ?? 0])
     )
 
     const requestedByAllocation = new Map()
@@ -1212,7 +1221,7 @@ exports.recordDelivery = (soId, payload, ctx) => {
         throw new Error(`Allocation #${allocationId} does not belong to this sales order.`)
       }
 
-      const alreadyDelivered = deliveredByAllocation.get(allocationId) || 0
+      const alreadyDelivered = allocatedToDeliveriesByAllocation.get(allocationId) || 0
       const alreadyRequested = requestedByAllocation.get(allocationId) || 0
       const remainingQty = Math.max(0, allocation.Qty - alreadyDelivered)
 

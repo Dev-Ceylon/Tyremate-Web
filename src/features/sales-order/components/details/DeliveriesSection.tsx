@@ -53,6 +53,9 @@ export function DeliveriesSection({
           {progress?.IsFullyDelivered && (
             <span className="status-badge status-completed">Fully Collected</span>
           )}
+          {progress && !progress.IsFullyDelivered && (progress.Totals.PendingDeliveryQty ?? 0) > 0 && (
+            <span className="status-badge status-pending">Pending Completion {progress.Totals.PendingDeliveryQty}</span>
+          )}
           {progress && !progress.IsFullyDelivered && (
             <span className="stat-badge">Remaining {progress.Totals.RemainingToCollect}</span>
           )}
@@ -101,7 +104,12 @@ export function DeliveriesSection({
                     </span>
                   </td>
                   <td className="text-right">{line.OrderedQty}</td>
-                  <td className="text-right font-bold">{line.DeliveredQty}</td>
+                  <td className="text-right font-bold">
+                    {line.DeliveredQty}
+                    {(line.PendingDeliveryQty ?? 0) > 0 && (
+                      <div className="delivery-readiness-sub">+{line.PendingDeliveryQty} pending</div>
+                    )}
+                  </td>
                   <td className="text-right">
                     {line.RemainingCollectable > 0 ? (
                       <span className="font-bold text-success">{line.RemainingCollectable}</span>
@@ -112,6 +120,10 @@ export function DeliveriesSection({
                   <td className="text-right">
                     {line.IsFullyDelivered ? (
                       <span className="status-badge status-completed">Done</span>
+                    ) : (line.PendingDeliveryQty ?? 0) > 0 &&
+                      line.RemainingCollectable === 0 &&
+                      line.RemainingToCollect === (line.PendingDeliveryQty ?? 0) ? (
+                      <span className="status-badge status-pending">Pending</span>
                     ) : (
                       line.RemainingToCollect
                     )}
