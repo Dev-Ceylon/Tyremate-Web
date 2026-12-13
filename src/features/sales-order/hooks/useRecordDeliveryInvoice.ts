@@ -8,6 +8,7 @@ import type { RecordSoDeliveryPayload, SoDeliveryRecord } from "../models/delive
 
 type UseRecordDeliveryInvoiceOptions = {
   salesOrderId: number | null
+  hasLinkedInquiry?: boolean
   recordDelivery: (payload: RecordSoDeliveryPayload) => Promise<SoDeliveryRecord>
   refresh: () => Promise<void>
   deliveries: SoDeliveryRecord[]
@@ -20,6 +21,7 @@ function formatMoney(value: number) {
 
 export function useRecordDeliveryInvoice({
   salesOrderId,
+  hasLinkedInquiry = false,
   recordDelivery,
   refresh,
   deliveries,
@@ -73,9 +75,14 @@ export function useRecordDeliveryInvoice({
       deliveryWasRecorded = true
       onDeliveryRecorded?.()
 
-      // The delivery is always recorded; the gate pass is not, until the
+      const isInquiryLinked = hasLinkedInquiry || Number(delivery.IsCompleted ?? 1) === 0
+      const gatePassWithheld = Boolean(
+        delivery.GatePass && !delivery.GatePass.Issued && !delivery.GatePass.CanIssue,
+      )
+
+      // The delivery is always recorded. The gate pass is not, until the
       // hand-over is covered by settled payments.
-      if (delivery.GatePass && !delivery.GatePass.Issued && !delivery.GatePass.CanIssue) {
+      if (gatePassWithheld && delivery.GatePass) {
         showToast({
           variant: "info",
           title: "Gate pass withheld",
@@ -85,6 +92,18 @@ export function useRecordDeliveryInvoice({
 
       const createdInvoice = await invoiceService.generateFromDelivery(delivery.ID)
       await refresh()
+
+      if (isInquiryLinked) {
+        if (!gatePassWithheld) {
+          showToast({
+            variant: "success",
+            title: "Delivery created",
+            message: "Delivery is pending completion on the linked inquiry.",
+          })
+        }
+        return
+      }
+
       setInvoice(createdInvoice)
       if (createdInvoice.BalanceDue > 0) {
         setIsPaymentModalOpen(true)
@@ -107,7 +126,7 @@ export function useRecordDeliveryInvoice({
     } finally {
       setIsRecordingDelivery(false)
     }
-  }, [navigate, onDeliveryRecorded, recordDelivery, refresh, showToast])
+  }, [hasLinkedInquiry, navigate, onDeliveryRecorded, recordDelivery, refresh, showToast])
 
   const handlePayment = useCallback(async (payload: { Payment: unknown }) => {
     if (!invoice) return

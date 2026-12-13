@@ -88,6 +88,7 @@ export default function SalesOrderDetailsPage() {
     openDeliveryPayment,
   } = useRecordDeliveryInvoice({
     salesOrderId: order?.SoID ?? null,
+    hasLinkedInquiry: (order?.LinkedInquiries?.length ?? 0) > 0,
     recordDelivery,
     refresh,
     deliveries,
