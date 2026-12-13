@@ -351,3 +351,12 @@ CREATE INDEX IF NOT EXISTS idx_supplier_debit_note_supplier
   ON SupplierDebitNote (SupplierID, Status, DebitNoteDate);
 CREATE INDEX IF NOT EXISTS idx_supplier_debit_note_bill
   ON SupplierDebitNote (BillID);
+
+-- 6. Linked Inquiry Delivery Completion tracking on SODelivery
+ALTER TABLE SODelivery ADD COLUMN IsCompleted INTEGER NOT NULL DEFAULT 1 CHECK (IsCompleted IN (0, 1));
+ALTER TABLE SODelivery ADD COLUMN CompletedAt DATETIME;
+ALTER TABLE SODelivery ADD COLUMN CompletedBy INTEGER;
+ALTER TABLE SODelivery ADD COLUMN CompletedByName TEXT;
+
+CREATE INDEX IF NOT EXISTS idx_so_delivery_completed
+  ON SODelivery (SoID, IsCompleted);

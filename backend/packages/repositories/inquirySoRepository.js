@@ -48,6 +48,8 @@ exports.getLinkedSosByInquiryId = (inquiryId) => {
           ELSE COALESCE((SELECT SUM(st.Qty) FROM SoTyres st WHERE st.SoID = s.SoID), 0)
         END AS OrderedQty,
         COALESCE((SELECT COUNT(d.ID) FROM SODelivery d WHERE d.SoID = s.SoID), 0) AS DeliveryCount,
+        COALESCE((SELECT SUM(CASE WHEN COALESCE(d.IsCompleted, 1) = 0 THEN 1 ELSE 0 END) FROM SODelivery d WHERE d.SoID = s.SoID), 0) AS PendingDeliveryCount,
+        COALESCE((SELECT SUM(CASE WHEN COALESCE(d.IsCompleted, 1) = 1 THEN 1 ELSE 0 END) FROM SODelivery d WHERE d.SoID = s.SoID), 0) AS CompletedDeliveryCount,
         COALESCE((
           SELECT SUM(dl.Qty)
           FROM SODeliveryLine dl

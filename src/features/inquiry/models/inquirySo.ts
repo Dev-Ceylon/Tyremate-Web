@@ -12,6 +12,8 @@ export interface LinkedSoRecord {
   TotalDiscount?: number
   OrderedQty?: number
   DeliveryCount?: number
+  PendingDeliveryCount?: number
+  CompletedDeliveryCount?: number
   DeliveredQty?: number
   IsReadyToDeliver?: number
 }

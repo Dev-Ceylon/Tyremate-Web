@@ -25,6 +25,10 @@ export const inquiryClient = {
     return window.api.inquiries.updateInquiryStatus(inquiryId, status)
   },
 
+  completeDelivery(inquiryId: number, deliveryId: number) {
+    return window.api.inquiries.completeDelivery(inquiryId, deliveryId)
+  },
+
   addReminder(inquiryId: number, data: InquiryReminderPayload): Promise<InquiryReminderRecord> {
     return window.api.inquiries.addReminder(inquiryId, data)
   },

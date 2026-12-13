@@ -7,6 +7,8 @@ export interface InquiryDeliveryReadiness {
   isReady: boolean
   hasSo: boolean
   deliveryCount: number
+  pendingDeliveryCount: number
+  completedDeliveryCount: number
   deliveredQty: number
   label: string
   shortLabel: string
@@ -17,28 +19,45 @@ export interface InquiryDeliveryReadiness {
 export function getInquiryDeliveryReadiness(
   inquiry: Pick<
     InquiryRecord,
-    "ConvertedSOID" | "LinkedSoCount" | "LinkedSOs" | "DeliveryCount" | "DeliveredQty" | "IsReadyToDeliver"
+    | "ConvertedSOID"
+    | "LinkedSoCount"
+    | "LinkedSOs"
+    | "DeliveryCount"
+    | "PendingDeliveryCount"
+    | "CompletedDeliveryCount"
+    | "DeliveredQty"
+    | "IsReadyToDeliver"
   >,
 ): InquiryDeliveryReadiness {
   const linkedCount = Number(inquiry.LinkedSoCount ?? 0) || (inquiry.LinkedSOs?.length ?? 0)
   const hasSo = inquiry.ConvertedSOID != null || linkedCount > 0
   const deliveryCount = Number(inquiry.DeliveryCount ?? 0) || 0
+  const pendingDeliveryCount = Number(inquiry.PendingDeliveryCount ?? 0) || 0
+  const completedDeliveryCount = Number(inquiry.CompletedDeliveryCount ?? 0) || 0
   const deliveredQty = Number(inquiry.DeliveredQty ?? 0) || 0
   const isReady = Number(inquiry.IsReadyToDeliver) === 1 || deliveryCount > 0
 
   if (isReady) {
     const delLabel = `${deliveryCount} ${deliveryCount === 1 ? "delivery" : "deliveries"}`
     const qtyLabel = deliveredQty > 0 ? ` (${deliveredQty} ${deliveredQty === 1 ? "unit" : "units"})` : ""
+    const statusDetail =
+      pendingDeliveryCount > 0
+        ? `${pendingDeliveryCount} pending completion${completedDeliveryCount > 0 ? ` · ${completedDeliveryCount} completed` : ""}${qtyLabel}`
+        : completedDeliveryCount > 0
+          ? `${delLabel} completed${qtyLabel}`
+          : `${delLabel} created in SO${qtyLabel}`
     return {
       state: "ready",
       isReady: true,
       hasSo: true,
       deliveryCount,
+      pendingDeliveryCount,
+      completedDeliveryCount,
       deliveredQty,
       label: "Ready to Deliver",
       shortLabel: "Ready",
       tone: "approved",
-      detailText: `${delLabel} created in SO${qtyLabel}`,
+      detailText: statusDetail,
     }
   }
 
@@ -48,6 +67,8 @@ export function getInquiryDeliveryReadiness(
       isReady: false,
       hasSo: true,
       deliveryCount: 0,
+      pendingDeliveryCount: 0,
+      completedDeliveryCount: 0,
       deliveredQty: 0,
       label: "Not Ready to Deliver",
       shortLabel: "Not Ready",
@@ -61,6 +82,8 @@ export function getInquiryDeliveryReadiness(
     isReady: false,
     hasSo: false,
     deliveryCount: 0,
+    pendingDeliveryCount: 0,
+    completedDeliveryCount: 0,
     deliveredQty: 0,
     label: "Not Ready to Deliver",
     shortLabel: "Not Ready",

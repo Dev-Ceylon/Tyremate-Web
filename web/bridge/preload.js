@@ -149,6 +149,8 @@ const api = {
     deleteInquiry: (inquiryId) => ipcRenderer.invoke("inquiries:delete", inquiryId),
     updateInquiryStatus: (inquiryId, status) =>
       ipcRenderer.invoke("inquiries:updateStatus", inquiryId, status),
+    completeDelivery: (inquiryId, deliveryId) =>
+      ipcRenderer.invoke("inquiries:completeDelivery", inquiryId, deliveryId),
     addReminder: (inquiryId, data) => ipcRenderer.invoke("inquiryReminders:add", inquiryId, data),
     updateReminder: (reminderId, data) =>
       ipcRenderer.invoke("inquiryReminders:update", reminderId, data),

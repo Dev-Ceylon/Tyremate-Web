@@ -144,14 +144,20 @@ export function DeliveriesSection({
                 <li key={delivery.ID} className="delivery-record">
                   <div className="delivery-record-header">
                     <div className="delivery-record-main">
-                      <span className="delivery-record-title">
-                        {delivery.DeliveryDate}
-                        {delivery.GatePassNo
-                          ? ` - Gate Pass ${delivery.GatePassNo}`
-                          : delivery.GatePass && !delivery.GatePass.CanIssue
-                            ? " - Gate pass withheld"
-                            : ""}
-                      </span>
+                      <div className="delivery-title-row">
+                        <span className="delivery-record-title">
+                          {delivery.DeliveryDate}
+                          {delivery.GatePassNo
+                            ? ` - Gate Pass ${delivery.GatePassNo}`
+                            : delivery.GatePass && !delivery.GatePass.CanIssue
+                              ? " - Gate pass withheld"
+                              : ""}
+                        </span>
+                        <StatusBadge
+                          label={Number(delivery.IsCompleted ?? 1) === 1 ? "Completed" : "Pending Inquiry Completion"}
+                          tone={Number(delivery.IsCompleted ?? 1) === 1 ? "completed" : "pending"}
+                        />
+                      </div>
                       <span className="delivery-record-sub">
                         {delivery.Lines.length} line{delivery.Lines.length === 1 ? "" : "s"} - {totalQty} item(s)
                       </span>

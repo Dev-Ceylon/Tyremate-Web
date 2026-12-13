@@ -33,6 +33,24 @@ const DELIVERY_READINESS_SQL = `
     )
   ), 0) AS DeliveryCount,
   COALESCE((
+    SELECT SUM(CASE WHEN COALESCE(d.IsCompleted, 1) = 0 THEN 1 ELSE 0 END)
+    FROM SODelivery d
+    WHERE d.SoID IN (
+      SELECT iso.SOID FROM InquirySO iso WHERE iso.InquiryID = i.InquiryID
+      UNION
+      SELECT i.ConvertedSOID WHERE i.ConvertedSOID IS NOT NULL
+    )
+  ), 0) AS PendingDeliveryCount,
+  COALESCE((
+    SELECT SUM(CASE WHEN COALESCE(d.IsCompleted, 1) = 1 THEN 1 ELSE 0 END)
+    FROM SODelivery d
+    WHERE d.SoID IN (
+      SELECT iso.SOID FROM InquirySO iso WHERE iso.InquiryID = i.InquiryID
+      UNION
+      SELECT i.ConvertedSOID WHERE i.ConvertedSOID IS NOT NULL
+    )
+  ), 0) AS CompletedDeliveryCount,
+  COALESCE((
     SELECT SUM(dl.Qty)
     FROM SODeliveryLine dl
     INNER JOIN SODelivery d ON d.ID = dl.SODeliveryID

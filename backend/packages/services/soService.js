@@ -84,6 +84,19 @@ const formatMoney = (value) =>
     maximumFractionDigits: 2,
   }).format(Number(value) || 0)
 
+const isSoLinkedToInquiry = (soId) => {
+  if (!soId) return false
+  if ((inquirySoRepo.getLinkedInquiriesBySoId(soId) || []).length > 0) {
+    return true
+  }
+  return Boolean(
+    db.prepare("SELECT 1 FROM Inquiry WHERE ConvertedSOID = ? LIMIT 1").get(soId)
+  )
+}
+
+const resolveAuditActorName = (ctx) =>
+  ctx?.user?.displayName || ctx?.user?.username || ctx?.changedBy || null
+
 const getDeliveryValue = (delivery) =>
   (delivery?.Lines ?? []).reduce((sum, line) => sum + (Number(line.Amount) || 0), 0)
 
@@ -1213,13 +1226,19 @@ exports.recordDelivery = (soId, payload, ctx) => {
     })
 
     // The delivery is always recorded. The gate pass is a separate decision
-    // taken below, once the payment position is known.
+    // taken below, once the payment position is known. If this SO is linked to
+    // an Inquiry, leave the delivery incomplete so the sales rep completes it
+    // from the Inquiry Details page.
+    const isLinkedInquirySo = isSoLinkedToInquiry(normalizedSoId)
     let delivery = soDeliveryRepo.createDelivery({
       SoID: normalizedSoId,
       DeliveryDate: deliveryDate,
       DeliveredBy: deliveredBy,
       GatePassNo: null,
       Notes: notes,
+      IsCompleted: isLinkedInquirySo ? 0 : 1,
+      CompletedBy: isLinkedInquirySo ? null : (ctx?.user?.id ?? null),
+      CompletedByName: isLinkedInquirySo ? null : resolveAuditActorName(ctx),
     })
 
     for (const [allocationId, qty] of requestedByAllocation.entries()) {
@@ -2233,11 +2252,15 @@ exports.createSOWithAutoPO = (payload, ctx) => {
 
     let delivery = null
     if (initialDeliveryLines.length > 0) {
+      const isLinkedInquirySo = inquiryIds.length > 0 || isSoLinkedToInquiry(so.SoID)
       delivery = soDeliveryRepo.createDelivery({
         SoID: so.SoID,
         DeliveryDate: so.Date,
         GatePassNo: null,
         Notes: null,
+        IsCompleted: isLinkedInquirySo ? 0 : 1,
+        CompletedBy: isLinkedInquirySo ? null : (ctx?.user?.id ?? null),
+        CompletedByName: isLinkedInquirySo ? null : resolveAuditActorName(ctx),
       })
 
       for (const line of initialDeliveryLines) {

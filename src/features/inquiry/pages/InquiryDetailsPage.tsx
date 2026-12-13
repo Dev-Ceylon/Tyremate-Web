@@ -1,54 +1,40 @@
 import { Link, Navigate, useNavigate } from "@/lib/router"
 import { useInquiryDetails } from "../hooks/useInquiryDetails"
+import { useInquiryDetailsActions } from "../hooks/useInquiryDetailsActions"
 import { useAuthorization } from "../../../shared/hooks/auth/useAuthorization"
 import PermissionGate from "../../../shared/components/PermissionGate"
 import { WALKIN_CUSTOMER_FIELDS } from "../../../shared/walkinCustomer/models/walkinCustomer"
 import { StatusBadge } from "../../../shared/ui/StatusBadge"
 import { LoadingState } from "../../../shared/ui/progress"
 import { LinkedSalesOrdersCard } from "../components/LinkedSalesOrdersCard"
-import { getInquiryDeliveryReadiness } from "../utils/inquiryDeliveryStatus"
+import { InquiryDeliveriesCard } from "../components/InquiryDeliveriesCard"
 import { ViolationSection } from "../../violations/components/ViolationSection"
-import { violationService } from "../../violations/services/violationService"
-import { useToast } from "../../../shared/ui/toast/ToastProvider"
 
 export default function InquiryDetailsPage() {
   const navigate = useNavigate()
   const { hasPermission } = useAuthorization()
-  const { showToast } = useToast()
-  const { inquiry, violations, loading, error, refresh } = useInquiryDetails()
-
-  const handleApproveViolation = async (violationId: number, approveNote?: string) => {
-    try {
-      await violationService.approve(violationId, approveNote)
-      showToast({
-        variant: "success",
-        title: "Deviation approved",
-        message: `Policy deviation #${violationId} has been approved.`,
-      })
-      await refresh()
-    } catch (err) {
-      showToast({
-        variant: "error",
-        title: "Failed to approve deviation",
-        message: err instanceof Error ? err.message : "Unable to approve deviation.",
-      })
-    }
-  }
+  const { inquiry, violations, summary, loading, error, refresh } = useInquiryDetails()
+  const {
+    completingDeliveryId,
+    handleCompleteDelivery,
+    handleApproveViolation,
+  } = useInquiryDetailsActions({ inquiry, refresh })
 
   if (!hasPermission("inquiry.view")) return <Navigate to="/inquiries" replace />
   if (loading) return <main className="app-shell"><LoadingState message="Loading inquiry details…" /></main>
-  if (error || !inquiry) return <main className="app-shell"><p className="hero-text error-text">{error || "Inquiry not found"}</p></main>
+  if (error || !inquiry || !summary) {
+    return <main className="app-shell"><p className="hero-text error-text">{error || "Inquiry not found"}</p></main>
+  }
 
-  const isBattery = (inquiry.Category || "tyre").toLowerCase() === "battery"
-  const rawItems = isBattery ? (inquiry.batteries ?? []) : (inquiry.tyres ?? [])
-  const totalQty = rawItems.reduce((sum, item: any) => sum + (item.Qty || 0), 0)
-  const totalValue = rawItems.reduce((sum, item: any) => sum + (item.Price * item.Qty * (1 - item.Discount / 100)), 0)
-  const deliveryReadiness = getInquiryDeliveryReadiness(inquiry)
-
-  // Narrowed once into a const so the walk-in variant survives inside the map callback.
-  const walkinCustomer = inquiry.Customer?.IsWalkinCustomer ? inquiry.Customer : null
-  const registeredCustomer =
-    inquiry.Customer && !inquiry.Customer.IsWalkinCustomer ? inquiry.Customer : null
+  const {
+    isBattery,
+    rawItems,
+    totalQty,
+    totalValue,
+    deliveryReadiness,
+    walkinCustomer,
+    registeredCustomer,
+  } = summary
 
   return (
     <main className="app-shell">
@@ -261,6 +247,13 @@ export default function InquiryDetailsPage() {
           onViewDetails={(violationId) => navigate(`/deviations/${violationId}`)}
         />
       </PermissionGate>
+
+      <InquiryDeliveriesCard
+        deliveries={inquiry.LinkedDeliveries ?? []}
+        hasLinkedSo={deliveryReadiness.hasSo}
+        completingDeliveryId={completingDeliveryId}
+        onCompleteDelivery={handleCompleteDelivery}
+      />
 
       <PermissionGate permission="so.view">
         <LinkedSalesOrdersCard inquiryId={inquiry.InquiryID} />

@@ -13,6 +13,8 @@ registerIpcHandler("inquiries:delete", { permission: "inquiry.delete" }, (_event
 
 registerIpcHandler("inquiries:updateStatus", { permission: "inquiry.edit" }, (_event, inquiryId, status) => inquiryService.updateInquiryStatus(inquiryId, status))
 
+registerServiceHandler("inquiries:completeDelivery", { permission: "inquiry.edit" }, inquiryService, "completeDelivery")
+
 registerIpcHandler("inquiryReminders:add", { permission: "inquiry.edit" }, (_event, inquiryId, payload) => inquiryService.addReminder(inquiryId, payload))
 
 registerIpcHandler("inquiryReminders:update", { permission: "inquiry.edit" }, (_event, reminderId, payload) => inquiryService.updateReminder(reminderId, payload))

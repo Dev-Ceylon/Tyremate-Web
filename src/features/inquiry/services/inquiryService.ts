@@ -26,6 +26,10 @@ export const inquiryService = {
     return inquiryClient.updateStatus(inquiryId, status)
   },
 
+  completeDelivery(inquiryId: number, deliveryId: number) {
+    return inquiryClient.completeDelivery(inquiryId, deliveryId)
+  },
+
   addReminder(inquiryId: number, data: InquiryReminderPayload) {
     return inquiryClient.addReminder(inquiryId, data)
   },

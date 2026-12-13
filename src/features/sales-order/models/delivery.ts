@@ -124,6 +124,10 @@ export type SoDeliveryRecord = {
   GatePassIssuedBy?: number | null
   GatePassPaymentOverride?: number | boolean
   GatePassPaymentOverrideShortfall?: number
+  IsCompleted?: number
+  CompletedAt?: string | null
+  CompletedBy?: number | null
+  CompletedByName?: string | null
   CreatedDateTime?: string
   TotalQty?: number
   Lines: SoDeliveryLineRecord[]

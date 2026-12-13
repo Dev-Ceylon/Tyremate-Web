@@ -5,6 +5,10 @@ const inquiryWalkinLinkRepo = require("../repositories/inquiryWalkinLinkReposito
 const reminderRepo = require("../repositories/inquiryReminderRepository");
 const inquiryPoService = require("./inquiryPoService");
 const inquirySoService = require("./inquirySoService");
+const inquirySoRepo = require("../repositories/inquirySoRepository");
+const soDeliveryRepo = require("../repositories/soDeliveryRepository");
+const soAuditLogService = require("./soAuditLogService");
+const { AUDIT_ACTIONS } = require("../constants/auditActionConstants");
 const genericReminderRepo = require("../repositories/reminderRepository");
 const customerRepo = require("../repositories/customerRepository");
 const tyreRepo = require("../repositories/tyreRepository");
@@ -162,6 +166,8 @@ const toCustomerSummary = (inquiry, walkinCustomer) =>
 
 const normalizeDeliveryReadiness = (inquiry) => {
   const deliveryCount = Number(inquiry.DeliveryCount ?? 0) || 0;
+  const pendingDeliveryCount = Number(inquiry.PendingDeliveryCount ?? 0) || 0;
+  const completedDeliveryCount = Number(inquiry.CompletedDeliveryCount ?? 0) || 0;
   const deliveredQty = Number(inquiry.DeliveredQty ?? 0) || 0;
   const linkedSoCount = Number(inquiry.LinkedSoCount ?? 0) || 0;
   const isReadyToDeliver = Number(inquiry.IsReadyToDeliver) === 1 || deliveryCount > 0 ? 1 : 0;
@@ -169,6 +175,8 @@ const normalizeDeliveryReadiness = (inquiry) => {
   return {
     LinkedSoCount: linkedSoCount,
     DeliveryCount: deliveryCount,
+    PendingDeliveryCount: pendingDeliveryCount,
+    CompletedDeliveryCount: completedDeliveryCount,
     DeliveredQty: deliveredQty,
     IsReadyToDeliver: isReadyToDeliver,
   };
@@ -225,13 +233,28 @@ exports.getInquiryById = (id) => {
   const reminders = reminderRepo.getInquiryRemindersByInquiryId(normalizedId);
   const approvedViolations = soPolicyViolationRepo.getApprovedViolationsByInquiryIds([normalizedId]);
   const linkedSOs = inquirySoService.getLinkedSosByInquiryId(normalizedId);
+  const linkedSoIds = [
+    ...new Set(
+      [inquiry.ConvertedSOID, ...linkedSOs.map((s) => s.SoID)]
+        .map((soId) => Number(soId))
+        .filter((soId) => Number.isInteger(soId) && soId > 0)
+    ),
+  ];
+  const linkedDeliveries = soDeliveryRepo.getDeliveriesWithLinesBySoIds(linkedSoIds);
   const linkedSoDeliveryCount = linkedSOs.reduce((sum, s) => sum + (Number(s.DeliveryCount) || 0), 0);
+  const linkedSoPendingCount = linkedSOs.reduce((sum, s) => sum + (Number(s.PendingDeliveryCount) || 0), 0);
+  const linkedSoCompletedCount = linkedSOs.reduce((sum, s) => sum + (Number(s.CompletedDeliveryCount) || 0), 0);
   const linkedSoDeliveredQty = linkedSOs.reduce((sum, s) => sum + (Number(s.DeliveredQty) || 0), 0);
+  const deliveriesPendingCount = linkedDeliveries.filter((d) => Number(d.IsCompleted) === 0).length;
+  const deliveriesCompletedCount = linkedDeliveries.filter((d) => Number(d.IsCompleted) === 1).length;
+  const deliveriesTotalQty = linkedDeliveries.reduce((sum, d) => sum + (Number(d.TotalQty) || 0), 0);
   const readiness = normalizeDeliveryReadiness({
     ...inquiry,
-    LinkedSoCount: Math.max(Number(inquiry.LinkedSoCount ?? 0), linkedSOs.length),
-    DeliveryCount: Math.max(Number(inquiry.DeliveryCount ?? 0), linkedSoDeliveryCount),
-    DeliveredQty: Math.max(Number(inquiry.DeliveredQty ?? 0), linkedSoDeliveredQty),
+    LinkedSoCount: Math.max(Number(inquiry.LinkedSoCount ?? 0), linkedSOs.length, linkedSoIds.length),
+    DeliveryCount: Math.max(Number(inquiry.DeliveryCount ?? 0), linkedSoDeliveryCount, linkedDeliveries.length),
+    PendingDeliveryCount: Math.max(Number(inquiry.PendingDeliveryCount ?? 0), linkedSoPendingCount, deliveriesPendingCount),
+    CompletedDeliveryCount: Math.max(Number(inquiry.CompletedDeliveryCount ?? 0), linkedSoCompletedCount, deliveriesCompletedCount),
+    DeliveredQty: Math.max(Number(inquiry.DeliveredQty ?? 0), linkedSoDeliveredQty, deliveriesTotalQty),
   });
 
   return {
@@ -244,6 +267,7 @@ exports.getInquiryById = (id) => {
     RequestedDate: reminders.length > 0 ? reminders[0].ReminderDate : null,
     LinkedPOs: inquiryPoService.getLinkedPosByInquiryId(normalizedId),
     LinkedSOs: linkedSOs,
+    LinkedDeliveries: linkedDeliveries,
     ApprovedViolations: approvedViolations,
   };
 };
@@ -663,4 +687,64 @@ exports.markAsConverted = (id, soId) => {
   };
   inquiryRepo.updateInquiry(id, updatedData);
   return { success: true };
+};
+
+/**
+ * Allows a sales representative to mark a delivery belonging to a Sales Order
+ * linked to this inquiry as completed from the Inquiry Details page.
+ */
+exports.completeDelivery = (inquiryId, deliveryId, ctx) => {
+  const normalizedInquiryId = normalizeId(inquiryId, "InquiryID");
+  const normalizedDeliveryId = normalizeId(deliveryId, "DeliveryID");
+
+  const completeTransaction = db.transaction(() => {
+    const inquiry = inquiryRepo.getInquiryById(normalizedInquiryId);
+    if (!inquiry) {
+      throw new Error("Inquiry not found");
+    }
+
+    const delivery = soDeliveryRepo.getDeliveryById(normalizedDeliveryId);
+    if (!delivery) {
+      throw new Error("Delivery not found");
+    }
+
+    const isDirectConvertedSo = Number(inquiry.ConvertedSOID) === Number(delivery.SoID);
+    const hasLinkRow = Boolean(inquirySoRepo.getLink(normalizedInquiryId, delivery.SoID));
+    if (!isDirectConvertedSo && !hasLinkRow) {
+      throw new Error("Delivery does not belong to a Sales Order linked to this inquiry");
+    }
+
+    if (Number(delivery.IsCompleted) === 1) {
+      return soDeliveryRepo.getDeliveryWithLinesById(normalizedDeliveryId);
+    }
+
+    const actorName = resolveResponsibleUser(ctx);
+    const updatedDelivery = soDeliveryRepo.completeDelivery(
+      normalizedDeliveryId,
+      ctx?.user?.id ?? null,
+      actorName
+    );
+
+    soAuditLogService.recordSOAction({
+      action: AUDIT_ACTIONS.UPDATE,
+      soId: delivery.SoID,
+      eventData: {
+        Action: "INQUIRY_DELIVERY_COMPLETED",
+        InquiryID: normalizedInquiryId,
+        DeliveryID: normalizedDeliveryId,
+        CompletedByName: actorName,
+      },
+      before: delivery,
+      after: updatedDelivery,
+      ctx,
+    });
+
+    return updatedDelivery;
+  });
+
+  const delivery = completeTransaction();
+  return {
+    delivery,
+    inquiry: exports.getInquiryById(normalizedInquiryId),
+  };
 };

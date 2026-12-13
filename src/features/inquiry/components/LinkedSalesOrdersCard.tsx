@@ -51,6 +51,8 @@ export function LinkedSalesOrdersCard({ inquiryId }: Props) {
             ) : (
               linkedSos.map((so) => {
                 const deliveryCount = Number(so.DeliveryCount ?? 0) || 0
+                const pendingCount = Number(so.PendingDeliveryCount ?? 0) || 0
+                const completedCount = Number(so.CompletedDeliveryCount ?? 0) || 0
                 const deliveredQty = Number(so.DeliveredQty ?? 0) || 0
                 const orderedQty = Number(so.OrderedQty ?? 0) || 0
                 const isSoReady = Number(so.IsReadyToDeliver) === 1 || deliveryCount > 0
@@ -77,9 +79,14 @@ export function LinkedSalesOrdersCard({ inquiryId }: Props) {
                     <td className="text-center">
                       {isSoReady ? (
                         <div className="delivery-readiness-stack">
-                          <StatusBadge label="Ready to Deliver" tone="approved" />
+                          <StatusBadge
+                            label={pendingCount > 0 ? "Pending Completion" : "Ready to Deliver"}
+                            tone={pendingCount > 0 ? "pending" : "approved"}
+                          />
                           <span className="delivery-readiness-sub">
-                            {deliveryCount} {deliveryCount === 1 ? "delivery" : "deliveries"} · {deliveredQty}/{orderedQty} units
+                            {pendingCount > 0
+                              ? `${pendingCount} pending · ${completedCount} done · ${deliveredQty}/${orderedQty} units`
+                              : `${deliveryCount} ${deliveryCount === 1 ? "delivery" : "deliveries"} · ${deliveredQty}/${orderedQty} units`}
                           </span>
                         </div>
                       ) : (

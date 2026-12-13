@@ -536,21 +536,32 @@ describe.each(drivers)("Inquiry Max Discount & Violation Detection ($name)", ({ 
 
     const deliveriesAfter = await backend.invoke("so:getDeliveries", soResult.so.SoID)
     expect(deliveriesAfter).toHaveLength(1)
+    // Linked inquiry SO deliveries start incomplete (IsCompleted = 0) until the sales rep completes them
+    expect(deliveriesAfter[0].IsCompleted).toBe(0)
+    expect(recorded.IsCompleted).toBe(0)
 
-    // After delivery is created in linked SO -> Inquiry and LinkedSOs become Ready to Deliver
+    // After delivery is created in linked SO -> Inquiry and LinkedSOs become Ready to Deliver, pending completion
     const afterDelInqDetail = await backend.invoke("inquiries:getById", inq.InquiryID)
     expect(afterDelInqDetail.IsReadyToDeliver).toBe(1)
     expect(afterDelInqDetail.DeliveryCount).toBe(1)
+    expect(afterDelInqDetail.PendingDeliveryCount).toBe(1)
+    expect(afterDelInqDetail.CompletedDeliveryCount).toBe(0)
     expect(afterDelInqDetail.DeliveredQty).toBe(2)
     expect(afterDelInqDetail.LinkedSoCount).toBe(1)
+    expect(afterDelInqDetail.LinkedDeliveries).toHaveLength(1)
+    expect(afterDelInqDetail.LinkedDeliveries?.[0]?.IsCompleted).toBe(0)
     expect(afterDelInqDetail.LinkedSOs?.[0]?.IsReadyToDeliver).toBe(1)
     expect(afterDelInqDetail.LinkedSOs?.[0]?.DeliveryCount).toBe(1)
+    expect(afterDelInqDetail.LinkedSOs?.[0]?.PendingDeliveryCount).toBe(1)
+    expect(afterDelInqDetail.LinkedSOs?.[0]?.CompletedDeliveryCount).toBe(0)
     expect(afterDelInqDetail.LinkedSOs?.[0]?.DeliveredQty).toBe(2)
 
     const afterDelAll = await backend.invoke("inquiries:getAll")
     const afterDelListRow = afterDelAll.find((row: any) => row.InquiryID === inq.InquiryID)
     expect(afterDelListRow?.IsReadyToDeliver).toBe(1)
     expect(afterDelListRow?.DeliveryCount).toBe(1)
+    expect(afterDelListRow?.PendingDeliveryCount).toBe(1)
+    expect(afterDelListRow?.CompletedDeliveryCount).toBe(0)
     expect(afterDelListRow?.DeliveredQty).toBe(2)
     expect(afterDelListRow?.LinkedSoCount).toBe(1)
 
@@ -558,6 +569,54 @@ describe.each(drivers)("Inquiry Max Discount & Violation Detection ($name)", ({ 
     expect(afterDelLinked).toHaveLength(1)
     expect(afterDelLinked[0].IsReadyToDeliver).toBe(1)
     expect(afterDelLinked[0].DeliveryCount).toBe(1)
+    expect(afterDelLinked[0].PendingDeliveryCount).toBe(1)
+    expect(afterDelLinked[0].CompletedDeliveryCount).toBe(0)
     expect(afterDelLinked[0].DeliveredQty).toBe(2)
+
+    // Sales rep marks the delivery complete from the Inquiry Details page
+    await backend.login("salesrep", "1234")
+    const repInqView = await backend.invoke("inquiries:getById", inq.InquiryID)
+    expect(repInqView.LinkedDeliveries).toHaveLength(1)
+    expect(repInqView.LinkedDeliveries[0].IsCompleted).toBe(0)
+
+    const completionResult = await backend.invoke("inquiries:completeDelivery", inq.InquiryID, recorded.ID)
+    expect(completionResult.delivery.IsCompleted).toBe(1)
+    expect(completionResult.delivery.CompletedByName).toBe("Sales Representative")
+    expect(completionResult.delivery.CompletedAt).toBeTruthy()
+    expect(completionResult.inquiry.PendingDeliveryCount).toBe(0)
+    expect(completionResult.inquiry.CompletedDeliveryCount).toBe(1)
+    expect(completionResult.inquiry.LinkedDeliveries[0].IsCompleted).toBe(1)
+
+    await backend.login()
+    const deliveriesCompleted = await backend.invoke("so:getDeliveries", soResult.so.SoID)
+    expect(deliveriesCompleted[0].IsCompleted).toBe(1)
+
+    const finalInqListRow = (await backend.invoke("inquiries:getAll")).find(
+      (row: any) => row.InquiryID === inq.InquiryID,
+    )
+    expect(finalInqListRow?.PendingDeliveryCount).toBe(0)
+    expect(finalInqListRow?.CompletedDeliveryCount).toBe(1)
+
+    // Standalone SO (no linked inquiry) still marks created deliveries completed immediately
+    const standaloneSo = await backend.invoke("so:createWithAutoPO", {
+      Date: "2026-12-14",
+      Category: "tyre",
+      CustomerID: customer.CustomerID,
+      IsAdminApproved: 1,
+      IsCompleted: 0,
+      Lines: [
+        {
+          TyreID: tyre.Id,
+          Price: 28000,
+          MRP_WithVAT: 30680,
+          Discount: 0,
+          Allocations: [{ StorageManagerID: null, StorageManagerBatchID: null, Qty: 1 }],
+          NeedToOrderQty: 0,
+          IsAdminApproved: 0,
+        },
+      ],
+    })
+    expect(standaloneSo.delivery).toBeTruthy()
+    expect(standaloneSo.delivery.IsCompleted).toBe(1)
   })
 })

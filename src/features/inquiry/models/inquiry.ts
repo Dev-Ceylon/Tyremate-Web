@@ -1,6 +1,7 @@
 import type { WalkinCustomerForm as WalkinCustomerPayload } from "../../../shared/walkinCustomer/models/walkinCustomer"
 import type { LinkedPoRecord } from "./inquiryPo"
 import type { SoLinkedInquiryRecord } from "./inquirySo"
+import type { SoDeliveryRecord } from "../../sales-order/models/delivery"
 
 export type InquiryCategory = "tyre" | "battery"
 
@@ -85,6 +86,8 @@ export interface InquiryRecord {
   ConvertedSOID: number | null
   LinkedSoCount?: number
   DeliveryCount?: number
+  PendingDeliveryCount?: number
+  CompletedDeliveryCount?: number
   DeliveredQty?: number
   IsReadyToDeliver?: number
   Customer?: InquiryCustomerSummary
@@ -93,6 +96,7 @@ export interface InquiryRecord {
   RequestedDate?: string | null
   LinkedPOs?: LinkedPoRecord[]
   LinkedSOs?: SoLinkedInquiryRecord[]
+  LinkedDeliveries?: SoDeliveryRecord[]
   ApprovedViolations?: Array<{
     Id: number
     ViolationTypeCode: string
