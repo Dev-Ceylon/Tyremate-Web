@@ -67,9 +67,9 @@ export function DeliveriesSection({
               className="primary-action table-action"
               onClick={onRecord}
               disabled={disabled || !canRecord}
-              title={canRecord ? "Hand over the remaining tyres" : "Nothing left to collect"}
+              title={canRecord ? "Hand over the remaining items" : "Nothing left to collect"}
             >
-              Record Delivery
+              Make Delivery
             </button>
           )}
         </div>

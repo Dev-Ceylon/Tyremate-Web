@@ -96,7 +96,7 @@ export function RecordDeliveryModal({
   }
 
   return (
-    <AppModal isOpen={isOpen} title="Record Delivery" onClose={onClose}>
+    <AppModal isOpen={isOpen} title="Make Delivery" onClose={onClose}>
       <div className="quick-order-modal-content">
         {collectableLines.length === 0 ? (
           <p className="secondary-text">Nothing is currently collectable for this order.</p>
