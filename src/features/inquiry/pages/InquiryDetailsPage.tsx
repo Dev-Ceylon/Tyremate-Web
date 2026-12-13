@@ -42,7 +42,6 @@ export default function InquiryDetailsPage() {
   const rawItems = isBattery ? (inquiry.batteries ?? []) : (inquiry.tyres ?? [])
   const totalQty = rawItems.reduce((sum, item: any) => sum + (item.Qty || 0), 0)
   const totalValue = rawItems.reduce((sum, item: any) => sum + (item.Price * item.Qty * (1 - item.Discount / 100)), 0)
-  const totalToOrder = rawItems.reduce((sum, item: any) => sum + (item.NeedToOrderQty ?? 0), 0)
 
   // Narrowed once into a const so the walk-in variant survives inside the map callback.
   const walkinCustomer = inquiry.Customer?.IsWalkinCustomer ? inquiry.Customer : null
@@ -64,15 +63,6 @@ export default function InquiryDetailsPage() {
               onClick={() => navigate(`/sales-orders/new?inquiryId=${inquiry.InquiryID}`)}
             >
               Create Sales Order
-            </button>
-          </PermissionGate>
-          <PermissionGate permission="po.create">
-            <button
-              className="secondary-action"
-              onClick={() => navigate(`/purchase-orders/new?inquiryId=${inquiry.InquiryID}`)}
-              title={totalToOrder > 0 ? `Order ${totalToOrder} needed units` : "Create a Purchase Order from this inquiry"}
-            >
-              Create Purchase Order
             </button>
           </PermissionGate>
           <button className="secondary-action" onClick={() => navigate("/inquiries")}>
