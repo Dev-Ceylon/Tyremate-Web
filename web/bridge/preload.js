@@ -2,6 +2,7 @@
 // window.api is unchanged; ipcRenderer is backed by the backend Web Worker.
 import { contextBridge, ipcRenderer, webUtils } from "./electronRenderer"
 import { pickFiles } from "./mainHandlers"
+import { redactDatabaseSecrets } from "../shared/redact"
 
 const RECEIPT_ACCEPT = ".jpg,.jpeg,.png,.webp,.pdf"
 
@@ -82,7 +83,7 @@ function parseSilent(message) {
 
 function invokeWithAuthGuard(channel, ...args) {
   return invoke(channel, ...args).catch((error) => {
-    const raw = toErrorMessage(error)
+    const raw = redactDatabaseSecrets(toErrorMessage(error), undefined, { stripAllUrls: true })
     const { silent, message } = parseSilent(raw)
 
     if (message.includes("Unauthorized")) {
@@ -94,12 +95,10 @@ function invokeWithAuthGuard(channel, ...args) {
         channel,
         message,
       })
-      console.error(`IPC error on channel "${channel}"`, error)
+      console.error(`IPC error on channel "${channel}": ${message}`)
     }
 
-    const sanitized = new Error(message)
-    sanitized.original = error
-    throw sanitized
+    throw new Error(message)
   })
 }
 

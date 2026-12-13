@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react"
+import { redactDatabaseSecrets } from "../../../../web/shared/redact"
 import type { DevTempLockStatus } from "../models/devTempLock"
 
 export function useDevTempLockStatus() {
@@ -11,7 +12,11 @@ export function useDevTempLockStatus() {
       setStatus(nextStatus)
       setError(null)
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to verify application access")
+      const safeMessage =
+        err instanceof Error
+          ? redactDatabaseSecrets(err.message, undefined, { stripAllUrls: true })
+          : "Unable to verify application access"
+      setError(safeMessage || "Unable to verify application access")
     }
   }, [])
 

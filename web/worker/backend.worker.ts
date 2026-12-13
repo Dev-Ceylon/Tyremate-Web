@@ -11,6 +11,7 @@ import { SqlJsDriver } from "../db/sqljsDriver"
 import { LibsqlDriver, xhrTransport } from "../db/libsqlDriver"
 import { cloneDatabase, dumpSql, isSqliteFile, listTables } from "../db/clone"
 import { idbDelete, idbGet, idbPut, LOCAL_DB_KEY } from "./idb"
+import { redactDatabaseSecrets, type KnownDatabaseSecrets } from "../shared/redact"
 import type { BackendInitInfo, DatabaseConfig, DbAdminOp, FromWorker, ToWorker } from "../shared/protocol"
 
 declare const self: DedicatedWorkerGlobalScope
@@ -28,6 +29,30 @@ let frozen = false
 let saveChain: Promise<void> = Promise.resolve()
 let mainRequestSeq = 0
 const pendingMain = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>()
+let activeSecrets: KnownDatabaseSecrets = { urls: [] }
+
+function rememberSecrets(config?: DatabaseConfig) {
+  if (!config || config.driver !== "libsql") return
+  const urls = new Set(activeSecrets.urls ?? [])
+  urls.add(config.url)
+  activeSecrets = {
+    urls: [...urls],
+    authToken: config.authToken ?? activeSecrets.authToken,
+  }
+}
+
+function sanitizeWorkerError(error: unknown, extraConfig?: DatabaseConfig): string {
+  const extraUrls = extraConfig && extraConfig.driver === "libsql" ? [extraConfig.url] : []
+  const extraToken = extraConfig && extraConfig.driver === "libsql" ? extraConfig.authToken : undefined
+  return redactDatabaseSecrets(
+    error,
+    {
+      urls: [...(activeSecrets.urls ?? []), ...extraUrls],
+      authToken: extraToken ?? activeSecrets.authToken,
+    },
+    { stripAllUrls: true },
+  )
+}
 
 function post(message: FromWorker, transfer: Transferable[] = []) {
   self.postMessage(message, transfer)
@@ -42,6 +67,7 @@ async function getSql(): Promise<SqlJsStatic> {
 
 function createDriver(config: DatabaseConfig, bytes?: Uint8Array | null): Promise<SqlDriver> | SqlDriver {
   if (config.driver === "libsql") {
+    rememberSecrets(config)
     return new LibsqlDriver({ url: config.url, authToken: config.authToken }, xhrTransport)
   }
   return getSql().then((S) => new SqlJsDriver(S, bytes))
@@ -87,7 +113,7 @@ function persistLocal(): Promise<void> {
       await idbPut(LOCAL_DB_KEY, localDriver.export())
     })
     .catch((error) => {
-      post({ type: "persistError", error: error instanceof Error ? error.message : String(error) })
+      post({ type: "persistError", error: sanitizeWorkerError(error) })
     })
   return saveChain
 }
@@ -322,12 +348,13 @@ self.onmessage = async (event: MessageEvent<ToWorker>) => {
   switch (message.type) {
     case "init": {
       basePath = message.basePath
+      rememberSecrets(message.config)
       try {
         const info = await init(message.config, message.session)
         post({ type: "ready", info })
       } catch (error) {
         const err = error as Error & { code?: string }
-        post({ type: "initError", error: err?.message ?? String(error), code: err?.code })
+        post({ type: "initError", error: sanitizeWorkerError(err, message.config), code: err?.code })
       }
       return
     }
@@ -347,7 +374,7 @@ self.onmessage = async (event: MessageEvent<ToWorker>) => {
         post({ type: "result", id: message.id, ok: true, result })
       } catch (error) {
         await afterCall()
-        post({ type: "result", id: message.id, ok: false, error: error instanceof Error ? error.message : String(error) })
+        post({ type: "result", id: message.id, ok: false, error: sanitizeWorkerError(error) })
       }
       return
     }
@@ -361,7 +388,7 @@ self.onmessage = async (event: MessageEvent<ToWorker>) => {
       if (!pending) return
       pendingMain.delete(message.id)
       if (message.ok) pending.resolve(message.result)
-      else pending.reject(new Error(message.error ?? "Request failed"))
+      else pending.reject(new Error(sanitizeWorkerError(message.error ?? "Request failed")))
       return
     }
 
@@ -371,7 +398,13 @@ self.onmessage = async (event: MessageEvent<ToWorker>) => {
         const transfer = result instanceof Uint8Array ? [result.buffer] : []
         post({ type: "result", id: message.id, ok: true, result }, transfer)
       } catch (error) {
-        post({ type: "result", id: message.id, ok: false, error: error instanceof Error ? error.message : String(error) })
+        const opConfig =
+          message.request.op === "testConnection"
+            ? message.request.config
+            : message.request.op === "copyTo"
+              ? message.request.target
+              : undefined
+        post({ type: "result", id: message.id, ok: false, error: sanitizeWorkerError(error, opConfig) })
       }
       return
     }

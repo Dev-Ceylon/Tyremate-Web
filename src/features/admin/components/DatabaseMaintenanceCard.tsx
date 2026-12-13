@@ -5,6 +5,7 @@ import { useToast } from "../../../shared/ui/toast/ToastProvider"
 import { useBackendStatus } from "../../../shell/web/useBackendStatus"
 import { useAuthContext } from "../../auth/hooks/AuthProvider"
 import { isSuperAdmin as checkIsSuperAdmin } from "../../../shared/auth/permissions"
+import { redactDatabaseSecrets } from "../../../../web/shared/redact"
 import {
   adminApi,
   databaseConfig,
@@ -14,7 +15,7 @@ import {
 } from "../services/adminClient"
 
 function errorText(error: unknown) {
-  return error instanceof Error ? error.message : String(error)
+  return redactDatabaseSecrets(error, undefined, { stripAllUrls: true })
 }
 
 /** Backups, restore, copying data between databases, seeding and reset. */

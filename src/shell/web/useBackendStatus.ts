@@ -15,9 +15,5 @@ export function describeDatabase(status: BackendStatus): string {
   if (status.state === "idle") return "Not connected"
   const config = status.config
   if (config.driver === "local") return "This browser (local database)"
-  try {
-    return `Remote libSQL · ${new URL(config.url.replace(/^libsql:/, "https:")).host}`
-  } catch {
-    return "Remote libSQL"
-  }
+  return "Remote libSQL"
 }

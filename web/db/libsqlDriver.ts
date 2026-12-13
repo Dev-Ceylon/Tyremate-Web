@@ -1,4 +1,5 @@
 import type { Row, RunResult, SqlDriver, SqlValue } from "./compat"
+import { redactDatabaseSecrets } from "../shared/redact"
 
 /**
  * Remote Turso / libSQL (sqld) driver speaking the Hrana-over-HTTP v2 protocol.
@@ -127,6 +128,8 @@ function toRows(result: HranaStmtResult): Row[] {
 export class LibsqlDriver implements SqlDriver {
   readonly kind = "libsql"
   private baseUrl: string
+  private readonly authToken?: string
+  private readonly knownUrls = new Set<string>()
   private readonly headers: Record<string, string>
   private readonly transport: SyncHttpTransport
   private baton: string | null = null
@@ -142,9 +145,20 @@ export class LibsqlDriver implements SqlDriver {
 
   constructor(config: LibsqlConfig, transport: SyncHttpTransport) {
     this.baseUrl = normalizeLibsqlUrl(config.url)
+    this.authToken = config.authToken?.trim() || undefined
+    this.knownUrls.add(config.url)
+    this.knownUrls.add(this.baseUrl)
     this.headers = { "Content-Type": "application/json" }
-    if (config.authToken) this.headers.Authorization = `Bearer ${config.authToken.trim()}`
+    if (this.authToken) this.headers.Authorization = `Bearer ${this.authToken}`
     this.transport = transport
+  }
+
+  private redact(message: unknown): string {
+    return redactDatabaseSecrets(
+      message,
+      { urls: [...this.knownUrls], authToken: this.authToken },
+      { stripAllUrls: true },
+    )
   }
 
   private pipeline(requests: StreamRequest[], keepOpen: boolean): StreamResult[] {
@@ -156,10 +170,12 @@ export class LibsqlDriver implements SqlDriver {
     let response: HttpResponse
     try {
       response = this.transport(`${this.baseUrl}/v2/pipeline`, this.headers, JSON.stringify(body))
-    } catch (error) {
+    } catch {
       this.baton = null
-      const message = error instanceof Error ? error.message : String(error)
-      throw new LibsqlError(`Could not reach the database server: ${message}`, "NETWORK")
+      throw new LibsqlError(
+        "Could not reach the database server. Please check your network connection and try again.",
+        "NETWORK",
+      )
     }
 
     if (response.status === 401 || response.status === 403) {
@@ -175,19 +191,26 @@ export class LibsqlDriver implements SqlDriver {
       } catch {
         // keep raw body
       }
-      throw new LibsqlError(`Database HTTP ${response.status}: ${String(detail).slice(0, 300)}`, "HTTP")
+      const safeDetail = this.redact(String(detail).slice(0, 300))
+      throw new LibsqlError(`Database HTTP ${response.status}: ${safeDetail}`, "HTTP")
     }
 
     const parsed = JSON.parse(response.body) as PipelineResponse
     this.baton = keepOpen ? parsed.baton : null
-    if (parsed.base_url) this.baseUrl = parsed.base_url.replace(/\/+$/, "")
+    if (parsed.base_url) {
+      this.baseUrl = parsed.base_url.replace(/\/+$/, "")
+      this.knownUrls.add(this.baseUrl)
+    }
     return parsed.results
   }
 
   private static unwrap(result: StreamResult | undefined): HranaStmtResult | undefined {
     if (!result) throw new LibsqlError("Empty response from database server")
     if (result.type === "error") {
-      throw new LibsqlError(result.error?.message ?? "Unknown database error", result.error?.code)
+      throw new LibsqlError(
+        redactDatabaseSecrets(result.error?.message ?? "Unknown database error", undefined, { stripAllUrls: true }),
+        result.error?.code,
+      )
     }
     return result.response?.result
   }

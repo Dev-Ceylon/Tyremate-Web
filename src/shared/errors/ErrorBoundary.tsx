@@ -32,7 +32,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
         kind: "react.error-boundary",
       },
     })
-    console.error("ErrorBoundary caught", error, errorInfo)
+    console.error("ErrorBoundary caught", toErrorMessage(error))
   }
 
   private handleReload = () => {
