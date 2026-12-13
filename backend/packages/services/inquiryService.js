@@ -160,9 +160,24 @@ const toCustomerSummary = (inquiry, walkinCustomer) =>
         CustomerCode: inquiry.CustomerCode,
       };
 
+const normalizeDeliveryReadiness = (inquiry) => {
+  const deliveryCount = Number(inquiry.DeliveryCount ?? 0) || 0;
+  const deliveredQty = Number(inquiry.DeliveredQty ?? 0) || 0;
+  const linkedSoCount = Number(inquiry.LinkedSoCount ?? 0) || 0;
+  const isReadyToDeliver = Number(inquiry.IsReadyToDeliver) === 1 || deliveryCount > 0 ? 1 : 0;
+
+  return {
+    LinkedSoCount: linkedSoCount,
+    DeliveryCount: deliveryCount,
+    DeliveredQty: deliveredQty,
+    IsReadyToDeliver: isReadyToDeliver,
+  };
+};
+
 exports.getInquiries = () => {
   return inquiryRepo.getAllInquiries().map((inquiry) => ({
     ...inquiry,
+    ...normalizeDeliveryReadiness(inquiry),
     Category: inquiry.Category || "tyre",
     Customer: toCustomerSummary(
       inquiry,
@@ -209,16 +224,26 @@ exports.getInquiryById = (id) => {
   const walkinCustomer = inquiryWalkinLinkRepo.getWalkinCustomerForInquiry(normalizedId);
   const reminders = reminderRepo.getInquiryRemindersByInquiryId(normalizedId);
   const approvedViolations = soPolicyViolationRepo.getApprovedViolationsByInquiryIds([normalizedId]);
+  const linkedSOs = inquirySoService.getLinkedSosByInquiryId(normalizedId);
+  const linkedSoDeliveryCount = linkedSOs.reduce((sum, s) => sum + (Number(s.DeliveryCount) || 0), 0);
+  const linkedSoDeliveredQty = linkedSOs.reduce((sum, s) => sum + (Number(s.DeliveredQty) || 0), 0);
+  const readiness = normalizeDeliveryReadiness({
+    ...inquiry,
+    LinkedSoCount: Math.max(Number(inquiry.LinkedSoCount ?? 0), linkedSOs.length),
+    DeliveryCount: Math.max(Number(inquiry.DeliveryCount ?? 0), linkedSoDeliveryCount),
+    DeliveredQty: Math.max(Number(inquiry.DeliveredQty ?? 0), linkedSoDeliveredQty),
+  });
 
   return {
     ...inquiry,
+    ...readiness,
     Category: category,
     tyres: tyresWithOrders,
     batteries: batteriesWithOrders,
     Customer: toCustomerSummary(inquiry, walkinCustomer),
     RequestedDate: reminders.length > 0 ? reminders[0].ReminderDate : null,
     LinkedPOs: inquiryPoService.getLinkedPosByInquiryId(normalizedId),
-    LinkedSOs: inquirySoService.getLinkedSosByInquiryId(normalizedId),
+    LinkedSOs: linkedSOs,
     ApprovedViolations: approvedViolations,
   };
 };

@@ -18,6 +18,7 @@ import { Icons } from "../../../shared/ui/icons/icon"
 import { useAuthContext } from "../../auth/hooks/AuthProvider"
 import { useInquiryList } from "../../inquiry/hooks/useInquiryList"
 import type { InquiryRecord } from "../../inquiry/models/inquiry"
+import { getInquiryDeliveryReadiness } from "../../inquiry/utils/inquiryDeliveryStatus"
 import { SalesRepHomeTargets } from "../../sales-target/components/SalesRepHomeTargets"
 
 type SalesRepWorkspaceProps = {
@@ -301,7 +302,21 @@ export function SalesRepWorkspace(_props: SalesRepWorkspaceProps = {}) {
                         </div>
 
                         <div className="inquiry-recent-row-right">
-                          {getInquiryStatusBadge(inq)}
+                          <div className="inquiry-recent-badges">
+                            {getInquiryStatusBadge(inq)}
+                            {(() => {
+                              const readiness = getInquiryDeliveryReadiness(inq)
+                              if (!readiness.hasSo) return null
+                              return (
+                                <span
+                                  className={`status-badge status-${readiness.tone}`}
+                                  title={readiness.detailText}
+                                >
+                                  {readiness.isReady ? readiness.label : readiness.shortLabel}
+                                </span>
+                              )
+                            })()}
+                          </div>
                           <ArrowRight size={15} className="inquiry-recent-arrow" />
                         </div>
                       </Link>

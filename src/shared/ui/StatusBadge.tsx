@@ -1,4 +1,4 @@
-type StatusTone = "approved" | "rejected" | "pending" | "completed" | "arrived"
+type StatusTone = "approved" | "rejected" | "pending" | "completed" | "arrived" | "neutral"
 
 type StatusBadgeProps = {
   label: string

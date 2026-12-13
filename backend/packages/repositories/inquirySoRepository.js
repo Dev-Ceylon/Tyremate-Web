@@ -42,7 +42,19 @@ exports.getLinkedSosByInquiryId = (inquiryId) => {
         CASE WHEN LOWER(COALESCE(s.Category, 'tyre')) = 'battery'
           THEN COALESCE((SELECT SUM(sb.Price * sb.Qty * (COALESCE(sb.Discount, 0) / 100.0)) FROM SoBatteries sb WHERE sb.SoID = s.SoID), 0)
           ELSE COALESCE((SELECT SUM(st.Price * st.Qty * (COALESCE(st.Discount, 0) / 100.0)) FROM SoTyres st WHERE st.SoID = s.SoID), 0)
-        END AS TotalDiscount
+        END AS TotalDiscount,
+        CASE WHEN LOWER(COALESCE(s.Category, 'tyre')) = 'battery'
+          THEN COALESCE((SELECT SUM(sb.Qty) FROM SoBatteries sb WHERE sb.SoID = s.SoID), 0)
+          ELSE COALESCE((SELECT SUM(st.Qty) FROM SoTyres st WHERE st.SoID = s.SoID), 0)
+        END AS OrderedQty,
+        COALESCE((SELECT COUNT(d.ID) FROM SODelivery d WHERE d.SoID = s.SoID), 0) AS DeliveryCount,
+        COALESCE((
+          SELECT SUM(dl.Qty)
+          FROM SODeliveryLine dl
+          INNER JOIN SODelivery d ON d.ID = dl.SODeliveryID
+          WHERE d.SoID = s.SoID
+        ), 0) AS DeliveredQty,
+        CASE WHEN EXISTS (SELECT 1 FROM SODelivery d WHERE d.SoID = s.SoID) THEN 1 ELSE 0 END AS IsReadyToDeliver
       FROM InquirySO iso
       INNER JOIN SO s ON s.SoID = iso.SOID
       LEFT JOIN SoCustomer sc ON sc.SoID = s.SoID

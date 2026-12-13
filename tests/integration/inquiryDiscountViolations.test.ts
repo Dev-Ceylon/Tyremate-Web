@@ -457,6 +457,19 @@ describe.each(drivers)("Inquiry Max Discount & Violation Detection ($name)", ({ 
       tyres: [{ TyreID: tyre.Id, Price: 28000, Discount: 5, Qty: 3 }],
     })
 
+    // Newly created inquiry without linked SO -> Not Ready to Deliver
+    const initialInqDetail = await backend.invoke("inquiries:getById", inq.InquiryID)
+    expect(initialInqDetail.IsReadyToDeliver).toBe(0)
+    expect(initialInqDetail.DeliveryCount).toBe(0)
+    expect(initialInqDetail.DeliveredQty).toBe(0)
+    expect(initialInqDetail.LinkedSoCount).toBe(0)
+
+    const initialAll = await backend.invoke("inquiries:getAll")
+    const initialListRow = initialAll.find((row: any) => row.InquiryID === inq.InquiryID)
+    expect(initialListRow?.IsReadyToDeliver).toBe(0)
+    expect(initialListRow?.DeliveryCount).toBe(0)
+    expect(initialListRow?.LinkedSoCount).toBe(0)
+
     // Convert inquiry without explicit TakeNowQty or Payment -> reserves stock, creates NO delivery or payment
     const soResult = await backend.invoke("so:createWithAutoPO", {
       Date: "2026-12-13",
@@ -493,6 +506,20 @@ describe.each(drivers)("Inquiry Max Discount & Violation Detection ($name)", ({ 
     expect(progressBefore.Allocations).toHaveLength(1)
     expect(progressBefore.Allocations[0].Qty).toBe(3)
 
+    // Linked SO created without deliveries -> Inquiry and LinkedSOs still Not Ready to Deliver
+    const beforeDelInqDetail = await backend.invoke("inquiries:getById", inq.InquiryID)
+    expect(beforeDelInqDetail.IsReadyToDeliver).toBe(0)
+    expect(beforeDelInqDetail.DeliveryCount).toBe(0)
+    expect(beforeDelInqDetail.DeliveredQty).toBe(0)
+    expect(beforeDelInqDetail.LinkedSoCount).toBe(1)
+    expect(beforeDelInqDetail.LinkedSOs?.[0]?.IsReadyToDeliver).toBe(0)
+    expect(beforeDelInqDetail.LinkedSOs?.[0]?.DeliveryCount).toBe(0)
+
+    const beforeDelLinked = await backend.invoke("inquirySo:getByInquiryId", inq.InquiryID)
+    expect(beforeDelLinked).toHaveLength(1)
+    expect(beforeDelLinked[0].IsReadyToDeliver).toBe(0)
+    expect(beforeDelLinked[0].DeliveryCount).toBe(0)
+
     // Record delivery later from SO Details page
     const recorded = await backend.invoke("so:recordDelivery", soResult.so.SoID, {
       DeliveryDate: "2026-12-14",
@@ -509,5 +536,28 @@ describe.each(drivers)("Inquiry Max Discount & Violation Detection ($name)", ({ 
 
     const deliveriesAfter = await backend.invoke("so:getDeliveries", soResult.so.SoID)
     expect(deliveriesAfter).toHaveLength(1)
+
+    // After delivery is created in linked SO -> Inquiry and LinkedSOs become Ready to Deliver
+    const afterDelInqDetail = await backend.invoke("inquiries:getById", inq.InquiryID)
+    expect(afterDelInqDetail.IsReadyToDeliver).toBe(1)
+    expect(afterDelInqDetail.DeliveryCount).toBe(1)
+    expect(afterDelInqDetail.DeliveredQty).toBe(2)
+    expect(afterDelInqDetail.LinkedSoCount).toBe(1)
+    expect(afterDelInqDetail.LinkedSOs?.[0]?.IsReadyToDeliver).toBe(1)
+    expect(afterDelInqDetail.LinkedSOs?.[0]?.DeliveryCount).toBe(1)
+    expect(afterDelInqDetail.LinkedSOs?.[0]?.DeliveredQty).toBe(2)
+
+    const afterDelAll = await backend.invoke("inquiries:getAll")
+    const afterDelListRow = afterDelAll.find((row: any) => row.InquiryID === inq.InquiryID)
+    expect(afterDelListRow?.IsReadyToDeliver).toBe(1)
+    expect(afterDelListRow?.DeliveryCount).toBe(1)
+    expect(afterDelListRow?.DeliveredQty).toBe(2)
+    expect(afterDelListRow?.LinkedSoCount).toBe(1)
+
+    const afterDelLinked = await backend.invoke("inquirySo:getByInquiryId", inq.InquiryID)
+    expect(afterDelLinked).toHaveLength(1)
+    expect(afterDelLinked[0].IsReadyToDeliver).toBe(1)
+    expect(afterDelLinked[0].DeliveryCount).toBe(1)
+    expect(afterDelLinked[0].DeliveredQty).toBe(2)
   })
 })

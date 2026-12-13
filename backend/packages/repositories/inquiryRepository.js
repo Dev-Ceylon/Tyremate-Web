@@ -13,9 +13,55 @@ const AVAILABLE_STOCK_SQL = `
         GROUP BY sm.TyreId
       `
 
+const DELIVERY_READINESS_SQL = `
+  COALESCE((
+    SELECT COUNT(DISTINCT s_link.SoID)
+    FROM (
+      SELECT iso.SOID AS SoID FROM InquirySO iso WHERE iso.InquiryID = i.InquiryID
+      UNION
+      SELECT i.ConvertedSOID AS SoID WHERE i.ConvertedSOID IS NOT NULL
+    ) s_link
+    INNER JOIN SO s_chk ON s_chk.SoID = s_link.SoID
+  ), 0) AS LinkedSoCount,
+  COALESCE((
+    SELECT COUNT(d.ID)
+    FROM SODelivery d
+    WHERE d.SoID IN (
+      SELECT iso.SOID FROM InquirySO iso WHERE iso.InquiryID = i.InquiryID
+      UNION
+      SELECT i.ConvertedSOID WHERE i.ConvertedSOID IS NOT NULL
+    )
+  ), 0) AS DeliveryCount,
+  COALESCE((
+    SELECT SUM(dl.Qty)
+    FROM SODeliveryLine dl
+    INNER JOIN SODelivery d ON d.ID = dl.SODeliveryID
+    WHERE d.SoID IN (
+      SELECT iso.SOID FROM InquirySO iso WHERE iso.InquiryID = i.InquiryID
+      UNION
+      SELECT i.ConvertedSOID WHERE i.ConvertedSOID IS NOT NULL
+    )
+  ), 0) AS DeliveredQty,
+  CASE WHEN EXISTS (
+    SELECT 1
+    FROM SODelivery d
+    WHERE d.SoID IN (
+      SELECT iso.SOID FROM InquirySO iso WHERE iso.InquiryID = i.InquiryID
+      UNION
+      SELECT i.ConvertedSOID WHERE i.ConvertedSOID IS NOT NULL
+    )
+  ) THEN 1 ELSE 0 END AS IsReadyToDeliver
+`
+
 exports.getAllInquiries = () => {
   return db.prepare(`
-    SELECT i.*, COALESCE(i.Category, 'tyre') AS Category, COALESCE(i.IsCompleted, 0) AS IsCompleted, c.Name AS CustomerName, c.CustomerCode
+    SELECT
+      i.*,
+      COALESCE(i.Category, 'tyre') AS Category,
+      COALESCE(i.IsCompleted, 0) AS IsCompleted,
+      c.Name AS CustomerName,
+      c.CustomerCode,
+      ${DELIVERY_READINESS_SQL}
     FROM Inquiry i
     LEFT JOIN CustomerM c ON c.CustomerID = i.CustomerID
   `).all()
@@ -23,7 +69,13 @@ exports.getAllInquiries = () => {
 
 exports.getInquiryById = (id) => {
   return db.prepare(`
-    SELECT i.*, COALESCE(i.Category, 'tyre') AS Category, COALESCE(i.IsCompleted, 0) AS IsCompleted, c.Name AS CustomerName, c.CustomerCode
+    SELECT
+      i.*,
+      COALESCE(i.Category, 'tyre') AS Category,
+      COALESCE(i.IsCompleted, 0) AS IsCompleted,
+      c.Name AS CustomerName,
+      c.CustomerCode,
+      ${DELIVERY_READINESS_SQL}
     FROM Inquiry i
     LEFT JOIN CustomerM c ON c.CustomerID = i.CustomerID
     WHERE i.InquiryID = ?

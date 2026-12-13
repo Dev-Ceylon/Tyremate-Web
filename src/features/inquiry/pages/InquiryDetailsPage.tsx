@@ -6,6 +6,7 @@ import { WALKIN_CUSTOMER_FIELDS } from "../../../shared/walkinCustomer/models/wa
 import { StatusBadge } from "../../../shared/ui/StatusBadge"
 import { LoadingState } from "../../../shared/ui/progress"
 import { LinkedSalesOrdersCard } from "../components/LinkedSalesOrdersCard"
+import { getInquiryDeliveryReadiness } from "../utils/inquiryDeliveryStatus"
 import { ViolationSection } from "../../violations/components/ViolationSection"
 import { violationService } from "../../violations/services/violationService"
 import { useToast } from "../../../shared/ui/toast/ToastProvider"
@@ -42,6 +43,7 @@ export default function InquiryDetailsPage() {
   const rawItems = isBattery ? (inquiry.batteries ?? []) : (inquiry.tyres ?? [])
   const totalQty = rawItems.reduce((sum, item: any) => sum + (item.Qty || 0), 0)
   const totalValue = rawItems.reduce((sum, item: any) => sum + (item.Price * item.Qty * (1 - item.Discount / 100)), 0)
+  const deliveryReadiness = getInquiryDeliveryReadiness(inquiry)
 
   // Narrowed once into a const so the walk-in variant survives inside the map callback.
   const walkinCustomer = inquiry.Customer?.IsWalkinCustomer ? inquiry.Customer : null
@@ -152,6 +154,13 @@ export default function InquiryDetailsPage() {
                 ) : (
                   <span className="status-badge status-pending">Not Converted</span>
                 )}
+              </span>
+            </div>
+            <div className="detail-card-row">
+              <span className="detail-card-key">Delivery Readiness</span>
+              <span className="detail-card-val delivery-readiness-inline">
+                <StatusBadge label={deliveryReadiness.label} tone={deliveryReadiness.tone} />
+                <span className="delivery-readiness-sub">{deliveryReadiness.detailText}</span>
               </span>
             </div>
           </div>

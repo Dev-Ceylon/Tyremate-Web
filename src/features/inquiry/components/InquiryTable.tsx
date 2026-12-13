@@ -1,6 +1,8 @@
 import { Link, useNavigate } from "@/lib/router"
 import PermissionGate from "../../../shared/components/PermissionGate"
+import { StatusBadge } from "../../../shared/ui/StatusBadge"
 import type { InquiryRecord } from "../models/inquiry"
+import { getInquiryDeliveryReadiness } from "../utils/inquiryDeliveryStatus"
 
 type InquiryTableProps = {
   data: InquiryRecord[]
@@ -27,6 +29,7 @@ export const InquiryTable = ({ data, deletingId, onDelete }: InquiryTableProps) 
             <th>Notes</th>
             <th className="text-center">Status</th>
             <th className="text-center">Converted SO</th>
+            <th className="text-center">Delivery Readiness</th>
             <th className="text-center">Actions</th>
           </tr>
         </thead>
@@ -81,6 +84,21 @@ export const InquiryTable = ({ data, deletingId, onDelete }: InquiryTableProps) 
                   ) : (
                     <span className="secondary-text text-xs">-</span>
                   )}
+                </td>
+                <td className="text-center" title={getInquiryDeliveryReadiness(inquiry).detailText}>
+                  {(() => {
+                    const readiness = getInquiryDeliveryReadiness(inquiry)
+                    return (
+                      <div className="delivery-readiness-stack">
+                        <StatusBadge label={readiness.shortLabel} tone={readiness.tone} />
+                        {readiness.deliveryCount > 0 ? (
+                          <span className="delivery-readiness-sub">
+                            {readiness.deliveryCount} del
+                          </span>
+                        ) : null}
+                      </div>
+                    )
+                  })()}
                 </td>
                 <td>
                   <div className="table-actions">
