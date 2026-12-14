@@ -89,10 +89,13 @@ export interface InquiryRecord {
   Notes: string
   ConvertedSOID: number | null
   LinkedSoCount?: number
+  OrderedQty?: number
   DeliveryCount?: number
   PendingDeliveryCount?: number
   CompletedDeliveryCount?: number
   DeliveredQty?: number
+  CompletedDeliveredQty?: number
+  PendingDeliveryQty?: number
   IsReadyToDeliver?: number
   Customer?: InquiryCustomerSummary
   tyres?: InquiryTyreRecord[]

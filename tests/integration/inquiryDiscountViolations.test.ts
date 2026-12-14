@@ -609,8 +609,19 @@ describe.each(drivers)("Inquiry Max Discount & Violation Detection ($name)", ({ 
     const finalInqListRow = (await backend.invoke("inquiries:getAll")).find(
       (row: any) => row.InquiryID === inq.InquiryID,
     )
+    expect(finalInqListRow?.OrderedQty).toBe(3)
     expect(finalInqListRow?.PendingDeliveryCount).toBe(0)
     expect(finalInqListRow?.CompletedDeliveryCount).toBe(1)
+    expect(finalInqListRow?.CompletedDeliveredQty).toBe(2)
+    expect(finalInqListRow?.PendingDeliveryQty).toBe(0)
+    // Remaining 1 unit has no SO delivery created yet -> must NOT be marked Ready to Deliver
+    expect(finalInqListRow?.IsReadyToDeliver).toBe(0)
+
+    const partialDetail = await backend.invoke("inquiries:getById", inq.InquiryID)
+    expect(partialDetail.OrderedQty).toBe(3)
+    expect(partialDetail.CompletedDeliveredQty).toBe(2)
+    expect(partialDetail.PendingDeliveryQty).toBe(0)
+    expect(partialDetail.IsReadyToDeliver).toBe(0)
 
     // Still partial (2/3 delivered): SO and Inquiry cannot be marked completed yet
     await expect(backend.invoke("so:complete", soResult.so.SoID)).rejects.toThrow(
@@ -631,6 +642,15 @@ describe.each(drivers)("Inquiry Max Discount & Violation Detection ($name)", ({ 
     expect(secondDelivery.IsCompleted).toBe(0)
     expect(secondDelivery.Progress.IsFullyDelivered).toBe(false)
 
+    // Once admin creates Delivery #2 for the remaining unit -> Inquiry is Ready to Deliver again
+    const readyAgainRow = (await backend.invoke("inquiries:getAll")).find(
+      (row: any) => row.InquiryID === inq.InquiryID,
+    )
+    expect(readyAgainRow?.PendingDeliveryCount).toBe(1)
+    expect(readyAgainRow?.PendingDeliveryQty).toBe(1)
+    expect(readyAgainRow?.CompletedDeliveredQty).toBe(2)
+    expect(readyAgainRow?.IsReadyToDeliver).toBe(1)
+
     // Still cannot complete SO while Delivery #2 is pending sales rep completion
     await expect(backend.invoke("so:complete", soResult.so.SoID)).rejects.toThrow(
       /must be delivered and completed/i,
@@ -649,6 +669,9 @@ describe.each(drivers)("Inquiry Max Discount & Violation Detection ($name)", ({ 
     expect((await backend.invoke("so:getById", soResult.so.SoID)).IsCompleted).toBe(0)
     const inqBeforePayment = await backend.invoke("inquiries:getById", inq.InquiryID)
     expect(inqBeforePayment.IsCompleted).toBe(0)
+    expect(inqBeforePayment.IsReadyToDeliver).toBe(0)
+    expect(inqBeforePayment.OrderedQty).toBe(3)
+    expect(inqBeforePayment.CompletedDeliveredQty).toBe(3)
     expect(inqBeforePayment.tyres?.[0]?.DeliveredQty).toBe(3)
     expect(inqBeforePayment.tyres?.[0]?.PendingDeliveryQty).toBe(0)
 

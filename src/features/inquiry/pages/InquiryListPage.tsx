@@ -11,7 +11,7 @@ import { getInquiryDeliveryReadiness } from "../utils/inquiryDeliveryStatus"
 
 export type InquiryConversionFilter = "all" | "converted" | "unconverted"
 export type InquiryStatusFilter = "all" | "pending" | "completed"
-export type InquiryDeliveryFilter = "all" | "ready" | "not_ready"
+export type InquiryDeliveryFilter = "all" | "ready" | "not_ready" | "delivered"
 
 export default function InquiryListPage() {
   const navigate = useNavigate()
@@ -64,7 +64,8 @@ export default function InquiryListPage() {
       if (deliveryFilter !== "all") {
         const readiness = getInquiryDeliveryReadiness(inquiry)
         if (deliveryFilter === "ready" && !readiness.isReady) return false
-        if (deliveryFilter === "not_ready" && readiness.isReady) return false
+        if (deliveryFilter === "delivered" && !readiness.isDelivered) return false
+        if (deliveryFilter === "not_ready" && (readiness.isReady || readiness.isDelivered)) return false
       }
 
       // 5. Date Filter
@@ -110,9 +111,11 @@ export default function InquiryListPage() {
           inquiry.Notes,
           inquiry.IsCompleted ? "completed closed" : "pending open",
           inquiry.ConvertedSOID ? "converted has so" : "open unconverted not converted",
-          getInquiryDeliveryReadiness(inquiry).isReady
-            ? "ready to deliver delivered"
-            : "not ready to deliver no delivery",
+          getInquiryDeliveryReadiness(inquiry).isDelivered
+            ? "all delivered delivered"
+            : getInquiryDeliveryReadiness(inquiry).isReady
+              ? "ready to deliver"
+              : "not ready to deliver no delivery",
           tyreSpecs,
           batterySpecs,
         ]
@@ -224,6 +227,7 @@ export default function InquiryListPage() {
               <option value="all">All</option>
               <option value="ready">Ready to Deliver</option>
               <option value="not_ready">Not Ready to Deliver</option>
+              <option value="delivered">All Delivered</option>
             </select>
           </div>
 

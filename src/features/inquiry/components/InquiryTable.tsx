@@ -89,7 +89,14 @@ export const InquiryTable = ({ data, deletingId, onDelete }: InquiryTableProps) 
                     return (
                       <div className="delivery-readiness-stack">
                         <StatusBadge label={readiness.shortLabel} tone={readiness.tone} />
-                        {readiness.deliveryCount > 0 ? (
+                        {readiness.orderedQty > 0 && readiness.deliveryCount > 0 ? (
+                          <span className="delivery-readiness-sub">
+                            {readiness.completedDeliveredQty}/{readiness.orderedQty} units
+                            {readiness.pendingDeliveryCount > 0
+                              ? ` · ${readiness.pendingDeliveryCount} pending`
+                              : ""}
+                          </span>
+                        ) : readiness.deliveryCount > 0 ? (
                           <span className="delivery-readiness-sub">
                             {readiness.deliveryCount} del
                           </span>

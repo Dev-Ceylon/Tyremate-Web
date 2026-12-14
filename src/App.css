@@ -2190,6 +2190,7 @@
   text-transform: uppercase;
   letter-spacing: 0.05em;
   line-height: 1.2;
+  white-space: nowrap;
 }
 
 .status-pending {

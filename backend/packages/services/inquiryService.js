@@ -165,19 +165,26 @@ const toCustomerSummary = (inquiry, walkinCustomer) =>
       };
 
 const normalizeDeliveryReadiness = (inquiry) => {
+  const orderedQty = Number(inquiry.OrderedQty ?? 0) || 0;
   const deliveryCount = Number(inquiry.DeliveryCount ?? 0) || 0;
   const pendingDeliveryCount = Number(inquiry.PendingDeliveryCount ?? 0) || 0;
   const completedDeliveryCount = Number(inquiry.CompletedDeliveryCount ?? 0) || 0;
   const deliveredQty = Number(inquiry.DeliveredQty ?? 0) || 0;
+  const completedDeliveredQty = Number(inquiry.CompletedDeliveredQty ?? 0) || 0;
+  const pendingDeliveryQty = Number(inquiry.PendingDeliveryQty ?? 0) || 0;
   const linkedSoCount = Number(inquiry.LinkedSoCount ?? 0) || 0;
-  const isReadyToDeliver = Number(inquiry.IsReadyToDeliver) === 1 || deliveryCount > 0 ? 1 : 0;
+  // Ready to Deliver means at least one created delivery awaits sales-rep completion.
+  const isReadyToDeliver = pendingDeliveryCount > 0 ? 1 : 0;
 
   return {
     LinkedSoCount: linkedSoCount,
+    OrderedQty: orderedQty,
     DeliveryCount: deliveryCount,
     PendingDeliveryCount: pendingDeliveryCount,
     CompletedDeliveryCount: completedDeliveryCount,
     DeliveredQty: deliveredQty,
+    CompletedDeliveredQty: completedDeliveredQty,
+    PendingDeliveryQty: pendingDeliveryQty,
     IsReadyToDeliver: isReadyToDeliver,
   };
 };
@@ -287,20 +294,33 @@ exports.getInquiryById = (id) => {
     tyresWithOrders = attachProductDeliveryProgress(tyresWithOrders, "TyreID");
   }
 
+  const orderedQty = (isBattery ? batteriesWithOrders : tyresWithOrders).reduce(
+    (sum, item) => sum + (Number(item.Qty) || 0),
+    0,
+  );
   const linkedSoDeliveryCount = linkedSOs.reduce((sum, s) => sum + (Number(s.DeliveryCount) || 0), 0);
   const linkedSoPendingCount = linkedSOs.reduce((sum, s) => sum + (Number(s.PendingDeliveryCount) || 0), 0);
   const linkedSoCompletedCount = linkedSOs.reduce((sum, s) => sum + (Number(s.CompletedDeliveryCount) || 0), 0);
   const linkedSoDeliveredQty = linkedSOs.reduce((sum, s) => sum + (Number(s.DeliveredQty) || 0), 0);
-  const deliveriesPendingCount = linkedDeliveries.filter((d) => Number(d.IsCompleted) === 0).length;
-  const deliveriesCompletedCount = linkedDeliveries.filter((d) => Number(d.IsCompleted) === 1).length;
+  const deliveriesPendingCount = linkedDeliveries.filter((d) => Number(d.IsCompleted ?? 1) === 0).length;
+  const deliveriesCompletedCount = linkedDeliveries.filter((d) => Number(d.IsCompleted ?? 1) === 1).length;
   const deliveriesTotalQty = linkedDeliveries.reduce((sum, d) => sum + (Number(d.TotalQty) || 0), 0);
+  const deliveriesCompletedQty = linkedDeliveries
+    .filter((d) => Number(d.IsCompleted ?? 1) === 1)
+    .reduce((sum, d) => sum + (Number(d.TotalQty) || 0), 0);
+  const deliveriesPendingQty = linkedDeliveries
+    .filter((d) => Number(d.IsCompleted ?? 1) === 0)
+    .reduce((sum, d) => sum + (Number(d.TotalQty) || 0), 0);
   const readiness = normalizeDeliveryReadiness({
     ...inquiry,
     LinkedSoCount: Math.max(Number(inquiry.LinkedSoCount ?? 0), linkedSOs.length, linkedSoIds.length),
+    OrderedQty: Math.max(Number(inquiry.OrderedQty ?? 0), orderedQty),
     DeliveryCount: Math.max(Number(inquiry.DeliveryCount ?? 0), linkedSoDeliveryCount, linkedDeliveries.length),
     PendingDeliveryCount: Math.max(Number(inquiry.PendingDeliveryCount ?? 0), linkedSoPendingCount, deliveriesPendingCount),
     CompletedDeliveryCount: Math.max(Number(inquiry.CompletedDeliveryCount ?? 0), linkedSoCompletedCount, deliveriesCompletedCount),
     DeliveredQty: Math.max(Number(inquiry.DeliveredQty ?? 0), linkedSoDeliveredQty, deliveriesTotalQty),
+    CompletedDeliveredQty: Math.max(Number(inquiry.CompletedDeliveredQty ?? 0), deliveriesCompletedQty),
+    PendingDeliveryQty: Math.max(Number(inquiry.PendingDeliveryQty ?? 0), deliveriesPendingQty),
   });
 
   return {
