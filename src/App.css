@@ -11495,6 +11495,18 @@
   gap: 0.35rem;
 }
 
+.spec-empty-cell {
+  padding: 1.5rem 1rem;
+}
+
+.spec-empty-cell-inner {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.65rem;
+}
+
 
 
 

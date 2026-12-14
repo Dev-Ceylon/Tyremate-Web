@@ -1,5 +1,4 @@
 import { Link, Navigate, useNavigate } from "@/lib/router"
-import { CheckCircle2 } from "lucide-react"
 import { useInquiryDetails } from "../hooks/useInquiryDetails"
 import { useInquiryDetailsActions } from "../hooks/useInquiryDetailsActions"
 import { useAuthorization } from "../../../shared/hooks/auth/useAuthorization"
@@ -9,6 +8,7 @@ import { StatusBadge } from "../../../shared/ui/StatusBadge"
 import { LoadingState } from "../../../shared/ui/progress"
 import { LinkedSalesOrdersCard } from "../components/LinkedSalesOrdersCard"
 import { InquiryDeliveriesCard } from "../components/InquiryDeliveriesCard"
+import { InquirySpecificationsCard } from "../components/InquirySpecificationsCard"
 import { ViolationSection } from "../../violations/components/ViolationSection"
 
 export default function InquiryDetailsPage() {
@@ -151,116 +151,13 @@ export default function InquiryDetailsPage() {
         </div>
       </section>
 
-      <section className="table-panel panel panel-strong mt-6">
-        <div className="table-panel-header">
-          <h2>{isBattery ? "Battery Specifications" : "Tyre Specifications"}</h2>
-          <div className="header-actions">
-            <span className="stat-badge">
-              {totalQty} {isBattery ? `batter${totalQty !== 1 ? "ies" : "y"}` : `tyre${totalQty !== 1 ? "s" : ""}`}
-            </span>
-            <span className="stat-badge">
-              Rs {totalValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </span>
-          </div>
-        </div>
-        <div className="table-scroll tm-table-scroll">
-          <table className="product-table">
-            <thead>
-              <tr>
-                <th>{isBattery ? "Battery (Brand)" : "Tyre (Brand)"}</th>
-                <th>{isBattery ? "Model (Capacity / Voltage)" : "Size - Pattern"}</th>
-                <th className="text-right">Unit Price</th>
-                <th className="text-right">Disc %</th>
-                <th className="text-right">Qty</th>
-                <th className="text-right">On Hand</th>
-                <th className="text-right">To Order</th>
-                <th className="text-center">Delivered</th>
-                <th className="text-right">Line Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rawItems.map((item: any) => {
-                const lineTotal = item.Price * item.Qty * (1 - item.Discount / 100)
-                const available = item.AvailableQuantity ?? 0
-                const toOrder = item.NeedToOrderQty ?? 0
-                const orderedQty = Number(item.Qty ?? 0) || 0
-                const deliveredQty = Number(item.DeliveredQty ?? 0) || 0
-                const pendingDeliveryQty = Number(item.PendingDeliveryQty ?? 0) || 0
-                const isFullyDelivered = orderedQty > 0 && deliveredQty >= orderedQty
-                const specText = isBattery
-                  ? `${item.Model || "N/A"} (${item.Capacity || "N/A"} ${item.Voltage || "N/A"})`
-                  : `${item.Size || "N/A"} - ${item.Pattern || "N/A"}`
-
-                return (
-                  <tr key={item.ID}>
-                    <td className="text-muted">{item.Brand || "NA"}</td>
-                    <td>
-                      <span className="font-medium">{specText}</span>
-                    </td>
-                    <td className="text-right">Rs {item.Price.toLocaleString()}</td>
-                    <td className="text-right">
-                      <span
-                        className={
-                          item.DiscountOffered != null && Number(item.Discount) > Number(item.DiscountOffered)
-                            ? "error-text font-medium"
-                            : undefined
-                        }
-                        title={
-                          item.DiscountOffered != null
-                            ? `Max allowed discount: ${item.DiscountOffered}%`
-                            : undefined
-                        }
-                      >
-                        {item.Discount}%
-                      </span>
-                      {item.DiscountOffered != null && (
-                        <div className="secondary-text text-xs">Max: {item.DiscountOffered}%</div>
-                      )}
-                    </td>
-                    <td className="text-right font-bold">{item.Qty}</td>
-                    <td className="text-right">{available}</td>
-                    <td className="text-right">
-                      <StatusBadge
-                        label={toOrder.toString()}
-                        tone={toOrder <= 0 ? "completed" : "pending"}
-                      />
-                    </td>
-                    <td className="text-center">
-                      {isFullyDelivered ? (
-                        <span
-                          className="status-badge status-completed inquiry-delivered-pill"
-                          title={`All ${orderedQty} delivered`}
-                        >
-                          <CheckCircle2 size={14} aria-hidden="true" />
-                          <span>{deliveredQty}/{orderedQty} Delivered</span>
-                        </span>
-                      ) : deliveredQty > 0 || pendingDeliveryQty > 0 ? (
-                        <div className="delivery-readiness-stack">
-                          <span
-                            className={`status-badge ${deliveredQty > 0 ? "status-arrived" : "status-pending"}`}
-                          >
-                            {deliveredQty}/{orderedQty}
-                          </span>
-                          {pendingDeliveryQty > 0 ? (
-                            <span className="delivery-readiness-sub">
-                              {pendingDeliveryQty} pending
-                            </span>
-                          ) : null}
-                        </div>
-                      ) : (
-                        <span className="secondary-text">0/{orderedQty}</span>
-                      )}
-                    </td>
-                    <td className="text-right font-medium">
-                      Rs {lineTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <InquirySpecificationsCard
+        inquiryId={inquiry.InquiryID}
+        isBattery={isBattery}
+        items={rawItems}
+        totalQty={totalQty}
+        totalValue={totalValue}
+      />
 
       <PermissionGate permission="violations.view">
         <ViolationSection
