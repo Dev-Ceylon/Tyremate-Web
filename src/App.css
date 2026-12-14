@@ -11475,6 +11475,13 @@
   gap: 0.5rem;
 }
 
+.inquiry-delivered-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  white-space: nowrap;
+}
+
 .delivery-readiness-sub {
   font-size: var(--font-size-xs);
   color: var(--text-muted);

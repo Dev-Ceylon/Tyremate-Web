@@ -22,6 +22,8 @@ export interface InquiryTyreRecord extends InquiryTyrePayload {
   DiscountOffered?: number | null
   AvailableQuantity?: number
   NeedToOrderQty?: number
+  DeliveredQty?: number
+  PendingDeliveryQty?: number
 }
 
 export interface InquiryBatteryPayload {
@@ -45,6 +47,8 @@ export interface InquiryBatteryRecord extends InquiryBatteryPayload {
   DiscountOffered?: number | null
   AvailableQuantity?: number
   NeedToOrderQty?: number
+  DeliveredQty?: number
+  PendingDeliveryQty?: number
 }
 
 export interface InquiryPayload {

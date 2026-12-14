@@ -554,6 +554,8 @@ describe.each(drivers)("Inquiry Max Discount & Violation Detection ($name)", ({ 
     expect(afterDelInqDetail.LinkedSoCount).toBe(1)
     expect(afterDelInqDetail.LinkedDeliveries).toHaveLength(1)
     expect(afterDelInqDetail.LinkedDeliveries?.[0]?.IsCompleted).toBe(0)
+    expect(afterDelInqDetail.tyres?.[0]?.DeliveredQty).toBe(0)
+    expect(afterDelInqDetail.tyres?.[0]?.PendingDeliveryQty).toBe(2)
     expect(afterDelInqDetail.LinkedSOs?.[0]?.IsReadyToDeliver).toBe(1)
     expect(afterDelInqDetail.LinkedSOs?.[0]?.DeliveryCount).toBe(1)
     expect(afterDelInqDetail.LinkedSOs?.[0]?.PendingDeliveryCount).toBe(1)
@@ -590,6 +592,8 @@ describe.each(drivers)("Inquiry Max Discount & Violation Detection ($name)", ({ 
     expect(completionResult.inquiry.PendingDeliveryCount).toBe(0)
     expect(completionResult.inquiry.CompletedDeliveryCount).toBe(1)
     expect(completionResult.inquiry.LinkedDeliveries[0].IsCompleted).toBe(1)
+    expect(completionResult.inquiry.tyres[0].DeliveredQty).toBe(2)
+    expect(completionResult.inquiry.tyres[0].PendingDeliveryQty).toBe(0)
 
     await backend.login()
     const deliveriesCompleted = await backend.invoke("so:getDeliveries", soResult.so.SoID)
@@ -643,7 +647,10 @@ describe.each(drivers)("Inquiry Max Discount & Violation Detection ($name)", ({ 
     expect(fullProgress.IsFullyDelivered).toBe(true)
     expect(fullProgress.Totals.DeliveredQty).toBe(3)
     expect((await backend.invoke("so:getById", soResult.so.SoID)).IsCompleted).toBe(0)
-    expect((await backend.invoke("inquiries:getById", inq.InquiryID)).IsCompleted).toBe(0)
+    const inqBeforePayment = await backend.invoke("inquiries:getById", inq.InquiryID)
+    expect(inqBeforePayment.IsCompleted).toBe(0)
+    expect(inqBeforePayment.tyres?.[0]?.DeliveredQty).toBe(3)
+    expect(inqBeforePayment.tyres?.[0]?.PendingDeliveryQty).toBe(0)
 
     // Settling the payment now auto-completes both SO and Inquiry because all products are delivered
     const paymentRes = await backend.invoke("so:makeAPayment", soResult.so.SoID, {

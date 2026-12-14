@@ -241,6 +241,52 @@ exports.getInquiryById = (id) => {
     ),
   ];
   const linkedDeliveries = soDeliveryRepo.getDeliveriesWithLinesBySoIds(linkedSoIds);
+
+  const attachProductDeliveryProgress = (items, idKey) => {
+    const completedByProduct = new Map();
+    const pendingByProduct = new Map();
+
+    linkedDeliveries.forEach((delivery) => {
+      const targetMap = Number(delivery.IsCompleted ?? 1) === 1 ? completedByProduct : pendingByProduct;
+      (delivery.Lines || []).forEach((line) => {
+        const productId = Number(line[idKey]);
+        if (!Number.isInteger(productId) || productId <= 0) return;
+        targetMap.set(productId, (targetMap.get(productId) || 0) + (Number(line.Qty) || 0));
+      });
+    });
+
+    const lastIndexByProduct = new Map();
+    items.forEach((item, idx) => {
+      lastIndexByProduct.set(Number(item[idKey]), idx);
+    });
+
+    return items.map((item, idx) => {
+      const productId = Number(item[idKey]);
+      const qty = Number(item.Qty ?? 0) || 0;
+      const isLastRow = lastIndexByProduct.get(productId) === idx;
+
+      const availableCompleted = completedByProduct.get(productId) || 0;
+      const deliveredQty = isLastRow ? availableCompleted : Math.min(qty, availableCompleted);
+      completedByProduct.set(productId, Math.max(0, availableCompleted - deliveredQty));
+
+      const availablePending = pendingByProduct.get(productId) || 0;
+      const pendingDeliveryQty = isLastRow ? availablePending : Math.min(Math.max(0, qty - deliveredQty), availablePending);
+      pendingByProduct.set(productId, Math.max(0, availablePending - pendingDeliveryQty));
+
+      return {
+        ...item,
+        DeliveredQty: deliveredQty,
+        PendingDeliveryQty: pendingDeliveryQty,
+      };
+    });
+  };
+
+  if (isBattery) {
+    batteriesWithOrders = attachProductDeliveryProgress(batteriesWithOrders, "BatteryID");
+  } else {
+    tyresWithOrders = attachProductDeliveryProgress(tyresWithOrders, "TyreID");
+  }
+
   const linkedSoDeliveryCount = linkedSOs.reduce((sum, s) => sum + (Number(s.DeliveryCount) || 0), 0);
   const linkedSoPendingCount = linkedSOs.reduce((sum, s) => sum + (Number(s.PendingDeliveryCount) || 0), 0);
   const linkedSoCompletedCount = linkedSOs.reduce((sum, s) => sum + (Number(s.CompletedDeliveryCount) || 0), 0);

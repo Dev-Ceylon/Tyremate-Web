@@ -1,4 +1,5 @@
 import { Link, Navigate, useNavigate } from "@/lib/router"
+import { CheckCircle2 } from "lucide-react"
 import { useInquiryDetails } from "../hooks/useInquiryDetails"
 import { useInquiryDetailsActions } from "../hooks/useInquiryDetailsActions"
 import { useAuthorization } from "../../../shared/hooks/auth/useAuthorization"
@@ -173,6 +174,7 @@ export default function InquiryDetailsPage() {
                 <th className="text-right">Qty</th>
                 <th className="text-right">On Hand</th>
                 <th className="text-right">To Order</th>
+                <th className="text-center">Delivered</th>
                 <th className="text-right">Line Total</th>
               </tr>
             </thead>
@@ -181,6 +183,10 @@ export default function InquiryDetailsPage() {
                 const lineTotal = item.Price * item.Qty * (1 - item.Discount / 100)
                 const available = item.AvailableQuantity ?? 0
                 const toOrder = item.NeedToOrderQty ?? 0
+                const orderedQty = Number(item.Qty ?? 0) || 0
+                const deliveredQty = Number(item.DeliveredQty ?? 0) || 0
+                const pendingDeliveryQty = Number(item.PendingDeliveryQty ?? 0) || 0
+                const isFullyDelivered = orderedQty > 0 && deliveredQty >= orderedQty
                 const specText = isBattery
                   ? `${item.Model || "N/A"} (${item.Capacity || "N/A"} ${item.Voltage || "N/A"})`
                   : `${item.Size || "N/A"} - ${item.Pattern || "N/A"}`
@@ -218,6 +224,32 @@ export default function InquiryDetailsPage() {
                         label={toOrder.toString()}
                         tone={toOrder <= 0 ? "completed" : "pending"}
                       />
+                    </td>
+                    <td className="text-center">
+                      {isFullyDelivered ? (
+                        <span
+                          className="status-badge status-completed inquiry-delivered-pill"
+                          title={`All ${orderedQty} delivered`}
+                        >
+                          <CheckCircle2 size={14} aria-hidden="true" />
+                          <span>{deliveredQty}/{orderedQty} Delivered</span>
+                        </span>
+                      ) : deliveredQty > 0 || pendingDeliveryQty > 0 ? (
+                        <div className="delivery-readiness-stack">
+                          <span
+                            className={`status-badge ${deliveredQty > 0 ? "status-arrived" : "status-pending"}`}
+                          >
+                            {deliveredQty}/{orderedQty}
+                          </span>
+                          {pendingDeliveryQty > 0 ? (
+                            <span className="delivery-readiness-sub">
+                              {pendingDeliveryQty} pending
+                            </span>
+                          ) : null}
+                        </div>
+                      ) : (
+                        <span className="secondary-text">0/{orderedQty}</span>
+                      )}
                     </td>
                     <td className="text-right font-medium">
                       Rs {lineTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
