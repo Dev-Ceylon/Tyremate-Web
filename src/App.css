@@ -6862,6 +6862,8 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
 }
 
 .report-card-highlight {
