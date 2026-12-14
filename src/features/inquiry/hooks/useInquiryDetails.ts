@@ -5,9 +5,12 @@ import { inquiryService } from "../services/inquiryService"
 import { getInquiryDeliveryReadiness } from "../utils/inquiryDeliveryStatus"
 import { violationService } from "../../violations/services/violationService"
 import type { ViolationGroup } from "../../violations/models/violation"
+import { useAuthorization } from "../../../shared/hooks/auth/useAuthorization"
 
 export function useInquiryDetails() {
   const { inquiryId } = useParams<{ inquiryId: string }>()
+  const { hasPermission } = useAuthorization()
+  const canViewViolations = hasPermission("violations.view")
   const [inquiry, setInquiry] = useState<InquiryRecord | null>(null)
   const [violations, setViolations] = useState<ViolationGroup[]>([])
   const [loading, setLoading] = useState(true)
@@ -21,7 +24,9 @@ export function useInquiryDetails() {
       const idNum = Number(inquiryId)
       const [data, inquiryViolations] = await Promise.all([
         inquiryService.getInquiryById(idNum),
-        violationService.getByInquiryId(idNum).catch(() => []),
+        canViewViolations
+          ? violationService.getByInquiryId(idNum).catch(() => [])
+          : Promise.resolve([]),
       ])
       setInquiry(data)
       setViolations(Array.isArray(inquiryViolations) ? inquiryViolations : [])
@@ -31,7 +36,7 @@ export function useInquiryDetails() {
     } finally {
       setLoading(false)
     }
-  }, [inquiryId])
+  }, [inquiryId, canViewViolations])
 
   useEffect(() => {
     void fetchInquiryDetails()
