@@ -115,19 +115,9 @@ export default function InquiryDetailsPage() {
               <span className="detail-card-val">
                 {inquiry.IsCompleted ? (
                   <span className="status-badge status-completed">Completed</span>
-                ) : inquiry.IsAdminApproved ? (
-                  <span className="status-badge status-approved">Approved</span>
                 ) : (
                   <span className="status-badge status-pending">Pending</span>
                 )}
-              </span>
-            </div>
-            <div className="detail-card-row">
-              <span className="detail-card-key">Approval</span>
-              <span className="detail-card-val">
-                <span className={`status-badge ${inquiry.IsAdminApproved ? 'status-completed' : 'status-pending'}`}>
-                  {inquiry.IsAdminApproved ? 'Approved' : 'Pending'}
-                </span>
               </span>
             </div>
             <div className="detail-card-row">

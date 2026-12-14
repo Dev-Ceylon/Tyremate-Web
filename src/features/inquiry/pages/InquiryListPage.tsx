@@ -10,7 +10,7 @@ import type { InquiryCategory } from "../models/inquiry"
 import { getInquiryDeliveryReadiness } from "../utils/inquiryDeliveryStatus"
 
 export type InquiryConversionFilter = "all" | "converted" | "unconverted"
-export type InquiryStatusFilter = "all" | "approved" | "draft" | "completed"
+export type InquiryStatusFilter = "all" | "pending" | "completed"
 export type InquiryDeliveryFilter = "all" | "ready" | "not_ready"
 
 export default function InquiryListPage() {
@@ -56,10 +56,8 @@ export default function InquiryListPage() {
       // 3. Status Filter
       if (statusFilter === "completed") {
         if (Number(inquiry.IsCompleted) !== 1) return false
-      } else if (statusFilter === "approved") {
-        if (Number(inquiry.IsAdminApproved) !== 1 || Number(inquiry.IsCompleted) === 1) return false
-      } else if (statusFilter === "draft") {
-        if (Number(inquiry.IsAdminApproved) === 1 || Number(inquiry.IsCompleted) === 1) return false
+      } else if (statusFilter === "pending") {
+        if (Number(inquiry.IsCompleted) === 1) return false
       }
 
       // 4. Delivery Readiness Filter
@@ -110,8 +108,7 @@ export default function InquiryListPage() {
           isWalkin,
           customerIdStr,
           inquiry.Notes,
-          inquiry.IsCompleted ? "completed closed" : "",
-          inquiry.IsAdminApproved ? "approved" : "draft pending",
+          inquiry.IsCompleted ? "completed closed" : "pending open",
           inquiry.ConvertedSOID ? "converted has so" : "open unconverted not converted",
           getInquiryDeliveryReadiness(inquiry).isReady
             ? "ready to deliver delivered"
@@ -157,7 +154,7 @@ export default function InquiryListPage() {
         <div>
           <p className="eyebrow">Sales</p>
           <h1>Inquiry Management</h1>
-          <p className="hero-text">View and manage customer inquiries, track approval status, and convert to sales orders.</p>
+          <p className="hero-text">View and manage customer inquiries, track delivery readiness, and convert to sales orders.</p>
         </div>
         <div className="header-actions">
           <PermissionGate permission="inquiry.create">
@@ -209,9 +206,8 @@ export default function InquiryListPage() {
               onChange={(e) => setStatusFilter(e.target.value as InquiryStatusFilter)}
             >
               <option value="all">All Statuses</option>
+              <option value="pending">Pending</option>
               <option value="completed">Completed</option>
-              <option value="approved">Approved</option>
-              <option value="draft">Pending</option>
             </select>
           </div>
 

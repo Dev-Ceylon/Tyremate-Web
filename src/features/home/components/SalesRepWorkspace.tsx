@@ -35,20 +35,23 @@ function resolveCustomerName(inquiry: InquiryRecord): { name: string; isWalkin: 
 }
 
 function getInquiryStatusBadge(inquiry: InquiryRecord) {
-  if (inquiry.ConvertedSOID != null) {
+  if (Number(inquiry.IsCompleted) === 1) {
     return (
-      <span className="status-badge status-approved">
-        Converted &middot; SO #{inquiry.ConvertedSOID}
+      <span className="status-badge status-completed">
+        {inquiry.ConvertedSOID != null
+          ? `Completed · SO #${inquiry.ConvertedSOID}`
+          : "Completed"}
       </span>
     )
   }
-  if (inquiry.IsCompleted === 1) {
-    return <span className="status-badge status-completed">Completed</span>
+  if (inquiry.ConvertedSOID != null) {
+    return (
+      <span className="status-badge status-pending">
+        Pending &middot; SO #{inquiry.ConvertedSOID}
+      </span>
+    )
   }
-  if (inquiry.IsAdminApproved === 1) {
-    return <span className="status-badge status-arrived">Approved</span>
-  }
-  return <span className="status-badge status-pending">Open / Pending</span>
+  return <span className="status-badge status-pending">Pending</span>
 }
 
 function formatTodayLabel(): string {

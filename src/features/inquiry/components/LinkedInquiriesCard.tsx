@@ -26,7 +26,7 @@ export function LinkedInquiriesCard({ inquiries }: Props) {
               <th>Inquiry</th>
               <th>Customer</th>
               <th>Date</th>
-              <th>Approval</th>
+              <th>Status</th>
               <th>Converted SO</th>
             </tr>
           </thead>
@@ -52,8 +52,6 @@ export function LinkedInquiriesCard({ inquiries }: Props) {
                   <td>
                     {inquiry.IsCompleted ? (
                       <span className="status-badge status-completed">Completed</span>
-                    ) : inquiry.IsAdminApproved ? (
-                      <span className="status-badge status-approved">Approved</span>
                     ) : (
                       <span className="status-badge status-pending">Pending</span>
                     )}
