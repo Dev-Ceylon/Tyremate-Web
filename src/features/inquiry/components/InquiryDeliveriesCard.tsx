@@ -1,4 +1,14 @@
 import { Link } from "@/lib/router"
+import {
+  Calendar,
+  CheckCircle2,
+  Clock,
+  FileText,
+  Package,
+  Receipt,
+  ShieldCheck,
+  UserCheck,
+} from "lucide-react"
 import PermissionGate from "../../../shared/components/PermissionGate"
 import { useAuthorization } from "../../../shared/hooks/auth/useAuthorization"
 import { StatusBadge } from "../../../shared/ui/StatusBadge"
@@ -33,6 +43,10 @@ function getDeliveryInvoiceStatusBadge(status: string) {
   }
 }
 
+function formatMoney(value: number) {
+  return value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+}
+
 export function InquiryDeliveriesCard({
   deliveries,
   hasLinkedSo,
@@ -52,7 +66,12 @@ export function InquiryDeliveriesCard({
   return (
     <section className="table-panel panel panel-strong mt-6">
       <div className="table-panel-header">
-        <h2>Deliveries</h2>
+        <div>
+          <h2>Deliveries</h2>
+          <p className="secondary-text">
+            Track delivery completion, gate passes, and per-delivery payments.
+          </p>
+        </div>
         <div className="header-actions">
           {pendingCount > 0 ? (
             <span className="status-badge status-pending">
@@ -72,7 +91,7 @@ export function InquiryDeliveriesCard({
             : "Convert this inquiry to a Sales Order and create deliveries to manage delivery completion here."}
         </p>
       ) : (
-        <ul className="delivery-record-list">
+        <ul className="inq-delivery-list">
           {deliveries.map((delivery) => {
             const isCompleted = Number(delivery.IsCompleted ?? 1) === 1
             const totalQty =
@@ -82,74 +101,76 @@ export function InquiryDeliveriesCard({
             const isPaying = payingDeliveryId === delivery.ID
             const invoice = delivery.Invoice ?? null
             const paymentStatus = invoice ? getDeliveryInvoiceStatusBadge(invoice.Status) : null
-            const deliveryAmount = Number(delivery.DeliveryAmount ?? 0) || 0
-            const balanceDue = invoice ? Number(invoice.BalanceDue ?? 0) : deliveryAmount
+            const linesAmount = delivery.Lines.reduce((sum, line) => sum + (Number(line.Amount) || 0), 0)
+            const deliveryAmount = Number(delivery.DeliveryAmount ?? linesAmount) || 0
             const canPayDelivery = Boolean(
               onPayDelivery &&
                 !isPaymentCompleted &&
                 invoice?.Status !== INVOICE_STATUS_CODES.CANCELLED &&
-                balanceDue > 0,
+                (invoice ? Number(invoice.BalanceDue ?? 0) > 0 : true),
             )
+            const hasAuditInfo = isCompleted && Boolean(delivery.CompletedByName || delivery.CompletedAt)
+            const showBillingBar = Boolean((invoice && paymentStatus) || deliveryAmount > 0 || hasAuditInfo)
 
             return (
-              <li key={delivery.ID} className="delivery-record">
-                <div className="delivery-record-header">
-                  <div className="delivery-record-main">
-                    <div className="delivery-title-row">
-                      <span className="delivery-record-title">
-                        Delivery #{delivery.ID} · {delivery.DeliveryDate}
-                      </span>
-                      <StatusBadge
-                        label={isCompleted ? "Completed" : "Pending Completion"}
-                        tone={isCompleted ? "completed" : "pending"}
-                      />
-                    </div>
-                    <span className="delivery-record-sub">
-                      {canViewSo ? (
-                        <Link className="link" to={`/sales-orders/${delivery.SoID}`}>
-                          SO #{delivery.SoID}
-                        </Link>
-                      ) : (
-                        <>SO #{delivery.SoID}</>
-                      )}{" "}
-                      · {delivery.Lines.length} line{delivery.Lines.length === 1 ? "" : "s"} ·{" "}
-                      {totalQty} unit{totalQty === 1 ? "" : "s"}
-                      {delivery.GatePassNo ? ` · Gate Pass ${delivery.GatePassNo}` : ""}
+              <li
+                key={delivery.ID}
+                className={`inq-delivery-card ${isCompleted ? "inq-delivery-card-completed" : "inq-delivery-card-pending"}`}
+              >
+                <div className="inq-delivery-top">
+                  <div className="inq-delivery-identity">
+                    <span
+                      className={`inq-delivery-icon ${isCompleted ? "inq-delivery-icon-completed" : "inq-delivery-icon-pending"}`}
+                      aria-hidden="true"
+                    >
+                      {isCompleted ? <CheckCircle2 size={18} /> : <Clock size={18} />}
                     </span>
-                    {isCompleted && (delivery.CompletedByName || delivery.CompletedAt) ? (
-                      <span className="delivery-readiness-sub">
-                        Completed
-                        {delivery.CompletedByName ? ` by ${delivery.CompletedByName}` : ""}
-                        {delivery.CompletedAt ? ` on ${delivery.CompletedAt}` : ""}
-                      </span>
-                    ) : null}
-                    {invoice && paymentStatus ? (
-                      <div className="delivery-record-payment-summary">
-                        <span className="delivery-record-invoice-code">
-                          {invoice.InvoiceNumber || `Invoice #${invoice.InvoiceID}`}
-                        </span>
-                        <StatusBadge label={paymentStatus.label} tone={paymentStatus.tone} />
-                        <span className="delivery-record-sub">
-                          Paid Rs {invoice.AmountPaid.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} | Due Rs{" "}
-                          {invoice.BalanceDue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+
+                    <div className="inq-delivery-heading-group">
+                      <div className="inq-delivery-title-line">
+                        <span className="inq-delivery-title">Delivery #{delivery.ID}</span>
+                        <StatusBadge
+                          label={isCompleted ? "Completed" : "Pending Completion"}
+                          tone={isCompleted ? "completed" : "pending"}
+                        />
+                        <span className="inq-delivery-date">
+                          <Calendar size={13} aria-hidden="true" />
+                          {delivery.DeliveryDate}
                         </span>
                       </div>
-                    ) : deliveryAmount > 0 ? (
-                      <span className="delivery-readiness-sub">
-                        Delivery Total Rs {deliveryAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </span>
-                    ) : null}
-                    {delivery.Notes ? (
-                      <span className="delivery-record-note">{delivery.Notes}</span>
-                    ) : null}
+
+                      <div className="inq-delivery-meta-chips">
+                        <span className="inq-delivery-chip">
+                          <FileText size={12} aria-hidden="true" />
+                          {canViewSo ? (
+                            <Link className="link" to={`/sales-orders/${delivery.SoID}`}>
+                              SO #{delivery.SoID}
+                            </Link>
+                          ) : (
+                            <>SO #{delivery.SoID}</>
+                          )}
+                        </span>
+                        <span className="inq-delivery-chip">
+                          <Package size={12} aria-hidden="true" />
+                          {delivery.Lines.length} line{delivery.Lines.length === 1 ? "" : "s"} · {totalQty} unit{totalQty === 1 ? "" : "s"}
+                        </span>
+                        {delivery.GatePassNo ? (
+                          <span className="inq-delivery-chip">
+                            <ShieldCheck size={12} aria-hidden="true" />
+                            Gate Pass {delivery.GatePassNo}
+                          </span>
+                        ) : null}
+                      </div>
+                    </div>
                   </div>
+
                   {(!isCompleted || canPayDelivery) ? (
                     <div className="header-actions">
                       {canPayDelivery ? (
                         <PermissionGate permission="inquiry.edit">
                           <button
                             type="button"
-                            className="secondary-action table-action"
+                            className={`${isCompleted ? "primary-action" : "secondary-action"} table-action`}
                             onClick={() => onPayDelivery?.(delivery)}
                             disabled={disabled || completingDeliveryId != null || payingDeliveryId != null}
                             title={`Record payment for Delivery #${delivery.ID}`}
@@ -174,8 +195,49 @@ export function InquiryDeliveriesCard({
                   ) : null}
                 </div>
 
+                {showBillingBar ? (
+                  <div className="inq-delivery-billing-bar">
+                    <div className="inq-delivery-billing-left">
+                      {invoice && paymentStatus ? (
+                        <>
+                          <span className="inq-delivery-invoice-label">
+                            <Receipt size={14} aria-hidden="true" />
+                            {invoice.InvoiceNumber || `Invoice #${invoice.InvoiceID}`}
+                          </span>
+                          <StatusBadge label={paymentStatus.label} tone={paymentStatus.tone} />
+                          <span className="inq-delivery-amounts">
+                            <span>Paid Rs {formatMoney(invoice.AmountPaid)}</span>
+                            <span className="inq-delivery-amount-sep">·</span>
+                            <span className={invoice.BalanceDue > 0 ? "inq-delivery-amount-due" : undefined}>
+                              Due Rs {formatMoney(invoice.BalanceDue)}
+                            </span>
+                          </span>
+                        </>
+                      ) : deliveryAmount > 0 ? (
+                        <span className="inq-delivery-invoice-label">
+                          <Receipt size={14} aria-hidden="true" />
+                          Delivery Total Rs {formatMoney(deliveryAmount)}
+                        </span>
+                      ) : null}
+                    </div>
+
+                    {hasAuditInfo ? (
+                      <span className="inq-delivery-audit">
+                        <UserCheck size={13} aria-hidden="true" />
+                        Completed
+                        {delivery.CompletedByName ? ` by ${delivery.CompletedByName}` : ""}
+                        {delivery.CompletedAt ? ` · ${delivery.CompletedAt}` : ""}
+                      </span>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                {delivery.Notes ? (
+                  <p className="inq-delivery-note">{delivery.Notes}</p>
+                ) : null}
+
                 {delivery.Lines.length > 0 ? (
-                  <div className="table-scroll delivery-record-body">
+                  <div className="inq-delivery-table-wrap">
                     <table className="product-table">
                       <thead>
                         <tr>
@@ -188,13 +250,15 @@ export function InquiryDeliveriesCard({
                       <tbody>
                         {delivery.Lines.map((line) => (
                           <tr key={line.ID}>
-                            <td>
+                            <td className="font-medium">
                               {line.Size
                                 ? `${line.Brand || "NA"} / ${line.Size || "NA"} - ${line.Pattern || "NA"}`
                                 : `${line.Brand || "NA"} / ${line.Model || "NA"} (${line.Capacity || "NA"} ${line.Voltage || "NA"})`}
                             </td>
-                            <td>{line.LocationName || "NA"}</td>
-                            <td>{line.BatchCode || line.DOT || "-"}</td>
+                            <td className="secondary-text">
+                              {line.LocationName || "-"}
+                            </td>
+                            <td className="secondary-text">{line.DOT || line.BatchCode || "-"}</td>
                             <td className="text-right font-bold">{line.Qty}</td>
                           </tr>
                         ))}

@@ -11508,6 +11508,207 @@
   gap: 0.65rem;
 }
 
+/* Inquiry Deliveries Card */
+.inq-delivery-list {
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.inq-delivery-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid var(--border-strong, #cbd5e1);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.inq-delivery-card:hover {
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+}
+
+.inq-delivery-card-completed {
+  border-left-color: #16a34a;
+}
+
+.inq-delivery-card-pending {
+  border-left-color: #d97706;
+}
+
+.inq-delivery-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.inq-delivery-identity {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-width: 0;
+  flex: 1;
+}
+
+.inq-delivery-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-md);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.inq-delivery-icon-completed {
+  background: #f0fdf4;
+  color: #15803d;
+}
+
+.inq-delivery-icon-pending {
+  background: #fffbeb;
+  color: #b45309;
+}
+
+.inq-delivery-heading-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.inq-delivery-title-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.inq-delivery-title {
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--text-heading);
+  letter-spacing: -0.01em;
+}
+
+.inq-delivery-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.inq-delivery-meta-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.inq-delivery-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle, #f8fafc);
+  border: 1px solid var(--border-subtle);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.inq-delivery-chip .link {
+  font-weight: 600;
+}
+
+.inq-delivery-billing-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: 0.6rem 0.85rem;
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle, #f8fafc);
+  border: 1px solid var(--border-subtle);
+}
+
+.inq-delivery-billing-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
+.inq-delivery-invoice-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--text-heading);
+  font-variant-numeric: tabular-nums;
+}
+
+.inq-delivery-amounts {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.inq-delivery-amount-sep {
+  opacity: 0.45;
+}
+
+.inq-delivery-amount-due {
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.inq-delivery-audit {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.inq-delivery-note {
+  margin: 0;
+  padding: 0.45rem 0.75rem;
+  border-radius: var(--radius-md);
+  background: rgba(148, 163, 184, 0.08);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.inq-delivery-table-wrap {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  overflow-x: auto;
+}
+
+.inq-delivery-table-wrap .product-table {
+  margin: 0;
+}
+
 
 
 

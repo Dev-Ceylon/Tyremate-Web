@@ -91,10 +91,14 @@ export function useInquiryDetailsActions({
   const remainingAmount = Math.max(0, Number(inquiry?.RemainingAmount ?? inquiry?.PayableTotal ?? 0) || 0)
   const modalTotalAmount = useMemo(() => {
     if (!paymentTargetDelivery) return remainingAmount
+    const linesAmount = (paymentTargetDelivery.Lines ?? []).reduce(
+      (sum, line) => sum + (Number(line.Amount) || 0),
+      0,
+    )
     const due = paymentTargetDelivery.Invoice
       ? Number(paymentTargetDelivery.Invoice.BalanceDue ?? 0)
-      : Number(paymentTargetDelivery.DeliveryAmount ?? remainingAmount)
-    return Math.max(0, Number.isFinite(due) ? due : remainingAmount)
+      : Number(paymentTargetDelivery.DeliveryAmount ?? (linesAmount > 0 ? linesAmount : remainingAmount))
+    return Math.max(0, Number.isFinite(due) && due > 0 ? due : remainingAmount)
   }, [paymentTargetDelivery, remainingAmount])
   const paymentForm = useSalesOrderPaymentForm({ totalAmount: modalTotalAmount })
   const printPaymentReceipt = usePrintSOPaymentReceipt(paymentOrderView)
