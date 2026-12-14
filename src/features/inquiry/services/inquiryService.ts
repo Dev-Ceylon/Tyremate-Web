@@ -1,4 +1,4 @@
-import type { InquiryPayload, InquiryReminderPayload } from "../models/inquiry"
+import type { InquiryPayload, InquiryPaymentPayload, InquiryReminderPayload } from "../models/inquiry"
 import { inquiryClient } from "./inquiryClient"
 
 export const inquiryService = {
@@ -28,6 +28,14 @@ export const inquiryService = {
 
   completeDelivery(inquiryId: number, deliveryId: number) {
     return inquiryClient.completeDelivery(inquiryId, deliveryId)
+  },
+
+  makePayment(inquiryId: number, payment: InquiryPaymentPayload) {
+    return inquiryClient.makePayment(inquiryId, payment)
+  },
+
+  completeChequePayment(inquiryId: number, paymentId: number) {
+    return inquiryClient.completeChequePayment(inquiryId, paymentId)
   },
 
   addReminder(inquiryId: number, data: InquiryReminderPayload) {

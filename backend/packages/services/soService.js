@@ -41,6 +41,7 @@ const salesReturnRepo = require("../repositories/salesReturnRepository")
 const soReminderRepo = require("../repositories/soReminderRepository")
 const inquiryRepo = require("../repositories/inquiryRepository")
 const inquirySoRepo = require("../repositories/inquirySoRepository")
+const inquiryPaymentRepo = require("../repositories/inquiryPaymentRepository")
 const { PAYMENT_TYPE_CODES, PAYMENT_TYPE_NAMES } = require("../constants/paymentTypeConstants")
 const { STATUS_CODES, getStatusId, getStatusIdByCode } = require("../constants/statusConstants")
 const reminderRepo = require("../repositories/reminderRepository");
@@ -604,93 +605,7 @@ exports.getSOById = (soId) => {
   }
 
   const soPayments = soPaymentRepo.getSOPaymentsBySoId(normalizedId)
-  const paymentsDetails = []
-
-  for (const soPayment of soPayments) {
-    // soPayment now contains SoID and PaymentID (the generic payment ID)
-    const genericPaymentId = soPayment.PaymentID
-    let paymentTypeCode = null
-    let paymentTypeName = null
-    let paymentAmount = 0
-
-    const invoiceLinks = invoicePaymentLinkRepo.getLinksByPaymentId(genericPaymentId) || []
-    let isAdvance = Boolean(soPayment.IsAdvance)
-    if (!isAdvance && (soPayment.IsAdvance === undefined || soPayment.IsAdvance === null)) {
-      if (invoiceLinks.length === 0) {
-        isAdvance = true
-      }
-    }
-
-    // Initialize payment item structure
-    const paymentItem = {
-      PaymentID: genericPaymentId,
-      PaymentTypeCode: null,
-      PaymentTypeName: null,
-      Amount: 0,
-      IsAdvance: isAdvance,
-      CreatedAt: paymentRepo.getPaymentById(genericPaymentId)?.CreatedDate ?? null,
-    }
-    if (invoiceLinks.length > 0) {
-      paymentItem.Invoices = invoiceLinks.map((link) => ({
-        InvoiceID: link.InvoiceID,
-        InvoiceNumber: link.InvoiceNumber,
-      }))
-    }
-
-    // Try to determine payment type from specific payment tables using the generic PaymentID
-    const cashPayment = cashPaymentRepo.getCashPaymentByPaymentId(genericPaymentId)
-    if (cashPayment) {
-      paymentTypeCode = PAYMENT_TYPE_CODES.CASH
-      paymentTypeName = PAYMENT_TYPE_NAMES[PAYMENT_TYPE_CODES.CASH]
-      paymentAmount = (cashPayment.AmountReceived || 0) - (cashPayment.BalanceToReturn || 0)
-      paymentItem.PaidAmount = cashPayment.AmountReceived
-      paymentItem.BalanceAmount = cashPayment.BalanceToReturn
-      paymentItem.ReceiptPath = cashPayment.ReceiptPath || null
-      paymentItem.ReceiptEncIV = cashPayment.ReceiptEncIV || null
-      paymentItem.ReceiptEncAuthTag = cashPayment.ReceiptEncAuthTag || null
-      paymentItem.ReceiptEncKey = cashPayment.ReceiptEncKey || null
-    } else {
-      const chequePayment = chequePaymentRepo.getChequePaymentByPaymentId(genericPaymentId)
-      if (chequePayment) {
-        paymentTypeCode = PAYMENT_TYPE_CODES.CHEQUE
-        paymentTypeName = PAYMENT_TYPE_NAMES[PAYMENT_TYPE_CODES.CHEQUE]
-        paymentAmount = chequePayment.Amount || 0
-        paymentItem.ReferenceNumber = chequePayment.ChequeNumber
-        paymentItem.PaymentDate = chequePayment.ChequeDate
-        paymentItem.BankName = chequePayment.BankName
-        paymentItem.Collected = chequePayment.Collected ?? 0
-        paymentItem.Receipts = chequePaymentReceiptRepo.getChequePaymentReceiptsByChequePaymentId(chequePayment.ID)
-      } else {
-        let bankTransferPayment = null
-        try {
-          bankTransferPayment = bankTransferPaymentService.getBankTransferPaymentByPaymentId(genericPaymentId)
-        } catch (error) {
-          console.error(`Failed to fetch bank transfer payment for PaymentID ${genericPaymentId}`, error)
-        }
-        if (bankTransferPayment) {
-          paymentTypeCode = PAYMENT_TYPE_CODES.BANK_TRANSFER
-          paymentTypeName = PAYMENT_TYPE_NAMES[PAYMENT_TYPE_CODES.BANK_TRANSFER]
-          paymentAmount = bankTransferPayment.Amount || 0
-          paymentItem.ReferenceNumber = `Ref ID: ${bankTransferPayment.BankDetailsID}`
-          paymentItem.ReceiptPath = bankTransferPayment.ReceiptPath || null
-          paymentItem.ReceiptEncIV = bankTransferPayment.ReceiptEncIV || null
-          paymentItem.ReceiptEncAuthTag = bankTransferPayment.ReceiptEncAuthTag || null
-          paymentItem.ReceiptEncKey = bankTransferPayment.ReceiptEncKey || null
-        }
-      }
-    }
-
-    if (!paymentTypeCode) {
-      console.warn(`Unknown payment type for generic PaymentID: ${genericPaymentId}`)
-      continue // Skip this payment if type cannot be determined
-    }
-
-    paymentItem.PaymentTypeCode = paymentTypeCode
-    paymentItem.PaymentTypeName = paymentTypeName
-    paymentItem.Amount = paymentAmount
-
-    paymentsDetails.push(paymentItem)
-  }
+  const paymentsDetails = paymentProcessingService.hydratePaymentRecords(soPayments)
 
   let returns = []
   let salesReturns = []
@@ -860,6 +775,7 @@ exports.createSO = (payload, ctx) => {
 
   if (inquiryIds.length > 0) {
     inquirySoService.linkSoToInquiries(created.SoID, inquiryIds, ctx)
+    exports.recomputeSoPaymentStatus(created.SoID, ctx)
   }
 
   const snapshot = exports.getSOById(created.SoID)
@@ -2291,6 +2207,10 @@ exports.createSOWithAutoPO = (payload, ctx) => {
       delivery = maybeIssueGatePass(delivery, ctx)
     }
 
+    if (inquiryIds.length > 0) {
+      exports.recomputeSoPaymentStatus(so.SoID, ctx)
+    }
+
     const snapshot = exports.getSOById(so.SoID)
 
     soAuditLogService.recordSOAction({
@@ -2437,36 +2357,10 @@ exports.completeChequePayment = (soId, paymentId, ctx) => {
       throw new Error("Cheque payment not found for this Sales Order");
     }
 
-    // Ensure it is a cheque payment and retrieve current details
-    const chequePayment = chequePaymentRepo.getChequePaymentByPaymentId(normalizedPaymentId);
-    if (!chequePayment) {
-      throw new Error("Cheque payment details not found");
-    }
-
     const before = exports.getSOById(normalizedSoId);
 
-    // Mark as collected if not already done
-    if (chequePayment.Collected !== 1) {
-      chequePaymentRepo.updateChequePaymentByPaymentId(normalizedPaymentId, {
-        ...chequePayment,
-        Collected: 1,
-      });
-
-      const chequeReminders = chequePaymentRepo.getChequeReminderByChequeId(chequePayment.ID);
-      chequePaymentRepo.markChequeReminderDoneByChequeId(chequePayment.ID);
-      chequeReminders.forEach((cr) => {
-        if (cr.ReminderID) {
-          const reminderRow = reminderRepo.getReminderById(cr.ReminderID);
-          if (reminderRow) {
-            reminderRepo.updateReminder(cr.ReminderID, {
-              ReminderTypeID: reminderRow.ReminderTypeID,
-              Date: reminderRow.Date,
-              IsCompleted: 1,
-            });
-          }
-        }
-      });
-    }
+    // Mark cheque collected and resolve its follow-up reminders
+    const chequePayment = paymentProcessingService.markChequePaymentCollected(normalizedPaymentId);
 
     // Synchronize invoice settlements for this now-collected cheque payment
     invoiceSettlementService.syncInvoiceSettlementsForSO(normalizedSoId);
@@ -2739,7 +2633,12 @@ exports.deleteSO = (soId, ctx) => {
     }
 
     const payments = soPaymentRepo.getSOPaymentsBySoId(normalizedId)
-    payments.forEach((payment) => {
+    const unreferencedPayments = payments.filter(
+      (payment) =>
+        payment.PaymentID &&
+        (inquiryPaymentRepo.getInquiryPaymentsByPaymentId(payment.PaymentID) || []).length === 0,
+    )
+    unreferencedPayments.forEach((payment) => {
       const cheque = chequePaymentRepo.getChequePaymentByPaymentId(payment.PaymentID)
       if (cheque) {
         const chequeReceipts = chequePaymentReceiptRepo.getChequePaymentReceiptsByChequePaymentId(cheque.ID)
@@ -2787,7 +2686,7 @@ exports.deleteSO = (soId, ctx) => {
 
     soPaymentRepo.deleteSOPaymentsBySoId(normalizedId)
 
-    payments.forEach((payment) => {
+    unreferencedPayments.forEach((payment) => {
       if (payment.PaymentID) {
         paymentRepo.deletePaymentById(payment.PaymentID);
       }

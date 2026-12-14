@@ -10,6 +10,9 @@ import { LinkedSalesOrdersCard } from "../components/LinkedSalesOrdersCard"
 import { InquiryDeliveriesCard } from "../components/InquiryDeliveriesCard"
 import { InquirySpecificationsCard } from "../components/InquirySpecificationsCard"
 import { ViolationSection } from "../../violations/components/ViolationSection"
+import { PaymentDetailsSection } from "../../sales-order/components/details/PaymentDetailsSection"
+import { PaymentModalController } from "../../../shared/payment/ui/PaymentModalController"
+import { PrinterModal } from "../../printer/components/PrinterModal"
 
 export default function InquiryDetailsPage() {
   const navigate = useNavigate()
@@ -19,6 +22,18 @@ export default function InquiryDetailsPage() {
     completingDeliveryId,
     handleCompleteDelivery,
     handleApproveViolation,
+    paymentOrderView,
+    paymentForm,
+    paymentSubtitle,
+    isAdvancePayment,
+    showMakePaymentButton,
+    isPaymentModalOpen,
+    setIsPaymentModalOpen,
+    isSubmittingPayment,
+    isBusyPaymentAction,
+    handleMakePayment,
+    handleCompleteCheque,
+    printPaymentReceipt,
   } = useInquiryDetailsActions({ inquiry, refresh })
 
   if (!hasPermission("inquiry.view")) return <Navigate to="/inquiries" replace />
@@ -140,6 +155,20 @@ export default function InquiryDetailsPage() {
                 <span className="delivery-readiness-sub">{deliveryReadiness.detailText}</span>
               </span>
             </div>
+            <div className="detail-card-row">
+              <span className="detail-card-key">Payment Status</span>
+              <span className="detail-card-val delivery-readiness-inline">
+                <StatusBadge
+                  label={inquiry.IsPaymentCompleted === 1 ? "Completed" : "Pending"}
+                  tone={inquiry.IsPaymentCompleted === 1 ? "completed" : "pending"}
+                />
+                <span className="delivery-readiness-sub">
+                  Paid Rs {(inquiry.SettledAmount ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  {" · "}
+                  Due Rs {(inquiry.RemainingAmount ?? totalValue).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
+              </span>
+            </div>
           </div>
         </div>
 
@@ -167,6 +196,26 @@ export default function InquiryDetailsPage() {
         />
       </PermissionGate>
 
+      {paymentOrderView && ((inquiry.Payments?.length ?? 0) > 0 || showMakePaymentButton || inquiry.IsPaymentCompleted !== 1) && (
+        <PaymentDetailsSection
+          order={paymentOrderView}
+          subtitle={paymentSubtitle}
+          showMakePayment={showMakePaymentButton}
+          onMakePayment={() => setIsPaymentModalOpen(true)}
+          onCompleteCheque={handleCompleteCheque}
+          onReceiptsChanged={() => void refresh()}
+          onPrintCustomerReceipt={printPaymentReceipt.handlePrint}
+          onDownloadCustomerReceipt={printPaymentReceipt.handleDownload}
+          printingReceiptPaymentId={printPaymentReceipt.printingPaymentId}
+          downloadingReceiptPaymentId={printPaymentReceipt.downloadingPaymentId}
+          onPrintSummaryReceipt={printPaymentReceipt.handlePrintSummary}
+          onDownloadSummaryReceipt={printPaymentReceipt.handleDownloadSummary}
+          isPrintingSummaryReceipt={printPaymentReceipt.isPrintingSummary}
+          isDownloadingSummaryReceipt={printPaymentReceipt.isDownloadingSummary}
+          disabled={isBusyPaymentAction}
+        />
+      )}
+
       <InquiryDeliveriesCard
         deliveries={inquiry.LinkedDeliveries ?? []}
         hasLinkedSo={deliveryReadiness.hasSo}
@@ -177,6 +226,20 @@ export default function InquiryDetailsPage() {
       <PermissionGate permission="so.view">
         <LinkedSalesOrdersCard inquiryId={inquiry.InquiryID} />
       </PermissionGate>
+
+      <PaymentModalController
+        isOpen={isPaymentModalOpen}
+        onClose={() => setIsPaymentModalOpen(false)}
+        onConfirm={handleMakePayment}
+        confirmLabel={isAdvancePayment ? "Confirm Advance Payment" : "Record Payment"}
+        submitting={isSubmittingPayment}
+        form={paymentForm}
+      />
+
+      <PrinterModal
+        isOpen={printPaymentReceipt.isPrinterModalOpen}
+        onClose={printPaymentReceipt.closePrinterModal}
+      />
     </main>
   )
 }

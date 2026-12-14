@@ -15,6 +15,10 @@ registerIpcHandler("inquiries:updateStatus", { permission: "inquiry.edit" }, (_e
 
 registerServiceHandler("inquiries:completeDelivery", { permission: "inquiry.edit" }, inquiryService, "completeDelivery")
 
+registerServiceHandler("inquiries:makePayment", { permission: "inquiry.edit" }, inquiryService, "makeAPaymentForInquiry")
+
+registerServiceHandler("inquiries:completeChequePayment", { permission: "inquiry.edit" }, inquiryService, "completeChequePayment")
+
 registerIpcHandler("inquiryReminders:add", { permission: "inquiry.edit" }, (_event, inquiryId, payload) => inquiryService.addReminder(inquiryId, payload))
 
 registerIpcHandler("inquiryReminders:update", { permission: "inquiry.edit" }, (_event, reminderId, payload) => inquiryService.updateReminder(reminderId, payload))

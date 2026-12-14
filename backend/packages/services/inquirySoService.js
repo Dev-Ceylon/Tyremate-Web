@@ -1,7 +1,41 @@
 const db = require("../database/connection")
 const inquirySoRepo = require("../repositories/inquirySoRepository")
 const inquiryRepo = require("../repositories/inquiryRepository")
+const inquiryPaymentRepo = require("../repositories/inquiryPaymentRepository")
+const soPaymentRepo = require("../repositories/soPaymentRepository")
+const invoiceSettlementService = require("./invoiceSettlementService")
 const soRepo = require("../repositories/soRepository")
+
+/**
+ * Copies any inquiry-level payments (e.g. advance deposits made before conversion)
+ * onto the linked Sales Order's SOPayments table without duplicating existing links.
+ */
+const syncInquiryPaymentsToSo = (inquiryId, soId, ctx) => {
+  const inquiryPayments = inquiryPaymentRepo.getInquiryPaymentsByInquiryId(inquiryId) || []
+  if (inquiryPayments.length === 0) return
+
+  const existingSoPayments = soPaymentRepo.getSOPaymentsBySoId(soId) || []
+  const existingIds = new Set(existingSoPayments.map((p) => Number(p.PaymentID)))
+  let added = false
+
+  for (const ip of inquiryPayments) {
+    if (!existingIds.has(Number(ip.PaymentID))) {
+      soPaymentRepo.createSOPayment({
+        SoID: soId,
+        PaymentID: ip.PaymentID,
+        IsAdvance: ip.IsAdvance ? 1 : 0,
+      })
+      existingIds.add(Number(ip.PaymentID))
+      added = true
+    }
+  }
+
+  if (added) {
+    invoiceSettlementService.syncInvoiceSettlementsForSO(soId)
+  }
+}
+
+exports.syncInquiryPaymentsToSo = syncInquiryPaymentsToSo
 
 const normalizeId = (value, fieldName) => {
   const parsed = Number(value)
@@ -49,6 +83,16 @@ exports.linkInquiryToSo = (inquiryId, soId, ctx) => {
     SOID: normalizedSoId,
     CreatedBy: ctx && ctx.changedBy ? ctx.changedBy : null,
   })
+
+  syncInquiryPaymentsToSo(normalizedInquiryId, normalizedSoId, ctx)
+
+  const soService = require("./soService")
+  if (typeof soService.recomputeSoPaymentStatus === "function") {
+    soService.recomputeSoPaymentStatus(normalizedSoId, ctx)
+  }
+  if (typeof soService.tryIssuePendingGatePasses === "function") {
+    soService.tryIssuePendingGatePasses(normalizedSoId, ctx)
+  }
 
   // Auto-cascade approval and completion if SO is already approved or completed
   if (so.IsAdminApproved === 1) {
@@ -120,6 +164,8 @@ exports.linkSoToInquiries = (soId, inquiryIds, ctx) => {
         CreatedBy: changedBy,
       })
 
+      syncInquiryPaymentsToSo(inquiryId, normalizedSoId, ctx)
+
       // Auto-cascade approval if the SO is approved or converted to SO
       if (so && so.IsAdminApproved === 1) {
         inquiryRepo.updateApprovalStatus(inquiryId, 1)
@@ -146,6 +192,21 @@ exports.linkSoToInquiries = (soId, inquiryIds, ctx) => {
   })
 
   linkMany()
+
+  if (ids.length > 0 && so) {
+    const hasLines = db
+      .prepare("SELECT 1 FROM SoTyres WHERE SoID = ? UNION ALL SELECT 1 FROM SoBatteries WHERE SoID = ? LIMIT 1")
+      .get(normalizedSoId, normalizedSoId)
+    if (hasLines) {
+      const soService = require("./soService")
+      if (typeof soService.recomputeSoPaymentStatus === "function") {
+        soService.recomputeSoPaymentStatus(normalizedSoId, ctx)
+      }
+      if (typeof soService.tryIssuePendingGatePasses === "function") {
+        soService.tryIssuePendingGatePasses(normalizedSoId, ctx)
+      }
+    }
+  }
 
   return inquirySoRepo.getLinkedInquiriesBySoId(normalizedSoId)
 }

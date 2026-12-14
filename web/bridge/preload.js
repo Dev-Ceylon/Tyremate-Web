@@ -153,6 +153,10 @@ const api = {
       ipcRenderer.invoke("inquiries:updateStatus", inquiryId, status),
     completeDelivery: (inquiryId, deliveryId) =>
       ipcRenderer.invoke("inquiries:completeDelivery", inquiryId, deliveryId),
+    makePayment: (inquiryId, payment) =>
+      ipcRenderer.invoke("inquiries:makePayment", inquiryId, payment),
+    completeChequePayment: (inquiryId, paymentId) =>
+      ipcRenderer.invoke("inquiries:completeChequePayment", inquiryId, paymentId),
     addReminder: (inquiryId, data) => ipcRenderer.invoke("inquiryReminders:add", inquiryId, data),
     updateReminder: (reminderId, data) =>
       ipcRenderer.invoke("inquiryReminders:update", reminderId, data),

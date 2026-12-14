@@ -6,7 +6,10 @@ const reminderRepo = require("../repositories/inquiryReminderRepository");
 const inquiryPoService = require("./inquiryPoService");
 const inquirySoService = require("./inquirySoService");
 const inquirySoRepo = require("../repositories/inquirySoRepository");
+const inquiryPaymentRepo = require("../repositories/inquiryPaymentRepository");
+const soPaymentRepo = require("../repositories/soPaymentRepository");
 const soDeliveryRepo = require("../repositories/soDeliveryRepository");
+const paymentProcessingService = require("./paymentProcessingService");
 const soAuditLogService = require("./soAuditLogService");
 const { AUDIT_ACTIONS } = require("../constants/auditActionConstants");
 const genericReminderRepo = require("../repositories/reminderRepository");
@@ -21,6 +24,37 @@ const {
   getReminderTypeId,
   REMINDER_TYPE_CODES
 } = require("../constants/reminderTypeConstants");
+
+const getLinkedSoIds = (inquiry, linkedSOs) => [
+  ...new Set(
+    [inquiry?.ConvertedSOID, ...(linkedSOs || []).map((s) => s.SoID)]
+      .map((soId) => Number(soId))
+      .filter((soId) => Number.isInteger(soId) && soId > 0)
+  ),
+];
+
+const getTargetSoIdForInquiry = (inquiry, linkedSOs, preferredSoId = null) => {
+  const linkedSoIds = getLinkedSoIds(inquiry, linkedSOs);
+  if (preferredSoId !== undefined && preferredSoId !== null && preferredSoId !== "") {
+    const requested = normalizeId(preferredSoId, "SoID");
+    if (!linkedSoIds.includes(requested)) {
+      throw new Error(`Sales Order #${requested} is not linked to this inquiry`);
+    }
+    return requested;
+  }
+  return linkedSoIds.length > 0 ? linkedSoIds[0] : null;
+};
+
+const round2 = (value) => Math.round((Number(value) || 0) * 100) / 100;
+
+const calculateLineNetTotal = (items = []) =>
+  round2(
+    items.reduce(
+      (sum, item) =>
+        sum + (Number(item.Price) || 0) * (Number(item.Qty) || 0) * (1 - (Number(item.Discount) || 0) / 100),
+      0
+    )
+  );
 
 const resolveResponsibleUser = (ctx) => {
   const { user, changedBy } = ctx ?? {};
@@ -323,6 +357,45 @@ exports.getInquiryById = (id) => {
     PendingDeliveryQty: Math.max(Number(inquiry.PendingDeliveryQty ?? 0), deliveriesPendingQty),
   });
 
+  const targetSoId = getTargetSoIdForInquiry(inquiry, linkedSOs, null);
+
+  // Merge payments across all linked SOs plus any pre-SO InquiryPayments (deduped by PaymentID)
+  const mergedLinksByPaymentId = new Map();
+  for (const soId of linkedSoIds) {
+    const soPayLinks = soPaymentRepo.getSOPaymentsBySoId(soId) || [];
+    for (const sp of soPayLinks) {
+      const pid = Number(sp.PaymentID);
+      if (!pid || mergedLinksByPaymentId.has(pid)) continue;
+      mergedLinksByPaymentId.set(pid, { ...sp, SoID: soId, InquiryID: normalizedId });
+    }
+  }
+  const inquiryPayLinks = inquiryPaymentRepo.getInquiryPaymentsByInquiryId(normalizedId) || [];
+  for (const ip of inquiryPayLinks) {
+    const pid = Number(ip.PaymentID);
+    if (!pid || mergedLinksByPaymentId.has(pid)) continue;
+    mergedLinksByPaymentId.set(pid, { ...ip, InquiryID: normalizedId });
+  }
+
+  const paymentsDetails = paymentProcessingService.hydratePaymentRecords(
+    Array.from(mergedLinksByPaymentId.values())
+  );
+  const settledAmount = round2(
+    paymentProcessingService.calculateSettledAmountFromAggregatedPaymentsArray(paymentsDetails)
+  );
+  const inquiryItemsTotal = calculateLineNetTotal(isBattery ? batteriesWithOrders : tyresWithOrders);
+  const linkedSoNetTotal = round2(
+    linkedSOs.reduce(
+      (sum, so) => sum + Math.max(0, (Number(so.TotalSale) || 0) - (Number(so.TotalDiscount) || 0)),
+      0
+    )
+  );
+  const payableTotal = linkedSOs.length > 0 ? linkedSoNetTotal : inquiryItemsTotal;
+  const remainingAmount = Math.max(0, round2(payableTotal - settledAmount));
+  const isPaymentCompleted =
+    linkedSOs.length > 0
+      ? (linkedSOs.every((so) => Number(so.IsPaymentCompleted) === 1) ? 1 : 0)
+      : (payableTotal > 0 && settledAmount >= payableTotal - 0.01 ? 1 : 0);
+
   return {
     ...inquiry,
     ...readiness,
@@ -335,6 +408,12 @@ exports.getInquiryById = (id) => {
     LinkedSOs: linkedSOs,
     LinkedDeliveries: linkedDeliveries,
     ApprovedViolations: approvedViolations,
+    TargetSoID: targetSoId,
+    Payments: paymentsDetails,
+    PayableTotal: payableTotal,
+    SettledAmount: settledAmount,
+    RemainingAmount: remainingAmount,
+    IsPaymentCompleted: isPaymentCompleted,
   };
 };
 
@@ -655,6 +734,7 @@ exports.deleteInquiry = (id) => {
 
   const deleteTransaction = db.transaction(() => {
     inquiryWalkinLinkRepo.unlinkInquiryWalkin(normalizedId);
+    inquiryPaymentRepo.deleteInquiryPaymentsByInquiryId(normalizedId);
     inquiryRepo.deleteInquiryTyresByInquiryId(normalizedId);
     inquiryRepo.deleteInquiryBatteriesByInquiryId(normalizedId);
     reminderRepo.deleteInquiryRemindersByInquiryId(normalizedId);
@@ -815,5 +895,116 @@ exports.completeDelivery = (inquiryId, deliveryId, ctx) => {
     delivery,
     inquiry: exports.getInquiryById(normalizedInquiryId),
     autoCompleted: Boolean(autoCompleteResult?.autoCompleted),
+  };
+};
+
+/**
+ * Records a payment on an inquiry. When the inquiry is already linked to a Sales Order,
+ * delegates to `soService.makeAPaymentForSo` so the linked SO displays the payment, settles
+ * delivery invoices, releases gate passes, and updates completion status identically.
+ * When no SO is linked yet, stores an advance deposit on InquiryPayments that automatically
+ * attaches to the linked SO upon conversion or linking.
+ */
+exports.makeAPaymentForInquiry = (inquiryId, paymentPayload, ctx) => {
+  const normalizedInquiryId = normalizeId(inquiryId, "InquiryID");
+  const inquiry = inquiryRepo.getInquiryById(normalizedInquiryId);
+  if (!inquiry) {
+    throw new Error("Inquiry not found");
+  }
+
+  const linkedSOs = inquirySoService.getLinkedSosByInquiryId(normalizedInquiryId);
+  const targetSoId = getTargetSoIdForInquiry(inquiry, linkedSOs, paymentPayload?.SoID);
+
+  if (targetSoId) {
+    const soService = require("./soService");
+    const soResult = soService.makeAPaymentForSo(targetSoId, paymentPayload, ctx);
+    return {
+      ...soResult,
+      inquiryId: normalizedInquiryId,
+      soId: targetSoId,
+      inquiry: exports.getInquiryById(normalizedInquiryId),
+    };
+  }
+
+  const normalizedPayment = paymentProcessingService.normalizePaymentPayload(paymentPayload);
+  if (!normalizedPayment) {
+    throw new Error("Payment payload is required.");
+  }
+
+  const createAdvanceTransaction = db.transaction(() => {
+    paymentProcessingService.createPaymentsForPaymentData(normalizedPayment, (payment) => {
+      inquiryPaymentRepo.createInquiryPayment({
+        InquiryID: normalizedInquiryId,
+        PaymentID: payment.PaymentID,
+        IsAdvance: 1,
+      });
+    });
+  });
+
+  createAdvanceTransaction();
+
+  const updatedInquiry = exports.getInquiryById(normalizedInquiryId);
+  return {
+    success: true,
+    inquiryId: normalizedInquiryId,
+    soId: null,
+    isPaymentCompleted: updatedInquiry.IsPaymentCompleted ?? 0,
+    inquiry: updatedInquiry,
+  };
+};
+
+/**
+ * Marks a pending cheque payment belonging to an inquiry (or its linked Sales Order)
+ * as collected and settles associated SO invoices / gate passes when applicable.
+ */
+exports.completeChequePayment = (inquiryId, paymentId, ctx) => {
+  const normalizedInquiryId = normalizeId(inquiryId, "InquiryID");
+  const normalizedPaymentId = normalizeId(paymentId, "PaymentID");
+
+  const inquiry = inquiryRepo.getInquiryById(normalizedInquiryId);
+  if (!inquiry) {
+    throw new Error("Inquiry not found");
+  }
+
+  const linkedSOs = inquirySoService.getLinkedSosByInquiryId(normalizedInquiryId);
+  const linkedSoIds = getLinkedSoIds(inquiry, linkedSOs);
+
+  const owningSoId = linkedSoIds.find((soId) =>
+    (soPaymentRepo.getSOPaymentsBySoId(soId) || []).some(
+      (sp) => Number(sp.PaymentID) === normalizedPaymentId
+    )
+  );
+
+  if (owningSoId) {
+    const soService = require("./soService");
+    const soResult = soService.completeChequePayment(owningSoId, normalizedPaymentId, ctx);
+    return {
+      ...soResult,
+      inquiryId: normalizedInquiryId,
+      soId: owningSoId,
+      inquiry: exports.getInquiryById(normalizedInquiryId),
+    };
+  }
+
+  const hasInquiryPayment = (inquiryPaymentRepo.getInquiryPaymentsByInquiryId(normalizedInquiryId) || []).some(
+    (ip) => Number(ip.PaymentID) === normalizedPaymentId
+  );
+  if (!hasInquiryPayment) {
+    throw new Error("Cheque payment not found for this inquiry");
+  }
+
+  const completeTransaction = db.transaction(() => {
+    paymentProcessingService.markChequePaymentCollected(normalizedPaymentId);
+  });
+
+  completeTransaction();
+
+  const updatedInquiry = exports.getInquiryById(normalizedInquiryId);
+  return {
+    success: true,
+    inquiryId: normalizedInquiryId,
+    soId: null,
+    isPaymentCompleted: updatedInquiry.IsPaymentCompleted ?? 0,
+    inquiry: updatedInquiry,
   };
 };

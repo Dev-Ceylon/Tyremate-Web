@@ -360,3 +360,18 @@ ALTER TABLE SODelivery ADD COLUMN CompletedByName TEXT;
 
 CREATE INDEX IF NOT EXISTS idx_so_delivery_completed
   ON SODelivery (SoID, IsCompleted);
+
+-- 7. Inquiry payment links (supports advance inquiry payments prior to SO conversion & direct links)
+CREATE TABLE IF NOT EXISTS InquiryPayments (
+  ID INTEGER PRIMARY KEY AUTOINCREMENT,
+  InquiryID INTEGER NOT NULL,
+  PaymentID INTEGER NOT NULL,
+  IsAdvance INTEGER NOT NULL DEFAULT 0,
+  CreatedAt DATETIME DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (InquiryID) REFERENCES Inquiry(InquiryID) ON DELETE CASCADE,
+  FOREIGN KEY (PaymentID) REFERENCES Payments(ID),
+  UNIQUE (InquiryID, PaymentID)
+);
+
+CREATE INDEX IF NOT EXISTS idx_inquiry_payments_inquiry
+  ON InquiryPayments (InquiryID);

@@ -1,7 +1,18 @@
 import type { WalkinCustomerForm as WalkinCustomerPayload } from "../../../shared/walkinCustomer/models/walkinCustomer"
 import type { LinkedPoRecord } from "./inquiryPo"
-import type { SoLinkedInquiryRecord } from "./inquirySo"
+import type { LinkedSoRecord } from "./inquirySo"
 import type { SoDeliveryRecord } from "../../sales-order/models/delivery"
+import type { SoPaymentRecord } from "../../sales-order/models/salesOrder"
+import type { SalesOrderPaymentPayload } from "../../sales-order/models/payment"
+
+export type InquiryPaymentRecord = SoPaymentRecord & {
+  SoID?: number | null
+  InquiryID?: number | null
+}
+
+export type InquiryPaymentPayload = SalesOrderPaymentPayload & {
+  SoID?: number
+}
 
 export type InquiryCategory = "tyre" | "battery"
 
@@ -102,8 +113,14 @@ export interface InquiryRecord {
   batteries?: InquiryBatteryRecord[]
   RequestedDate?: string | null
   LinkedPOs?: LinkedPoRecord[]
-  LinkedSOs?: SoLinkedInquiryRecord[]
+  LinkedSOs?: LinkedSoRecord[]
   LinkedDeliveries?: SoDeliveryRecord[]
+  TargetSoID?: number | null
+  Payments?: InquiryPaymentRecord[]
+  PayableTotal?: number
+  SettledAmount?: number
+  RemainingAmount?: number
+  IsPaymentCompleted?: number
   ApprovedViolations?: Array<{
     Id: number
     ViolationTypeCode: string

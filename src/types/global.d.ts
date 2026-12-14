@@ -319,6 +319,26 @@ declare global {
         deleteInquiry: (inquiryId: number) => Promise<{ success: true }>
         updateInquiryStatus: (inquiryId: number, status: number) => Promise<InquiryRecord>
         completeDelivery: (inquiryId: number, deliveryId: number) => Promise<{ delivery: unknown; inquiry: InquiryRecord; autoCompleted?: boolean }>
+        makePayment: (
+          inquiryId: number,
+          payment: SalesOrderPaymentPayload & { SoID?: number },
+        ) => Promise<{
+          success: boolean
+          inquiryId: number
+          soId: number | null
+          isPaymentCompleted: number
+          inquiry: InquiryRecord
+        }>
+        completeChequePayment: (
+          inquiryId: number,
+          paymentId: number,
+        ) => Promise<{
+          success: boolean
+          inquiryId: number
+          soId: number | null
+          isPaymentCompleted: number
+          inquiry: InquiryRecord
+        }>
         addReminder: (inquiryId: number, data: InquiryReminderPayload) => Promise<InquiryReminderRecord>
         updateReminder: (reminderId: number, data: InquiryReminderPayload) => Promise<InquiryReminderRecord>
         markReminderDone: (reminderId: number, isDone: boolean) => Promise<InquiryReminderRecord>
