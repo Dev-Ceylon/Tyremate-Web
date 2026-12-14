@@ -4,13 +4,18 @@
  */
 import { loadDatabaseConfig, loadSession, saveSession } from "./config"
 import { downloadBlob, openBlob, openExternal, pickFiles, printHtml } from "./mainHandlers"
+import { redactDatabaseSecrets, type KnownDatabaseSecrets } from "../shared/redact"
 import type { BackendInitInfo, DatabaseConfig, DbAdminOp, FromWorker, ToWorker } from "../shared/protocol"
+
+export interface DatabaseConfigSummary {
+  driver: DatabaseConfig["driver"]
+}
 
 export type BackendStatus =
   | { state: "idle" }
-  | { state: "starting"; config: DatabaseConfig }
-  | { state: "ready"; config: DatabaseConfig; info: BackendInitInfo }
-  | { state: "error"; config: DatabaseConfig; error: string; code?: string }
+  | { state: "starting"; config: DatabaseConfigSummary }
+  | { state: "ready"; config: DatabaseConfigSummary; info: BackendInitInfo }
+  | { state: "error"; config: DatabaseConfigSummary; error: string; code?: string }
 
 type Listener = (event: unknown, payload: unknown) => void
 
@@ -23,6 +28,15 @@ let seq = 0
 const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>()
 const eventListeners = new Map<string, Set<Listener>>()
 const statusListeners = new Set<(s: BackendStatus) => void>()
+let activeSecrets: KnownDatabaseSecrets = { urls: [] }
+
+function toConfigSummary(config: DatabaseConfig): DatabaseConfigSummary {
+  return { driver: config.driver }
+}
+
+function sanitizeClientError(error: unknown): string {
+  return redactDatabaseSecrets(error, activeSecrets, { stripAllUrls: true })
+}
 
 function setStatus(next: BackendStatus) {
   status = next
@@ -74,7 +88,7 @@ function onWorkerMessage(event: MessageEvent<FromWorker>) {
       if (!entry) return
       pending.delete(message.id)
       if (message.ok) entry.resolve(message.result)
-      else entry.reject(new Error(message.error ?? "Request failed"))
+      else entry.reject(new Error(sanitizeClientError(message.error ?? "Request failed")))
       return
     }
     case "event": {
@@ -82,7 +96,7 @@ function onWorkerMessage(event: MessageEvent<FromWorker>) {
         try {
           fn({}, message.payload)
         } catch (error) {
-          console.error(`listener error on ${message.channel}`, error)
+          console.error(`listener error on ${message.channel}: ${sanitizeClientError(error)}`)
         }
       })
       return
@@ -93,11 +107,11 @@ function onWorkerMessage(event: MessageEvent<FromWorker>) {
     case "mainRequest":
       handleMainRequest(message.kind, message.payload).then(
         (result) => send({ type: "mainReply", id: message.id, ok: true, result }),
-        (error) => send({ type: "mainReply", id: message.id, ok: false, error: error?.message ?? String(error) }),
+        (error) => send({ type: "mainReply", id: message.id, ok: false, error: sanitizeClientError(error) }),
       )
       return
     case "persistError":
-      console.error("Failed to save the local database:", message.error)
+      console.error("Failed to save the local database:", sanitizeClientError(message.error))
       return
     default:
       return
@@ -130,16 +144,22 @@ function reloadOnceForNewVersion(): boolean {
 /** Starts (or restarts) the backend worker with the saved database configuration. */
 export function startBackend(config: DatabaseConfig = loadDatabaseConfig()): Promise<void> {
   stopBackend()
+  if (config.driver === "libsql") {
+    activeSecrets = { urls: [config.url], authToken: config.authToken }
+  } else {
+    activeSecrets = { urls: [] }
+  }
+  const summary = toConfigSummary(config)
   const w = new Worker(new URL("../worker/backend.worker.ts", import.meta.url), { name: "tyremate-backend" })
   worker = w
-  setStatus({ state: "starting", config })
+  setStatus({ state: "starting", config: summary })
 
   readyPromise = new Promise<void>((resolve, reject) => {
     const onInit = (event: MessageEvent<FromWorker>) => {
       const msg = event.data
       if (msg.type === "ready") {
         w.removeEventListener("message", onInit)
-        setStatus({ state: "ready", config, info: msg.info })
+        setStatus({ state: "ready", config: summary, info: msg.info })
         try {
           window.sessionStorage.removeItem(RELOAD_GUARD_KEY)
         } catch {
@@ -148,20 +168,21 @@ export function startBackend(config: DatabaseConfig = loadDatabaseConfig()): Pro
         resolve()
       } else if (msg.type === "initError") {
         w.removeEventListener("message", onInit)
-        setStatus({ state: "error", config, error: msg.error, code: msg.code })
-        reject(new Error(msg.error))
+        const safeError = sanitizeClientError(msg.error)
+        setStatus({ state: "error", config: summary, error: safeError, code: msg.code })
+        reject(new Error(safeError))
       }
     }
     w.addEventListener("message", onInit)
     w.addEventListener("message", onWorkerMessage)
     w.addEventListener("error", (event) => {
-      const raw = event.message || "The backend worker crashed"
+      const raw = sanitizeClientError(event.message || "The backend worker crashed")
       if (isCodeLoadFailure(raw) && reloadOnceForNewVersion()) return
       const error = isCodeLoadFailure(raw)
         ? "Part of the application could not be downloaded. The site may have just been updated, or the network/firewall blocked the file. Reload the page to try again." +
           `\n\nDetails: ${raw}`
         : raw
-      setStatus({ state: "error", config, error, code: isCodeLoadFailure(raw) ? "CODE_LOAD" : undefined })
+      setStatus({ state: "error", config: summary, error, code: isCodeLoadFailure(raw) ? "CODE_LOAD" : undefined })
       reject(new Error(error))
     })
   })

@@ -9,18 +9,22 @@ CREATE TABLE IF NOT EXISTS PolicyViolationTypeM (
   ViolationTypeName TEXT NOT NULL
 );
 
--- SO policy violation tracking (parent).
--- One row per compliance breach, per SO line, per violation type. SoID /
--- SoTyreID are intentionally NOT hard foreign keys so each record survives the
--- deletion of its owning order (same convention as SOAuditLog). DOT level
--- detail lives in SOPolicyViolationDOT so a single breach can carry several
--- offending batches without comma packing or duplicated approval state.
+-- Policy violation tracking (parent).
+-- One row per compliance breach, per SO or Inquiry line, per violation type.
+-- SoID / SoTyreID / InquiryID / InquiryItemID are intentionally NOT hard foreign
+-- keys so each record survives the deletion of its owning order or inquiry (same
+-- convention as SOAuditLog). DOT level detail lives in SOPolicyViolationDOT so a
+-- single breach can carry several offending batches without comma packing or
+-- duplicated approval state.
 
 CREATE TABLE IF NOT EXISTS SOPolicyViolation (
   Id INTEGER PRIMARY KEY AUTOINCREMENT,
-  SoID INTEGER NOT NULL,
+  SoID INTEGER,
   SoTyreID INTEGER,
+  InquiryID INTEGER,
+  InquiryItemID INTEGER,
   TyreID INTEGER,
+  BatteryID INTEGER,
   CustomerID INTEGER,
   ViolationTypeCode TEXT NOT NULL,
   Qty INTEGER NOT NULL DEFAULT 1,
@@ -38,8 +42,10 @@ CREATE TABLE IF NOT EXISTS SOPolicyViolation (
 );
 
 CREATE INDEX IF NOT EXISTS idx_so_policy_violation_soid ON SOPolicyViolation (SoID);
+CREATE INDEX IF NOT EXISTS idx_so_policy_violation_inquiry ON SOPolicyViolation (InquiryID);
 CREATE INDEX IF NOT EXISTS idx_so_policy_violation_type ON SOPolicyViolation (ViolationTypeCode);
 CREATE INDEX IF NOT EXISTS idx_so_policy_violation_tyre ON SOPolicyViolation (TyreID);
+CREATE INDEX IF NOT EXISTS idx_so_policy_violation_battery ON SOPolicyViolation (BatteryID);
 CREATE INDEX IF NOT EXISTS idx_so_policy_violation_customer ON SOPolicyViolation (CustomerID);
 
 -- DOT lots involved in a policy violation (child).

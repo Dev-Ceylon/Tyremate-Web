@@ -2,6 +2,7 @@
 // window.api is unchanged; ipcRenderer is backed by the backend Web Worker.
 import { contextBridge, ipcRenderer, webUtils } from "./electronRenderer"
 import { pickFiles } from "./mainHandlers"
+import { redactDatabaseSecrets } from "../shared/redact"
 
 const RECEIPT_ACCEPT = ".jpg,.jpeg,.png,.webp,.pdf"
 
@@ -56,6 +57,7 @@ const invoke = ipcRenderer.invoke.bind(ipcRenderer)
 // with this prefix are expected failures (e.g. background polling) and must not
 // surface a global toast.
 const SILENT_PREFIX = "\u0000TM_SILENT\u0000"
+const SILENT_CHANNELS = new Set(["devTempLock:getStatus"])
 
 function toErrorMessage(error) {
   if (error instanceof Error) {
@@ -82,24 +84,23 @@ function parseSilent(message) {
 
 function invokeWithAuthGuard(channel, ...args) {
   return invoke(channel, ...args).catch((error) => {
-    const raw = toErrorMessage(error)
+    const raw = redactDatabaseSecrets(toErrorMessage(error), undefined, { stripAllUrls: true })
     const { silent, message } = parseSilent(raw)
+    const isSilent = silent || SILENT_CHANNELS.has(channel) || message === "The backend was restarted"
 
     if (message.includes("Unauthorized")) {
       notifyUnauthorized()
     }
 
-    if (!silent) {
+    if (!isSilent) {
       notifyError({
         channel,
         message,
       })
-      console.error(`IPC error on channel "${channel}"`, error)
+      console.error(`IPC error on channel "${channel}": ${message}`)
     }
 
-    const sanitized = new Error(message)
-    sanitized.original = error
-    throw sanitized
+    throw new Error(message)
   })
 }
 
@@ -150,6 +151,14 @@ const api = {
     deleteInquiry: (inquiryId) => ipcRenderer.invoke("inquiries:delete", inquiryId),
     updateInquiryStatus: (inquiryId, status) =>
       ipcRenderer.invoke("inquiries:updateStatus", inquiryId, status),
+    completeDelivery: (inquiryId, deliveryId) =>
+      ipcRenderer.invoke("inquiries:completeDelivery", inquiryId, deliveryId),
+    makePayment: (inquiryId, payment) =>
+      ipcRenderer.invoke("inquiries:makePayment", inquiryId, payment),
+    makeDeliveryPayment: (inquiryId, deliveryId, payment) =>
+      ipcRenderer.invoke("inquiries:makeDeliveryPayment", inquiryId, deliveryId, payment),
+    completeChequePayment: (inquiryId, paymentId) =>
+      ipcRenderer.invoke("inquiries:completeChequePayment", inquiryId, paymentId),
     addReminder: (inquiryId, data) => ipcRenderer.invoke("inquiryReminders:add", inquiryId, data),
     updateReminder: (reminderId, data) =>
       ipcRenderer.invoke("inquiryReminders:update", reminderId, data),
@@ -727,6 +736,7 @@ const api = {
 
   violations: {
     getBySoId: (soId) => ipcRenderer.invoke("violations:getBySoId", soId),
+    getByInquiryId: (inquiryId) => ipcRenderer.invoke("violations:getByInquiryId", inquiryId),
     getByTyreId: (soTyreId) => ipcRenderer.invoke("violations:getByTyreId", soTyreId),
     getAll: (filters) => ipcRenderer.invoke("violations:getAll", filters),
     getPending: () => ipcRenderer.invoke("violations:getPending"),
@@ -761,6 +771,10 @@ const api = {
     getArAging: (params) => ipcRenderer.invoke("reports:getArAging", params),
     exportArAgingToCsv: (params) => ipcRenderer.invoke("reports:exportArAgingToCsv", params),
     saveArAgingCsv: (params) => ipcRenderer.invoke("reports:saveArAgingCsv", params),
+
+    getApAging: (params) => ipcRenderer.invoke("reports:getApAging", params),
+    exportApAgingToCsv: (params) => ipcRenderer.invoke("reports:exportApAgingToCsv", params),
+    saveApAgingCsv: (params) => ipcRenderer.invoke("reports:saveApAgingCsv", params),
   },
 
   // Web edition additions -------------------------------------------------
@@ -785,6 +799,58 @@ const api = {
       ipcRenderer.invoke("customerCredit:exportStatementCsv", params),
     saveStatementCsv: (params) =>
       ipcRenderer.invoke("customerCredit:saveStatementCsv", params),
+  },
+
+  stockTransfer: {
+    getAll: (filters) => ipcRenderer.invoke("stockTransfer:getAll", filters),
+    getById: (id) => ipcRenderer.invoke("stockTransfer:getById", id),
+    getSummary: (filters) => ipcRenderer.invoke("stockTransfer:getSummary", filters),
+    getAvailableLots: (params) => ipcRenderer.invoke("stockTransfer:getAvailableLots", params),
+    create: (payload) => ipcRenderer.invoke("stockTransfer:create", payload),
+    dispatch: (id, payload) => ipcRenderer.invoke("stockTransfer:dispatch", id, payload),
+    receive: (id, payload) => ipcRenderer.invoke("stockTransfer:receive", id, payload),
+    cancel: (id, payload) => ipcRenderer.invoke("stockTransfer:cancel", id, payload),
+    exportCsv: (filters) => ipcRenderer.invoke("stockTransfer:exportCsv", filters),
+    saveCsv: (filters) => ipcRenderer.invoke("stockTransfer:saveCsv", filters),
+  },
+
+  stockAdjustment: {
+    getAll: (filters) => ipcRenderer.invoke("stockAdjustment:getAll", filters),
+    getById: (id) => ipcRenderer.invoke("stockAdjustment:getById", id),
+    getSummary: (filters) => ipcRenderer.invoke("stockAdjustment:getSummary", filters),
+    create: (payload) => ipcRenderer.invoke("stockAdjustment:create", payload),
+    approve: (id, payload) => ipcRenderer.invoke("stockAdjustment:approve", id, payload),
+    reject: (id, payload) => ipcRenderer.invoke("stockAdjustment:reject", id, payload),
+    exportCsv: (filters) => ipcRenderer.invoke("stockAdjustment:exportCsv", filters),
+    saveCsv: (filters) => ipcRenderer.invoke("stockAdjustment:saveCsv", filters),
+  },
+
+  supplierPayables: {
+    getBills: (filters) => ipcRenderer.invoke("supplierPayables:getBills", filters),
+    getBillById: (id) => ipcRenderer.invoke("supplierPayables:getBillById", id),
+    getBillSummary: (filters) => ipcRenderer.invoke("supplierPayables:getBillSummary", filters),
+    getUnbilledGrns: (filters) => ipcRenderer.invoke("supplierPayables:getUnbilledGrns", filters),
+    getGrnForBilling: (grnId) => ipcRenderer.invoke("supplierPayables:getGrnForBilling", grnId),
+    getSupplierTotals: (supplierId, asOfDate) =>
+      ipcRenderer.invoke("supplierPayables:getSupplierTotals", supplierId, asOfDate),
+    createBillFromGrn: (payload) => ipcRenderer.invoke("supplierPayables:createBillFromGrn", payload),
+    createDirectBill: (payload) => ipcRenderer.invoke("supplierPayables:createDirectBill", payload),
+    createDebitNote: (payload) => ipcRenderer.invoke("supplierPayables:createDebitNote", payload),
+    cancelBill: (id, payload) => ipcRenderer.invoke("supplierPayables:cancelBill", id, payload),
+    exportBillsCsv: (filters) => ipcRenderer.invoke("supplierPayables:exportBillsCsv", filters),
+    saveBillsCsv: (filters) => ipcRenderer.invoke("supplierPayables:saveBillsCsv", filters),
+
+    getPayments: (filters) => ipcRenderer.invoke("supplierPayables:getPayments", filters),
+    getPaymentById: (id) => ipcRenderer.invoke("supplierPayables:getPaymentById", id),
+    recordPayment: (payload) => ipcRenderer.invoke("supplierPayables:recordPayment", payload),
+    clearCheque: (id, payload) => ipcRenderer.invoke("supplierPayables:clearCheque", id, payload),
+    bounceOrCancelPayment: (id, payload) =>
+      ipcRenderer.invoke("supplierPayables:bounceOrCancelPayment", id, payload),
+    exportPaymentsCsv: (filters) => ipcRenderer.invoke("supplierPayables:exportPaymentsCsv", filters),
+    savePaymentsCsv: (filters) => ipcRenderer.invoke("supplierPayables:savePaymentsCsv", filters),
+    getStatement: (params) => ipcRenderer.invoke("supplierPayables:getStatement", params),
+    exportStatementCsv: (params) => ipcRenderer.invoke("supplierPayables:exportStatementCsv", params),
+    saveStatementCsv: (params) => ipcRenderer.invoke("supplierPayables:saveStatementCsv", params),
   },
 
   admin: {

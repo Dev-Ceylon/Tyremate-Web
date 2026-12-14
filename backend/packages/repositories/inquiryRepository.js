@@ -13,9 +13,98 @@ const AVAILABLE_STOCK_SQL = `
         GROUP BY sm.TyreId
       `
 
+const DELIVERY_READINESS_SQL = `
+  COALESCE((
+    SELECT COUNT(DISTINCT s_link.SoID)
+    FROM (
+      SELECT iso.SOID AS SoID FROM InquirySO iso WHERE iso.InquiryID = i.InquiryID
+      UNION
+      SELECT i.ConvertedSOID AS SoID WHERE i.ConvertedSOID IS NOT NULL
+    ) s_link
+    INNER JOIN SO s_chk ON s_chk.SoID = s_link.SoID
+  ), 0) AS LinkedSoCount,
+  CASE WHEN LOWER(COALESCE(i.Category, 'tyre')) = 'battery'
+    THEN COALESCE((SELECT SUM(ib.Qty) FROM InquiryBatteries ib WHERE ib.InquiryID = i.InquiryID), 0)
+    ELSE COALESCE((SELECT SUM(it.Qty) FROM InquiryTyres it WHERE it.InquiryID = i.InquiryID), 0)
+  END AS OrderedQty,
+  COALESCE((
+    SELECT COUNT(d.ID)
+    FROM SODelivery d
+    WHERE d.SoID IN (
+      SELECT iso.SOID FROM InquirySO iso WHERE iso.InquiryID = i.InquiryID
+      UNION
+      SELECT i.ConvertedSOID WHERE i.ConvertedSOID IS NOT NULL
+    )
+  ), 0) AS DeliveryCount,
+  COALESCE((
+    SELECT SUM(CASE WHEN COALESCE(d.IsCompleted, 1) = 0 THEN 1 ELSE 0 END)
+    FROM SODelivery d
+    WHERE d.SoID IN (
+      SELECT iso.SOID FROM InquirySO iso WHERE iso.InquiryID = i.InquiryID
+      UNION
+      SELECT i.ConvertedSOID WHERE i.ConvertedSOID IS NOT NULL
+    )
+  ), 0) AS PendingDeliveryCount,
+  COALESCE((
+    SELECT SUM(CASE WHEN COALESCE(d.IsCompleted, 1) = 1 THEN 1 ELSE 0 END)
+    FROM SODelivery d
+    WHERE d.SoID IN (
+      SELECT iso.SOID FROM InquirySO iso WHERE iso.InquiryID = i.InquiryID
+      UNION
+      SELECT i.ConvertedSOID WHERE i.ConvertedSOID IS NOT NULL
+    )
+  ), 0) AS CompletedDeliveryCount,
+  COALESCE((
+    SELECT SUM(dl.Qty)
+    FROM SODeliveryLine dl
+    INNER JOIN SODelivery d ON d.ID = dl.SODeliveryID
+    WHERE d.SoID IN (
+      SELECT iso.SOID FROM InquirySO iso WHERE iso.InquiryID = i.InquiryID
+      UNION
+      SELECT i.ConvertedSOID WHERE i.ConvertedSOID IS NOT NULL
+    )
+  ), 0) AS DeliveredQty,
+  COALESCE((
+    SELECT SUM(CASE WHEN COALESCE(d.IsCompleted, 1) = 1 THEN dl.Qty ELSE 0 END)
+    FROM SODeliveryLine dl
+    INNER JOIN SODelivery d ON d.ID = dl.SODeliveryID
+    WHERE d.SoID IN (
+      SELECT iso.SOID FROM InquirySO iso WHERE iso.InquiryID = i.InquiryID
+      UNION
+      SELECT i.ConvertedSOID WHERE i.ConvertedSOID IS NOT NULL
+    )
+  ), 0) AS CompletedDeliveredQty,
+  COALESCE((
+    SELECT SUM(CASE WHEN COALESCE(d.IsCompleted, 1) = 0 THEN dl.Qty ELSE 0 END)
+    FROM SODeliveryLine dl
+    INNER JOIN SODelivery d ON d.ID = dl.SODeliveryID
+    WHERE d.SoID IN (
+      SELECT iso.SOID FROM InquirySO iso WHERE iso.InquiryID = i.InquiryID
+      UNION
+      SELECT i.ConvertedSOID WHERE i.ConvertedSOID IS NOT NULL
+    )
+  ), 0) AS PendingDeliveryQty,
+  CASE WHEN EXISTS (
+    SELECT 1
+    FROM SODelivery d
+    WHERE COALESCE(d.IsCompleted, 1) = 0
+      AND d.SoID IN (
+        SELECT iso.SOID FROM InquirySO iso WHERE iso.InquiryID = i.InquiryID
+        UNION
+        SELECT i.ConvertedSOID WHERE i.ConvertedSOID IS NOT NULL
+      )
+  ) THEN 1 ELSE 0 END AS IsReadyToDeliver
+`
+
 exports.getAllInquiries = () => {
   return db.prepare(`
-    SELECT i.*, COALESCE(i.Category, 'tyre') AS Category, COALESCE(i.IsCompleted, 0) AS IsCompleted, c.Name AS CustomerName, c.CustomerCode
+    SELECT
+      i.*,
+      COALESCE(i.Category, 'tyre') AS Category,
+      COALESCE(i.IsCompleted, 0) AS IsCompleted,
+      c.Name AS CustomerName,
+      c.CustomerCode,
+      ${DELIVERY_READINESS_SQL}
     FROM Inquiry i
     LEFT JOIN CustomerM c ON c.CustomerID = i.CustomerID
   `).all()
@@ -23,7 +112,13 @@ exports.getAllInquiries = () => {
 
 exports.getInquiryById = (id) => {
   return db.prepare(`
-    SELECT i.*, COALESCE(i.Category, 'tyre') AS Category, COALESCE(i.IsCompleted, 0) AS IsCompleted, c.Name AS CustomerName, c.CustomerCode
+    SELECT
+      i.*,
+      COALESCE(i.Category, 'tyre') AS Category,
+      COALESCE(i.IsCompleted, 0) AS IsCompleted,
+      c.Name AS CustomerName,
+      c.CustomerCode,
+      ${DELIVERY_READINESS_SQL}
     FROM Inquiry i
     LEFT JOIN CustomerM c ON c.CustomerID = i.CustomerID
     WHERE i.InquiryID = ?
@@ -49,6 +144,7 @@ exports.getInquiryTyresByInquiryId = (inquiryId) => {
       t.Size, 
       t.Pattern, 
       t.Brand,
+      t.DiscountOffered,
       COALESCE(stock.AvailableQuantity, 0) AS AvailableQuantity
     FROM InquiryTyres it
     INNER JOIN TyreM t ON t.Id = it.TyreID

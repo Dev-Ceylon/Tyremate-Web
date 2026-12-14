@@ -6,6 +6,7 @@ import { ReceiptPreviewModal } from "../../../../shared/payment/ui/ReceiptPrevie
 
 type PaymentDetailsSectionProps = {
   order: SoDetailedRecord
+  subtitle?: string
   showMakePayment: boolean
   onMakePayment: () => void
   onCompleteCheque: (paymentId?: number) => void
@@ -24,6 +25,7 @@ type PaymentDetailsSectionProps = {
 
 export function PaymentDetailsSection({
   order,
+  subtitle,
   showMakePayment,
   onMakePayment,
   onCompleteCheque,
@@ -57,13 +59,14 @@ export function PaymentDetailsSection({
       <div className="table-panel-header">
         <div>
           <h2>Payment Details</h2>
-          {payments.length > 0 && (
+          {(subtitle || payments.length > 0) && (
             <p className="secondary-text">
-              {hasAdvance && !hasNonAdvance
-                ? "Customer advance payment records for this sales order."
-                : hasAdvance && hasNonAdvance
-                  ? "Payment and advance deposit records for this sales order."
-                  : "Payment records for this sales order."}
+              {subtitle ??
+                (hasAdvance && !hasNonAdvance
+                  ? "Customer advance payment records for this sales order."
+                  : hasAdvance && hasNonAdvance
+                    ? "Payment and advance deposit records for this sales order."
+                    : "Payment records for this sales order.")}
             </p>
           )}
         </div>

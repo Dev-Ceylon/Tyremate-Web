@@ -18,6 +18,42 @@ import type {
   CustomerStatementQueryParams,
   CustomerStatementResult,
 } from "../features/master-data/customers/models/customerStatement"
+import type {
+  CancelStockTransferPayload,
+  CreateStockTransferPayload,
+  DispatchStockTransferPayload,
+  ReceiveStockTransferPayload,
+  StockTransferCategory,
+  StockTransferFilters,
+  StockTransferRecord,
+  StockTransferSummary,
+  TransferableLotOption,
+} from "../features/stock-transfer/models/stockTransfer"
+import type {
+  CreateStockAdjustmentPayload,
+  ReviewStockAdjustmentPayload,
+  StockAdjustmentFilters,
+  StockAdjustmentRecord,
+  StockAdjustmentSummary,
+} from "../features/stock-adjustment/models/stockAdjustment"
+import type {
+  BounceOrCancelPaymentPayload,
+  CancelBillPayload,
+  ClearSupplierChequePayload,
+  CreateBillFromGrnPayload,
+  CreateDebitNotePayload,
+  CreateDirectBillPayload,
+  GoodsReceiptForBilling,
+  RecordSupplierPaymentPayload,
+  SupplierBillFilters,
+  SupplierBillRecord,
+  SupplierBillSummary,
+  SupplierDebitNoteRecord,
+  SupplierPayableTotals,
+  SupplierPaymentFilters,
+  SupplierPaymentRecord,
+  UnbilledGoodsReceiptSummary,
+} from "../features/supplier-payables/models/supplierPayables"
 import type { BranchPayload, BranchRecord } from "../features/master-data/branches/models/branch"
 import type {
   InquiryPayload,
@@ -178,6 +214,15 @@ import type {
   ExportArAgingParams,
   ArAgingReportResult,
 } from "../features/reports/ar-aging-reports/models/arAgingReport"
+import type {
+  ApAgingQueryParams,
+  ExportApAgingParams,
+  ApAgingReportResult,
+} from "../features/reports/ap-aging-reports/models/apAgingReport"
+import type {
+  SupplierStatementQueryParams,
+  SupplierStatementResult,
+} from "../features/supplier-payables/models/supplierStatement"
 import type { GoodsReceiptPayload, GoodsReceiptLineRecord, PendingGoodsReceiptFilters, PendingGoodsReceiptRecord, PendingDagGoodsReceiptRecord, DagGoodsReceiptPayload, DagGoodsReceiptResult } from "../features/goods-receipt/models/goodsReceipt"
 import type {
   InvoiceRecord,
@@ -273,6 +318,40 @@ declare global {
         updateInquiry: (inquiryId: number, data: InquiryPayload) => Promise<InquiryRecord>
         deleteInquiry: (inquiryId: number) => Promise<{ success: true }>
         updateInquiryStatus: (inquiryId: number, status: number) => Promise<InquiryRecord>
+        completeDelivery: (inquiryId: number, deliveryId: number) => Promise<{ delivery: unknown; inquiry: InquiryRecord; autoCompleted?: boolean }>
+        makePayment: (
+          inquiryId: number,
+          payment: SalesOrderPaymentPayload & { SoID?: number },
+        ) => Promise<{
+          success: boolean
+          inquiryId: number
+          soId: number | null
+          isPaymentCompleted: number
+          inquiry: InquiryRecord
+        }>
+        makeDeliveryPayment: (
+          inquiryId: number,
+          deliveryId: number,
+          payment: SalesOrderPaymentPayload,
+        ) => Promise<{
+          success: boolean
+          inquiryId: number
+          soId: number
+          deliveryId: number
+          invoice: unknown
+          isPaymentCompleted: number
+          inquiry: InquiryRecord
+        }>
+        completeChequePayment: (
+          inquiryId: number,
+          paymentId: number,
+        ) => Promise<{
+          success: boolean
+          inquiryId: number
+          soId: number | null
+          isPaymentCompleted: number
+          inquiry: InquiryRecord
+        }>
         addReminder: (inquiryId: number, data: InquiryReminderPayload) => Promise<InquiryReminderRecord>
         updateReminder: (reminderId: number, data: InquiryReminderPayload) => Promise<InquiryReminderRecord>
         markReminderDone: (reminderId: number, isDone: boolean) => Promise<InquiryReminderRecord>
@@ -834,10 +913,70 @@ declare global {
         saveStatementCsv: (params: CustomerStatementQueryParams) => Promise<SaveCsvResult>
       }
 
+      stockTransfer: {
+        getAll: (filters?: StockTransferFilters) => Promise<StockTransferRecord[]>
+        getById: (id: number) => Promise<StockTransferRecord>
+        getSummary: (filters?: StockTransferFilters) => Promise<StockTransferSummary>
+        getAvailableLots: (params: {
+          category: StockTransferCategory
+          locationId: number
+        }) => Promise<TransferableLotOption[]>
+        create: (payload: CreateStockTransferPayload) => Promise<StockTransferRecord>
+        dispatch: (id: number, payload?: DispatchStockTransferPayload) => Promise<StockTransferRecord>
+        receive: (id: number, payload?: ReceiveStockTransferPayload) => Promise<StockTransferRecord>
+        cancel: (id: number, payload?: CancelStockTransferPayload) => Promise<StockTransferRecord>
+        exportCsv: (filters?: StockTransferFilters) => Promise<ReportExportResult>
+        saveCsv: (filters?: StockTransferFilters) => Promise<SaveCsvResult>
+      }
+
+      stockAdjustment: {
+        getAll: (filters?: StockAdjustmentFilters) => Promise<StockAdjustmentRecord[]>
+        getById: (id: number) => Promise<StockAdjustmentRecord>
+        getSummary: (filters?: StockAdjustmentFilters) => Promise<StockAdjustmentSummary>
+        create: (payload: CreateStockAdjustmentPayload) => Promise<StockAdjustmentRecord>
+        approve: (id: number, payload?: ReviewStockAdjustmentPayload) => Promise<StockAdjustmentRecord>
+        reject: (id: number, payload: ReviewStockAdjustmentPayload) => Promise<StockAdjustmentRecord>
+        exportCsv: (filters?: StockAdjustmentFilters) => Promise<ReportExportResult>
+        saveCsv: (filters?: StockAdjustmentFilters) => Promise<SaveCsvResult>
+      }
+
+      supplierPayables: {
+        getBills: (filters?: SupplierBillFilters) => Promise<SupplierBillRecord[]>
+        getBillById: (id: number) => Promise<SupplierBillRecord>
+        getBillSummary: (filters?: SupplierBillFilters) => Promise<SupplierBillSummary>
+        getUnbilledGrns: (filters?: {
+          supplierId?: number | null
+          poId?: number | null
+        }) => Promise<UnbilledGoodsReceiptSummary[]>
+        getGrnForBilling: (grnId: number) => Promise<GoodsReceiptForBilling>
+        getSupplierTotals: (supplierId: number, asOfDate?: string) => Promise<SupplierPayableTotals>
+        createBillFromGrn: (payload: CreateBillFromGrnPayload) => Promise<SupplierBillRecord>
+        createDirectBill: (payload: CreateDirectBillPayload) => Promise<SupplierBillRecord>
+        createDebitNote: (payload: CreateDebitNotePayload) => Promise<SupplierDebitNoteRecord>
+        cancelBill: (id: number, payload: CancelBillPayload) => Promise<SupplierBillRecord>
+        exportBillsCsv: (filters?: SupplierBillFilters) => Promise<ReportExportResult>
+        saveBillsCsv: (filters?: SupplierBillFilters) => Promise<SaveCsvResult>
+
+        getPayments: (filters?: SupplierPaymentFilters) => Promise<SupplierPaymentRecord[]>
+        getPaymentById: (id: number) => Promise<SupplierPaymentRecord>
+        recordPayment: (payload: RecordSupplierPaymentPayload) => Promise<SupplierPaymentRecord>
+        clearCheque: (id: number, payload?: ClearSupplierChequePayload) => Promise<SupplierPaymentRecord>
+        bounceOrCancelPayment: (
+          id: number,
+          payload: BounceOrCancelPaymentPayload,
+        ) => Promise<SupplierPaymentRecord>
+        exportPaymentsCsv: (filters?: SupplierPaymentFilters) => Promise<ReportExportResult>
+        savePaymentsCsv: (filters?: SupplierPaymentFilters) => Promise<SaveCsvResult>
+        getStatement: (params: SupplierStatementQueryParams) => Promise<SupplierStatementResult>
+        exportStatementCsv: (params: SupplierStatementQueryParams) => Promise<ReportExportResult>
+        saveStatementCsv: (params: SupplierStatementQueryParams) => Promise<SaveCsvResult>
+      }
+
       onError: (callback: (info: IpcErrorInfo) => void) => () => void
 
       violations: {
         getBySoId: (soId: number) => Promise<any[]>
+        getByInquiryId: (inquiryId: number) => Promise<any[]>
         getByTyreId: (soTyreId: number) => Promise<any[]>
         getAll: (filters?: any) => Promise<any[]>
         getPending: () => Promise<any[]>
@@ -872,6 +1011,10 @@ declare global {
         getArAging: (params?: ArAgingQueryParams) => Promise<ArAgingReportResult>
         exportArAgingToCsv: (params?: ExportArAgingParams) => Promise<ReportExportResult>
         saveArAgingCsv: (params?: ExportArAgingParams) => Promise<SaveCsvResult>
+
+        getApAging: (params?: ApAgingQueryParams) => Promise<ApAgingReportResult>
+        exportApAgingToCsv: (params?: ExportApAgingParams) => Promise<ReportExportResult>
+        saveApAgingCsv: (params?: ExportApAgingParams) => Promise<SaveCsvResult>
       }
     }
   }

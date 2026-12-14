@@ -1,6 +1,32 @@
 import type { WalkinCustomerForm as WalkinCustomerPayload } from "../../../shared/walkinCustomer/models/walkinCustomer"
 import type { LinkedPoRecord } from "./inquiryPo"
-import type { SoLinkedInquiryRecord } from "./inquirySo"
+import type { LinkedSoRecord } from "./inquirySo"
+import type { SoDeliveryRecord } from "../../sales-order/models/delivery"
+import type { SoPaymentRecord } from "../../sales-order/models/salesOrder"
+import type { SalesOrderPaymentPayload } from "../../sales-order/models/payment"
+
+export type InquiryPaymentRecord = SoPaymentRecord & {
+  SoID?: number | null
+  InquiryID?: number | null
+}
+
+export type InquiryPaymentPayload = SalesOrderPaymentPayload & {
+  SoID?: number
+}
+
+export interface InquiryDeliveryInvoiceSummary {
+  InvoiceID: number
+  InvoiceNumber?: string | null
+  Status: string
+  Total: number
+  AmountPaid: number
+  BalanceDue: number
+}
+
+export type InquiryDeliveryRecord = SoDeliveryRecord & {
+  DeliveryAmount?: number
+  Invoice?: InquiryDeliveryInvoiceSummary | null
+}
 
 export type InquiryCategory = "tyre" | "battery"
 
@@ -18,8 +44,11 @@ export interface InquiryTyreRecord extends InquiryTyrePayload {
   Size?: string
   Pattern?: string
   Brand?: string
+  DiscountOffered?: number | null
   AvailableQuantity?: number
   NeedToOrderQty?: number
+  DeliveredQty?: number
+  PendingDeliveryQty?: number
 }
 
 export interface InquiryBatteryPayload {
@@ -40,8 +69,11 @@ export interface InquiryBatteryRecord extends InquiryBatteryPayload {
   Application?: string
   Technology?: string
   PartNumber?: string
+  DiscountOffered?: number | null
   AvailableQuantity?: number
   NeedToOrderQty?: number
+  DeliveredQty?: number
+  PendingDeliveryQty?: number
 }
 
 export interface InquiryPayload {
@@ -81,12 +113,40 @@ export interface InquiryRecord {
   IsCompleted?: number
   Notes: string
   ConvertedSOID: number | null
+  LinkedSoCount?: number
+  OrderedQty?: number
+  DeliveryCount?: number
+  PendingDeliveryCount?: number
+  CompletedDeliveryCount?: number
+  DeliveredQty?: number
+  CompletedDeliveredQty?: number
+  PendingDeliveryQty?: number
+  IsReadyToDeliver?: number
   Customer?: InquiryCustomerSummary
   tyres?: InquiryTyreRecord[]
   batteries?: InquiryBatteryRecord[]
   RequestedDate?: string | null
   LinkedPOs?: LinkedPoRecord[]
-  LinkedSOs?: SoLinkedInquiryRecord[]
+  LinkedSOs?: LinkedSoRecord[]
+  LinkedDeliveries?: InquiryDeliveryRecord[]
+  TargetSoID?: number | null
+  Payments?: InquiryPaymentRecord[]
+  PayableTotal?: number
+  SettledAmount?: number
+  RemainingAmount?: number
+  IsPaymentCompleted?: number
+  ApprovedViolations?: Array<{
+    Id: number
+    ViolationTypeCode: string
+    TyreID?: number | null
+    BatteryID?: number | null
+    MaxDiscountAllowed?: number | null
+    AppliedDiscount?: number | null
+    DiscountExcess?: number | null
+    IsApproved: number
+    ApproveNote?: string | null
+    ApprovedBy?: string | null
+  }>
 }
 
 export interface InquiryReminderPayload {

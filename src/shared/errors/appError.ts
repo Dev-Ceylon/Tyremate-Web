@@ -1,4 +1,5 @@
 import type { AppErrorCode } from "../models/common/error"
+import { redactDatabaseSecrets } from "../../../web/shared/redact"
 
 export type IpcErrorInfo = {
   channel: string
@@ -46,13 +47,7 @@ function nextErrorId() {
 }
 
 export function toErrorMessage(error: unknown): string {
-  if (error instanceof Error) {
-    return error.message || String(error)
-  }
-  if (error && typeof (error as { message?: unknown }).message === "string") {
-    return (error as { message: string }).message
-  }
-  return String(error ?? "Unknown error")
+  return redactDatabaseSecrets(error, undefined, { stripAllUrls: true }) || "Unknown error"
 }
 
 export function toErrorName(error: unknown): string {
@@ -66,11 +61,11 @@ export function toErrorName(error: unknown): string {
 }
 
 export function toErrorStack(error: unknown): string | null {
-  if (error instanceof Error) {
-    return error.stack || null
+  if (error instanceof Error && error.stack) {
+    return redactDatabaseSecrets(error.stack, undefined, { stripAllUrls: true })
   }
   if (error && typeof (error as { stack?: unknown }).stack === "string") {
-    return (error as { stack: string }).stack
+    return redactDatabaseSecrets((error as { stack: string }).stack, undefined, { stripAllUrls: true })
   }
   return null
 }

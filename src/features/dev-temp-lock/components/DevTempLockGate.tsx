@@ -1,4 +1,5 @@
 import type { ReactNode } from "react"
+import { redactDatabaseSecrets } from "../../../../web/shared/redact"
 import { useDevTempLockStatus } from "../hooks/useDevTempLockStatus"
 import { useAuthContext } from "../../auth/hooks/AuthProvider"
 import { isSuperAdmin } from "../../../shared/auth/permissions"
@@ -27,6 +28,7 @@ export function DevTempLockGate({ children }: { children: ReactNode }) {
   }
 
   if (error || !status) {
+    const safeError = error ? redactDatabaseSecrets(error, undefined, { stripAllUrls: true }) : null
     return (
       <main className="app-shell">
         <section className="page-header panel">
@@ -34,7 +36,7 @@ export function DevTempLockGate({ children }: { children: ReactNode }) {
             <p className="eyebrow">Access check</p>
             <h1>TyreMate is unavailable</h1>
             <p className="hero-text">The application could not verify its access status. Your database has been kept.</p>
-            {error ? <p className="error-text">{error}</p> : null}
+            {safeError ? <p className="error-text">{safeError}</p> : null}
           </div>
           <div className="header-actions">
             <button type="button" className="primary-action" onClick={() => void refresh()}>

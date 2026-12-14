@@ -41,6 +41,7 @@ const salesReturnRepo = require("../repositories/salesReturnRepository")
 const soReminderRepo = require("../repositories/soReminderRepository")
 const inquiryRepo = require("../repositories/inquiryRepository")
 const inquirySoRepo = require("../repositories/inquirySoRepository")
+const inquiryPaymentRepo = require("../repositories/inquiryPaymentRepository")
 const { PAYMENT_TYPE_CODES, PAYMENT_TYPE_NAMES } = require("../constants/paymentTypeConstants")
 const { STATUS_CODES, getStatusId, getStatusIdByCode } = require("../constants/statusConstants")
 const reminderRepo = require("../repositories/reminderRepository");
@@ -83,6 +84,29 @@ const formatMoney = (value) =>
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(Number(value) || 0)
+
+const isSoLinkedToInquiry = (soId) => {
+  if (!soId) return false
+  if ((inquirySoRepo.getLinkedInquiriesBySoId(soId) || []).length > 0) {
+    return true
+  }
+  return Boolean(
+    db.prepare("SELECT 1 FROM Inquiry WHERE ConvertedSOID = ? LIMIT 1").get(soId)
+  )
+}
+
+const resolveAuditActorName = (ctx) =>
+  ctx?.user?.displayName || ctx?.user?.username || ctx?.changedBy || null
+
+const assertLinkedInquiryDeliveryCompleted = (soId) => {
+  if (!isSoLinkedToInquiry(soId)) return
+  const progress = exports.getDeliveryProgress(soId)
+  if (progress.Lines.length > 0 && !progress.IsFullyDelivered) {
+    throw new Error(
+      `Cannot complete Sales Order: all ordered products must be delivered and completed by the sales representative first (${progress.Totals.DeliveredQty}/${progress.Totals.OrderedQty} delivered).`
+    )
+  }
+}
 
 const getDeliveryValue = (delivery) =>
   (delivery?.Lines ?? []).reduce((sum, line) => sum + (Number(line.Amount) || 0), 0)
@@ -581,93 +605,7 @@ exports.getSOById = (soId) => {
   }
 
   const soPayments = soPaymentRepo.getSOPaymentsBySoId(normalizedId)
-  const paymentsDetails = []
-
-  for (const soPayment of soPayments) {
-    // soPayment now contains SoID and PaymentID (the generic payment ID)
-    const genericPaymentId = soPayment.PaymentID
-    let paymentTypeCode = null
-    let paymentTypeName = null
-    let paymentAmount = 0
-
-    const invoiceLinks = invoicePaymentLinkRepo.getLinksByPaymentId(genericPaymentId) || []
-    let isAdvance = Boolean(soPayment.IsAdvance)
-    if (!isAdvance && (soPayment.IsAdvance === undefined || soPayment.IsAdvance === null)) {
-      if (invoiceLinks.length === 0) {
-        isAdvance = true
-      }
-    }
-
-    // Initialize payment item structure
-    const paymentItem = {
-      PaymentID: genericPaymentId,
-      PaymentTypeCode: null,
-      PaymentTypeName: null,
-      Amount: 0,
-      IsAdvance: isAdvance,
-      CreatedAt: paymentRepo.getPaymentById(genericPaymentId)?.CreatedDate ?? null,
-    }
-    if (invoiceLinks.length > 0) {
-      paymentItem.Invoices = invoiceLinks.map((link) => ({
-        InvoiceID: link.InvoiceID,
-        InvoiceNumber: link.InvoiceNumber,
-      }))
-    }
-
-    // Try to determine payment type from specific payment tables using the generic PaymentID
-    const cashPayment = cashPaymentRepo.getCashPaymentByPaymentId(genericPaymentId)
-    if (cashPayment) {
-      paymentTypeCode = PAYMENT_TYPE_CODES.CASH
-      paymentTypeName = PAYMENT_TYPE_NAMES[PAYMENT_TYPE_CODES.CASH]
-      paymentAmount = (cashPayment.AmountReceived || 0) - (cashPayment.BalanceToReturn || 0)
-      paymentItem.PaidAmount = cashPayment.AmountReceived
-      paymentItem.BalanceAmount = cashPayment.BalanceToReturn
-      paymentItem.ReceiptPath = cashPayment.ReceiptPath || null
-      paymentItem.ReceiptEncIV = cashPayment.ReceiptEncIV || null
-      paymentItem.ReceiptEncAuthTag = cashPayment.ReceiptEncAuthTag || null
-      paymentItem.ReceiptEncKey = cashPayment.ReceiptEncKey || null
-    } else {
-      const chequePayment = chequePaymentRepo.getChequePaymentByPaymentId(genericPaymentId)
-      if (chequePayment) {
-        paymentTypeCode = PAYMENT_TYPE_CODES.CHEQUE
-        paymentTypeName = PAYMENT_TYPE_NAMES[PAYMENT_TYPE_CODES.CHEQUE]
-        paymentAmount = chequePayment.Amount || 0
-        paymentItem.ReferenceNumber = chequePayment.ChequeNumber
-        paymentItem.PaymentDate = chequePayment.ChequeDate
-        paymentItem.BankName = chequePayment.BankName
-        paymentItem.Collected = chequePayment.Collected ?? 0
-        paymentItem.Receipts = chequePaymentReceiptRepo.getChequePaymentReceiptsByChequePaymentId(chequePayment.ID)
-      } else {
-        let bankTransferPayment = null
-        try {
-          bankTransferPayment = bankTransferPaymentService.getBankTransferPaymentByPaymentId(genericPaymentId)
-        } catch (error) {
-          console.error(`Failed to fetch bank transfer payment for PaymentID ${genericPaymentId}`, error)
-        }
-        if (bankTransferPayment) {
-          paymentTypeCode = PAYMENT_TYPE_CODES.BANK_TRANSFER
-          paymentTypeName = PAYMENT_TYPE_NAMES[PAYMENT_TYPE_CODES.BANK_TRANSFER]
-          paymentAmount = bankTransferPayment.Amount || 0
-          paymentItem.ReferenceNumber = `Ref ID: ${bankTransferPayment.BankDetailsID}`
-          paymentItem.ReceiptPath = bankTransferPayment.ReceiptPath || null
-          paymentItem.ReceiptEncIV = bankTransferPayment.ReceiptEncIV || null
-          paymentItem.ReceiptEncAuthTag = bankTransferPayment.ReceiptEncAuthTag || null
-          paymentItem.ReceiptEncKey = bankTransferPayment.ReceiptEncKey || null
-        }
-      }
-    }
-
-    if (!paymentTypeCode) {
-      console.warn(`Unknown payment type for generic PaymentID: ${genericPaymentId}`)
-      continue // Skip this payment if type cannot be determined
-    }
-
-    paymentItem.PaymentTypeCode = paymentTypeCode
-    paymentItem.PaymentTypeName = paymentTypeName
-    paymentItem.Amount = paymentAmount
-
-    paymentsDetails.push(paymentItem)
-  }
+  const paymentsDetails = paymentProcessingService.hydratePaymentRecords(soPayments)
 
   let returns = []
   let salesReturns = []
@@ -829,11 +767,15 @@ exports.getDeliveryWarehouseDispatch = (soId, deliveryId) => {
 
 exports.createSO = (payload, ctx) => {
   const so = toSOPayload(payload, ctx)
-  const created = soRepo.createSO(so)
-
   const inquiryIds = collectInquiryIds(payload)
+  const created = soRepo.createSO({
+    ...so,
+    IsCompleted: inquiryIds.length > 0 ? 0 : so.IsCompleted,
+  })
+
   if (inquiryIds.length > 0) {
     inquirySoService.linkSoToInquiries(created.SoID, inquiryIds, ctx)
+    exports.recomputeSoPaymentStatus(created.SoID, ctx)
   }
 
   const snapshot = exports.getSOById(created.SoID)
@@ -876,17 +818,20 @@ exports.getDeliveryProgress = (soId) => {
     ? soBatteryAllocationRepo.getAllocationsBySoId(normalizedSoId)
     : soAllocationRepo.getAllocationsBySoId(normalizedSoId)
 
-  const deliveredByAllocation = new Map(
+  const deliverySummaryByAllocation = new Map(
     soDeliveryLineRepo
       .getAllocationDeliverySummary(normalizedSoId)
-      .map((row) => [row.AllocationID, row.DeliveredQty])
+      .map((row) => [row.AllocationID, row])
   )
 
   const allocationsByLineId = new Map()
 
   const allocationDetails = allocations.map((allocation) => {
-    const deliveredQty = deliveredByAllocation.get(allocation.AllocationID) || 0
-    const remainingQty = Math.max(0, allocation.Qty - deliveredQty)
+    const summary = deliverySummaryByAllocation.get(allocation.AllocationID)
+    const deliveredQty = summary?.DeliveredQty || 0
+    const pendingDeliveryQty = summary?.PendingDeliveryQty || 0
+    const allocatedDeliveryQty = summary?.AllocatedDeliveryQty ?? (deliveredQty + pendingDeliveryQty)
+    const remainingQty = Math.max(0, allocation.Qty - allocatedDeliveryQty)
     const lineId = isBattery ? allocation.SoBatteryID : allocation.SoTyreID
 
     const detail = {
@@ -901,6 +846,7 @@ exports.getDeliveryProgress = (soId) => {
       Discount: allocation.Discount,
       Qty: allocation.Qty,
       DeliveredQty: deliveredQty,
+      PendingDeliveryQty: pendingDeliveryQty,
       RemainingQty: remainingQty,
     }
 
@@ -920,6 +866,8 @@ exports.getDeliveryProgress = (soId) => {
     const lineAllocations = allocationsByLineId.get(line.ID) || []
     const allocatedQty = lineAllocations.reduce((sum, a) => sum + a.Qty, 0)
     const deliveredQty = lineAllocations.reduce((sum, a) => sum + a.DeliveredQty, 0)
+    const pendingDeliveryQty = lineAllocations.reduce((sum, a) => sum + (a.PendingDeliveryQty || 0), 0)
+    const allocatedDeliveryQty = deliveredQty + pendingDeliveryQty
 
     const remainingToOrder = Math.max(0, line.Qty - allocatedQty)
 
@@ -936,9 +884,10 @@ exports.getDeliveryProgress = (soId) => {
       Voltage: isBattery ? line.Voltage : null,
       OrderedQty: line.Qty,
       DeliveredQty: deliveredQty,
+      PendingDeliveryQty: pendingDeliveryQty,
       RemainingToCollect: Math.max(0, line.Qty - deliveredQty),
       AllocatedQty: allocatedQty,
-      RemainingCollectable: Math.max(0, allocatedQty - deliveredQty),
+      RemainingCollectable: Math.max(0, allocatedQty - allocatedDeliveryQty),
       ToOrderQty: Math.min(line.NeedToOrderQty, remainingToOrder),
       IsFullyDelivered: line.Qty > 0 && deliveredQty >= line.Qty,
       Allocations: lineAllocations,
@@ -949,6 +898,7 @@ exports.getDeliveryProgress = (soId) => {
     (acc, line) => {
       acc.OrderedQty += line.OrderedQty
       acc.DeliveredQty += line.DeliveredQty
+      acc.PendingDeliveryQty += line.PendingDeliveryQty
       acc.RemainingToCollect += line.RemainingToCollect
       acc.RemainingCollectable += line.RemainingCollectable
       acc.ToOrderQty += line.ToOrderQty
@@ -957,6 +907,7 @@ exports.getDeliveryProgress = (soId) => {
     {
       OrderedQty: 0,
       DeliveredQty: 0,
+      PendingDeliveryQty: 0,
       RemainingToCollect: 0,
       RemainingCollectable: 0,
       ToOrderQty: 0,
@@ -1174,10 +1125,10 @@ exports.recordDelivery = (soId, payload, ctx) => {
       allocationsList.map((allocation) => [allocation.AllocationID, allocation])
     )
 
-    const deliveredByAllocation = new Map(
+    const allocatedToDeliveriesByAllocation = new Map(
       soDeliveryLineRepo
         .getAllocationDeliverySummary(normalizedSoId)
-        .map((row) => [row.AllocationID, row.DeliveredQty])
+        .map((row) => [row.AllocationID, row.AllocatedDeliveryQty ?? row.DeliveredQty ?? 0])
     )
 
     const requestedByAllocation = new Map()
@@ -1199,7 +1150,7 @@ exports.recordDelivery = (soId, payload, ctx) => {
         throw new Error(`Allocation #${allocationId} does not belong to this sales order.`)
       }
 
-      const alreadyDelivered = deliveredByAllocation.get(allocationId) || 0
+      const alreadyDelivered = allocatedToDeliveriesByAllocation.get(allocationId) || 0
       const alreadyRequested = requestedByAllocation.get(allocationId) || 0
       const remainingQty = Math.max(0, allocation.Qty - alreadyDelivered)
 
@@ -1213,13 +1164,19 @@ exports.recordDelivery = (soId, payload, ctx) => {
     })
 
     // The delivery is always recorded. The gate pass is a separate decision
-    // taken below, once the payment position is known.
+    // taken below, once the payment position is known. If this SO is linked to
+    // an Inquiry, leave the delivery incomplete so the sales rep completes it
+    // from the Inquiry Details page.
+    const isLinkedInquirySo = isSoLinkedToInquiry(normalizedSoId)
     let delivery = soDeliveryRepo.createDelivery({
       SoID: normalizedSoId,
       DeliveryDate: deliveryDate,
       DeliveredBy: deliveredBy,
       GatePassNo: null,
       Notes: notes,
+      IsCompleted: isLinkedInquirySo ? 0 : 1,
+      CompletedBy: isLinkedInquirySo ? null : (ctx?.user?.id ?? null),
+      CompletedByName: isLinkedInquirySo ? null : resolveAuditActorName(ctx),
     })
 
     for (const [allocationId, qty] of requestedByAllocation.entries()) {
@@ -1288,13 +1245,74 @@ exports.recordDelivery = (soId, payload, ctx) => {
 
 
 /**
- * Detects lines whose discount exceeds the tyre's maximum discount offered.
+ * Builds lookup tables of deviations that were ALREADY approved by an Admin /
+ * Manager on linked inquiries (IsApproved === 1). Only explicitly approved
+ * deviations suppress duplicate deviation logging when converting an inquiry
+ * into a Sales Order.
+ */
+const buildApprovedInquiryDeviations = (inquiryIds = []) => {
+  const approvedDiscountByTyreId = new Map()
+  const approvedDiscountByBatteryId = new Map()
+  const approvedFsfoTyreIds = new Set()
+  const approvedViolationCodes = new Set()
+
+  if (!Array.isArray(inquiryIds) || inquiryIds.length === 0) {
+    return {
+      approvedDiscountByTyreId,
+      approvedDiscountByBatteryId,
+      approvedFsfoTyreIds,
+      approvedViolationCodes,
+    }
+  }
+
+  const approvedViolations = soPolicyViolationRepo.getApprovedViolationsByInquiryIds(inquiryIds)
+
+  for (const v of approvedViolations) {
+    if (v.IsApproved !== 1) continue
+
+    if (v.ViolationTypeCode === POLICY_VIOLATION_CODES.OVER_MAX_DISCOUNT) {
+      const approvedPct = Number(v.AppliedDiscount)
+      if (!Number.isFinite(approvedPct)) continue
+
+      if (v.BatteryID) {
+        const prev = approvedDiscountByBatteryId.get(Number(v.BatteryID)) ?? -Infinity
+        if (approvedPct > prev) {
+          approvedDiscountByBatteryId.set(Number(v.BatteryID), approvedPct)
+        }
+      } else if (v.TyreID) {
+        const prev = approvedDiscountByTyreId.get(Number(v.TyreID)) ?? -Infinity
+        if (approvedPct > prev) {
+          approvedDiscountByTyreId.set(Number(v.TyreID), approvedPct)
+        }
+      }
+    } else if (v.ViolationTypeCode === POLICY_VIOLATION_CODES.SKIPPED_OLD_STOCK) {
+      if (v.TyreID) {
+        approvedFsfoTyreIds.add(Number(v.TyreID))
+      }
+    } else if (v.ViolationTypeCode) {
+      approvedViolationCodes.add(v.ViolationTypeCode)
+    }
+  }
+
+  return {
+    approvedDiscountByTyreId,
+    approvedDiscountByBatteryId,
+    approvedFsfoTyreIds,
+    approvedViolationCodes,
+  }
+}
+
+/**
+ * Detects lines whose discount exceeds the product's maximum discount offered.
  * Returns a Map keyed by line index -> violation details. Unlike the old
  * blocking validator, it does not throw: the order is allowed through and the
- * over-discount is recorded as a policy violation for later review.
+ * over-discount is recorded as a policy violation for later review — unless an
+ * Admin/Manager already approved that discount on a linked Inquiry.
  */
-const detectLineDiscountViolations = (lines) => {
+const detectLineDiscountViolations = (lines, approvedInquiryDeviations = null) => {
   const violations = new Map()
+  const approvedByTyre = approvedInquiryDeviations?.approvedDiscountByTyreId
+  const approvedByBattery = approvedInquiryDeviations?.approvedDiscountByBatteryId
 
   lines.forEach((line, index) => {
     const row = index + 1
@@ -1302,6 +1320,22 @@ const detectLineDiscountViolations = (lines) => {
       const battery = batteryRepo.getBatteryById(line.BatteryID)
       if (!battery) {
         throw new Error(`Battery not found on line ${row}`)
+      }
+      if (
+        battery.DiscountOffered !== null &&
+        battery.DiscountOffered !== undefined &&
+        line.Discount > Number(battery.DiscountOffered)
+      ) {
+        const approvedCap = approvedByBattery?.get(Number(line.BatteryID))
+        if (approvedCap !== undefined && line.Discount <= approvedCap) {
+          return
+        }
+        const maxAllowed = Number(battery.DiscountOffered)
+        violations.set(index, {
+          MaxDiscountAllowed: maxAllowed,
+          AppliedDiscount: line.Discount,
+          DiscountExcess: Math.round((line.Discount - maxAllowed) * 10000) / 10000,
+        })
       }
       return
     }
@@ -1315,12 +1349,17 @@ const detectLineDiscountViolations = (lines) => {
     if (
       tyre.DiscountOffered !== null &&
       tyre.DiscountOffered !== undefined &&
-      line.Discount > tyre.DiscountOffered
+      line.Discount > Number(tyre.DiscountOffered)
     ) {
+      const approvedCap = approvedByTyre?.get(Number(line.TyreID))
+      if (approvedCap !== undefined && line.Discount <= approvedCap) {
+        return
+      }
+      const maxAllowed = Number(tyre.DiscountOffered)
       violations.set(index, {
-        MaxDiscountAllowed: tyre.DiscountOffered,
+        MaxDiscountAllowed: maxAllowed,
         AppliedDiscount: line.Discount,
-        DiscountExcess: line.Discount - tyre.DiscountOffered,
+        DiscountExcess: Math.round((line.Discount - maxAllowed) * 10000) / 10000,
       })
     }
   })
@@ -1328,14 +1367,17 @@ const detectLineDiscountViolations = (lines) => {
   return violations
 }
 
-const recordDiscountViolation = ({ so, soTyre, line, violation, ctx }) => {
+const recordDiscountViolation = ({ so, soTyre, soBattery, line, violation, customerId, ctx }) => {
   const { user, changedBy } = ctx ?? {}
   const responsibleUser = user?.displayName || user?.username || changedBy || null
+  const isBatteryLine = Boolean(line.BatteryID)
 
   soPolicyViolationRepo.insertSOPolicyViolation({
     SoID: so.SoID,
-    SoTyreID: soTyre.ID || soTyre.Id,
-    TyreID: line.TyreID,
+    SoTyreID: isBatteryLine ? null : (soTyre?.ID || soTyre?.Id || null),
+    TyreID: isBatteryLine ? null : line.TyreID,
+    BatteryID: isBatteryLine ? line.BatteryID : null,
+    CustomerID: customerId ?? null,
     ViolationTypeCode: POLICY_VIOLATION_CODES.OVER_MAX_DISCOUNT,
     Qty: line.Qty,
     Price: line.Price,
@@ -1487,24 +1529,28 @@ exports.createSOWithAutoPO = (payload, ctx) => {
       ? Math.max(0, roundMoney(payload.UpfrontPaymentAmount))
       : customerCreditControlService.computeSettledUpfrontFromPayment(data.Payment)
 
+  const inquiryIds = collectInquiryIds(payload)
+  const approvedInquiryDeviations = buildApprovedInquiryDeviations(inquiryIds)
+
   const creditCheck = data.CustomerID
     ? customerCreditControlService.enforceOrderCredit({
         customerId: data.CustomerID,
         orderTotal,
         upfrontPayment,
         creditOverride: payload?.CreditOverride ?? null,
+        approvedInquiryViolationCodes: approvedInquiryDeviations.approvedViolationCodes,
         ctx,
       })
     : { evaluation: null, overrideApproved: false, overrideReason: null }
 
-  const discountViolations = detectLineDiscountViolations(data.Lines)
+  const discountViolations = detectLineDiscountViolations(data.Lines, approvedInquiryDeviations)
 
   const createTransaction = db.transaction(() => {
     const so = soRepo.createSO({
       Date: data.Date,
       Category: data.Category || "tyre",
       IsAdminApproved: data.IsAdminApproved,
-      IsCompleted: data.IsCompleted,
+      IsCompleted: inquiryIds.length > 0 ? 0 : data.IsCompleted,
       IsPaymentCompleted: isPaymentCompleted,
       SalesRepID: data.SalesRepID,
     })
@@ -1519,11 +1565,11 @@ exports.createSOWithAutoPO = (payload, ctx) => {
         customerId: data.CustomerID,
         evaluation: creditCheck.evaluation,
         overrideReason: creditCheck.overrideReason,
+        suppressedViolationCodes: approvedInquiryDeviations.approvedViolationCodes,
         ctx,
       })
     }
 
-    const inquiryIds = collectInquiryIds(payload)
     if (inquiryIds.length > 0) {
       inquirySoService.linkSoToInquiries(so.SoID, inquiryIds, ctx)
     }
@@ -1741,6 +1787,18 @@ exports.createSOWithAutoPO = (payload, ctx) => {
           IsAdminApproved: line.IsAdminApproved,
         })
 
+        const batteryDiscountViolation = discountViolations.get(index)
+        if (batteryDiscountViolation) {
+          recordDiscountViolation({
+            so,
+            soBattery: createdSoBattery,
+            line,
+            violation: batteryDiscountViolation,
+            customerId: data.CustomerID,
+            ctx,
+          })
+        }
+
         const createdAllocations = []
         for (const allocation of drainedAllocations) {
           const createdAllocation = soBatteryAllocationRepo.createAllocation({
@@ -1756,7 +1814,10 @@ exports.createSOWithAutoPO = (payload, ctx) => {
         }
 
         const collectableQty = createdAllocations.reduce((sum, allocation) => sum + allocation.Qty, 0)
-        const takeNowQty = line.TakeNowQty === null ? collectableQty : line.TakeNowQty
+        const takeNowQty =
+          line.TakeNowQty === null
+            ? (inquiryIds.length > 0 ? 0 : collectableQty)
+            : line.TakeNowQty
 
         if (takeNowQty > collectableQty) {
           throw new Error(
@@ -2009,17 +2070,20 @@ exports.createSOWithAutoPO = (payload, ctx) => {
           soTyre: createdSoTyre,
           line,
           violation: discountViolation,
+          customerId: data.CustomerID,
           ctx,
         })
       }
 
-      recordSkippedOldStockViolation({
-        so,
-        soTyre: createdSoTyre,
-        line,
-        violations: fifoViolations,
-        ctx,
-      })
+      if (!approvedInquiryDeviations.approvedFsfoTyreIds.has(Number(line.TyreID))) {
+        recordSkippedOldStockViolation({
+          so,
+          soTyre: createdSoTyre,
+          line,
+          violations: fifoViolations,
+          ctx,
+        })
+      }
 
       const createdAllocations = []
       for (const allocation of drainedAllocations) {
@@ -2036,9 +2100,13 @@ exports.createSOWithAutoPO = (payload, ctx) => {
       }
 
       // Take-now: null means "auto" (everything fulfilled from stock leaves at
-      // creation); anything to-order stays reserved for a later hand-over.
+      // creation for direct SOs; 0 for inquiry-linked SOs so deliveries happen
+      // from the SO details page).
       const collectableQty = createdAllocations.reduce((sum, allocation) => sum + allocation.Qty, 0)
-      const takeNowQty = line.TakeNowQty === null ? collectableQty : line.TakeNowQty
+      const takeNowQty =
+        line.TakeNowQty === null
+          ? (inquiryIds.length > 0 ? 0 : collectableQty)
+          : line.TakeNowQty
 
       if (takeNowQty > collectableQty) {
         throw new Error(
@@ -2122,17 +2190,25 @@ exports.createSOWithAutoPO = (payload, ctx) => {
 
     let delivery = null
     if (initialDeliveryLines.length > 0) {
+      const isLinkedInquirySo = inquiryIds.length > 0 || isSoLinkedToInquiry(so.SoID)
       delivery = soDeliveryRepo.createDelivery({
         SoID: so.SoID,
         DeliveryDate: so.Date,
         GatePassNo: null,
         Notes: null,
+        IsCompleted: isLinkedInquirySo ? 0 : 1,
+        CompletedBy: isLinkedInquirySo ? null : (ctx?.user?.id ?? null),
+        CompletedByName: isLinkedInquirySo ? null : resolveAuditActorName(ctx),
       })
 
       for (const line of initialDeliveryLines) {
         soDeliveryLineRepo.createDeliveryLine({ ...line, SODeliveryID: delivery.ID })
       }
       delivery = maybeIssueGatePass(delivery, ctx)
+    }
+
+    if (inquiryIds.length > 0) {
+      exports.recomputeSoPaymentStatus(so.SoID, ctx)
     }
 
     const snapshot = exports.getSOById(so.SoID)
@@ -2161,7 +2237,7 @@ exports.createSOWithAutoPO = (payload, ctx) => {
   return createTransaction()
 }
 
-exports.recomputeSoPaymentStatus = (soId) => {
+exports.recomputeSoPaymentStatus = (soId, ctx) => {
   const normalizedSoId = normalizeSOId(soId)
   const existingSo = soRepo.getSOById(normalizedSoId)
   if (!existingSo) throw new Error("Sales Order not found")
@@ -2177,6 +2253,10 @@ exports.recomputeSoPaymentStatus = (soId) => {
       ...existingSo,
       IsPaymentCompleted: newIsPaymentCompleted,
     })
+  }
+
+  if (newIsPaymentCompleted === 1) {
+    exports.tryAutoCompleteLinkedInquirySo(normalizedSoId, ctx)
   }
 
   return exports.getSOById(normalizedSoId)
@@ -2249,7 +2329,11 @@ exports.makeAPaymentForSo = (soId, paymentPayload, ctx) => {
     return { success: true, soId: normalizedSoId, isPaymentCompleted: newIsPaymentCompleted };
   });
 
-  return makePaymentTransaction();
+  const result = makePaymentTransaction();
+  if (result.isPaymentCompleted === 1) {
+    exports.tryAutoCompleteLinkedInquirySo(result.soId, ctx);
+  }
+  return result;
 };
 
 /**
@@ -2273,36 +2357,10 @@ exports.completeChequePayment = (soId, paymentId, ctx) => {
       throw new Error("Cheque payment not found for this Sales Order");
     }
 
-    // Ensure it is a cheque payment and retrieve current details
-    const chequePayment = chequePaymentRepo.getChequePaymentByPaymentId(normalizedPaymentId);
-    if (!chequePayment) {
-      throw new Error("Cheque payment details not found");
-    }
-
     const before = exports.getSOById(normalizedSoId);
 
-    // Mark as collected if not already done
-    if (chequePayment.Collected !== 1) {
-      chequePaymentRepo.updateChequePaymentByPaymentId(normalizedPaymentId, {
-        ...chequePayment,
-        Collected: 1,
-      });
-
-      const chequeReminders = chequePaymentRepo.getChequeReminderByChequeId(chequePayment.ID);
-      chequePaymentRepo.markChequeReminderDoneByChequeId(chequePayment.ID);
-      chequeReminders.forEach((cr) => {
-        if (cr.ReminderID) {
-          const reminderRow = reminderRepo.getReminderById(cr.ReminderID);
-          if (reminderRow) {
-            reminderRepo.updateReminder(cr.ReminderID, {
-              ReminderTypeID: reminderRow.ReminderTypeID,
-              Date: reminderRow.Date,
-              IsCompleted: 1,
-            });
-          }
-        }
-      });
-    }
+    // Mark cheque collected and resolve its follow-up reminders
+    const chequePayment = paymentProcessingService.markChequePaymentCollected(normalizedPaymentId);
 
     // Synchronize invoice settlements for this now-collected cheque payment
     invoiceSettlementService.syncInvoiceSettlementsForSO(normalizedSoId);
@@ -2354,7 +2412,47 @@ exports.completeChequePayment = (soId, paymentId, ctx) => {
     };
   });
 
-  return completePaymentTransaction();
+  const result = completePaymentTransaction();
+  if (result.isPaymentCompleted === 1) {
+    exports.tryAutoCompleteLinkedInquirySo(result.soId, ctx);
+  }
+  return result;
+};
+
+/**
+ * Automatically completes a linked-inquiry Sales Order (and its linked Inquiries)
+ * once BOTH conditions hold:
+ *   1. Every ordered line item has been delivered and completed by the sales rep.
+ *   2. Payment on the Sales Order is settled (`IsPaymentCompleted === 1`).
+ */
+exports.tryAutoCompleteLinkedInquirySo = (soId, ctx) => {
+  const normalizedSoId = normalizeSOId(soId);
+  const existingSo = soRepo.getSOById(normalizedSoId);
+
+  if (!existingSo || Number(existingSo.IsCompleted) === 1) {
+    return { autoCompleted: false };
+  }
+
+  if (!isSoLinkedToInquiry(normalizedSoId)) {
+    return { autoCompleted: false };
+  }
+
+  if (Number(existingSo.IsPaymentCompleted) !== 1) {
+    return { autoCompleted: false };
+  }
+
+  const soDetails = exports.getSOById(normalizedSoId);
+  if (soDetails?.PO && soDetails.PO.IsPOArrived === false) {
+    return { autoCompleted: false };
+  }
+
+  const progress = exports.getDeliveryProgress(normalizedSoId);
+  if (!progress || progress.Lines.length === 0 || !progress.IsFullyDelivered) {
+    return { autoCompleted: false };
+  }
+
+  exports.completeSO(normalizedSoId, ctx);
+  return { autoCompleted: true, soId: normalizedSoId };
 };
 
 /**
@@ -2369,6 +2467,8 @@ exports.completeSO = (soId, ctx) => {
     if (!existingSo) {
       throw new Error("SO not found");
     }
+
+    assertLinkedInquiryDeliveryCompleted(normalizedSoId);
 
     const before = exports.getSOById(normalizedSoId);
 
@@ -2422,6 +2522,9 @@ exports.updateSO = (soId, payload, ctx) => {
   const normalizedId = normalizeSOId(soId)
   const before = exports.getSOById(normalizedId)
   const so = toSOPayload(payload, ctx)
+  if (so.IsCompleted === 1 && before?.IsCompleted !== 1) {
+    assertLinkedInquiryDeliveryCompleted(normalizedId)
+  }
   const updatedSO = soRepo.updateSO(normalizedId, so)
 
   if (!updatedSO) {
@@ -2530,7 +2633,12 @@ exports.deleteSO = (soId, ctx) => {
     }
 
     const payments = soPaymentRepo.getSOPaymentsBySoId(normalizedId)
-    payments.forEach((payment) => {
+    const unreferencedPayments = payments.filter(
+      (payment) =>
+        payment.PaymentID &&
+        (inquiryPaymentRepo.getInquiryPaymentsByPaymentId(payment.PaymentID) || []).length === 0,
+    )
+    unreferencedPayments.forEach((payment) => {
       const cheque = chequePaymentRepo.getChequePaymentByPaymentId(payment.PaymentID)
       if (cheque) {
         const chequeReceipts = chequePaymentReceiptRepo.getChequePaymentReceiptsByChequePaymentId(cheque.ID)
@@ -2578,7 +2686,7 @@ exports.deleteSO = (soId, ctx) => {
 
     soPaymentRepo.deleteSOPaymentsBySoId(normalizedId)
 
-    payments.forEach((payment) => {
+    unreferencedPayments.forEach((payment) => {
       if (payment.PaymentID) {
         paymentRepo.deletePaymentById(payment.PaymentID);
       }

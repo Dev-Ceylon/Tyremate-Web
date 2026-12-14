@@ -1,5 +1,6 @@
 const db = require("../database/connection")
 const supplierRepo = require("../repositories/supplierRepository")
+const supplierPayablesRepo = require("../repositories/supplierPayablesRepository")
 const tyreRepo = require("../repositories/tyreRepository")
 const tyreSupplierRepo = require("../repositories/tyreSupplierRepository")
 const batteryRepo = require("../repositories/batteryRepository")
@@ -46,6 +47,65 @@ const normalizeAddresses = (addresses) => {
   }))
 }
 
+const normalizeCreditProfile = (payload = {}) => {
+  const hasAny =
+    payload.CreditTermDays !== undefined ||
+    payload.CreditLimit !== undefined ||
+    payload.OpeningBalance !== undefined ||
+    payload.OpeningBalanceDate !== undefined ||
+    payload.CreditNotes !== undefined
+
+  if (!hasAny) return null
+
+  let creditTermDays
+  if (payload.CreditTermDays !== undefined && payload.CreditTermDays !== null && payload.CreditTermDays !== "") {
+    const parsed = Number(payload.CreditTermDays)
+    if (!Number.isInteger(parsed) || parsed < 0) {
+      throw new Error("CreditTermDays must be a valid non-negative whole number")
+    }
+    creditTermDays = parsed
+  }
+
+  let creditLimit = undefined
+  if (payload.CreditLimit !== undefined) {
+    if (payload.CreditLimit === null || payload.CreditLimit === "") {
+      creditLimit = null
+    } else {
+      const parsed = Number(payload.CreditLimit)
+      if (!Number.isFinite(parsed) || parsed < 0) {
+        throw new Error("CreditLimit must be a valid non-negative number")
+      }
+      creditLimit = Math.round(parsed * 100) / 100
+    }
+  }
+
+  let openingBalance = undefined
+  if (payload.OpeningBalance !== undefined && payload.OpeningBalance !== null && payload.OpeningBalance !== "") {
+    const parsed = Number(payload.OpeningBalance)
+    if (!Number.isFinite(parsed)) {
+      throw new Error("OpeningBalance must be a valid number")
+    }
+    openingBalance = Math.round(parsed * 100) / 100
+  }
+
+  let openingBalanceDate = undefined
+  if (payload.OpeningBalanceDate !== undefined) {
+    const raw = normalizeText(payload.OpeningBalanceDate)
+    if (raw && !/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+      throw new Error("OpeningBalanceDate must be in YYYY-MM-DD format")
+    }
+    openingBalanceDate = raw
+  }
+
+  return {
+    CreditTermDays: creditTermDays,
+    CreditLimit: creditLimit,
+    OpeningBalance: openingBalance,
+    OpeningBalanceDate: openingBalanceDate,
+    Notes: payload.CreditNotes !== undefined ? normalizeText(payload.CreditNotes) : undefined,
+  }
+}
+
 const toSupplierPayload = (payload = {}) => {
   let supplierTypeId = null
   if (payload.SupplierTypeCode) {
@@ -71,6 +131,7 @@ const toSupplierPayload = (payload = {}) => {
     TinNo: normalizeText(payload.TinNo),
     VatNo: normalizeText(payload.VatNo),
     SupplierTypeID: supplierTypeId,
+    CreditProfile: normalizeCreditProfile(payload),
     Contacts: normalizeContacts(payload.Contacts),
     Emails: normalizeEmails(payload.Emails),
     Addresses: normalizeAddresses(payload.Addresses)
@@ -207,10 +268,14 @@ exports.createSupplier = (payload, ctx) => {
     data.Emails.forEach(e => supplierRepo.createSupplierEmail({ ...e, SupplierID: supplier.SupplierID }))
     data.Addresses.forEach(a => supplierRepo.createSupplierAddress({ ...a, SupplierID: supplier.SupplierID }))
 
+    if (data.CreditProfile) {
+      supplierPayablesRepo.upsertSupplierCreditProfile(supplier.SupplierID, data.CreditProfile)
+    }
+
     tyreSupplierRepo.syncSupplierTyres(supplier.SupplierID, data.Tyres)
     batterySupplierRepo.syncSupplierBatteries(supplier.SupplierID, data.Batteries)
 
-    return supplier
+    return supplierRepo.getSupplierById(supplier.SupplierID)
   })
 
   const createdSupplier = withSupplierDetails(createTransaction(), {
@@ -258,10 +323,36 @@ exports.updateSupplier = (supplierId, payload, ctx) => {
     data.Emails.forEach(e => supplierRepo.createSupplierEmail({ ...e, SupplierID: normalizedId }))
     data.Addresses.forEach(a => supplierRepo.createSupplierAddress({ ...a, SupplierID: normalizedId }))
 
+    if (data.CreditProfile) {
+      const currentProfile = supplierPayablesRepo.getSupplierCreditProfile(normalizedId)
+      supplierPayablesRepo.upsertSupplierCreditProfile(normalizedId, {
+        CreditTermDays:
+          data.CreditProfile.CreditTermDays !== undefined
+            ? data.CreditProfile.CreditTermDays
+            : currentProfile.CreditTermDays,
+        CreditLimit:
+          data.CreditProfile.CreditLimit !== undefined
+            ? data.CreditProfile.CreditLimit
+            : currentProfile.CreditLimit,
+        OpeningBalance:
+          data.CreditProfile.OpeningBalance !== undefined
+            ? data.CreditProfile.OpeningBalance
+            : currentProfile.OpeningBalance,
+        OpeningBalanceDate:
+          data.CreditProfile.OpeningBalanceDate !== undefined
+            ? data.CreditProfile.OpeningBalanceDate
+            : currentProfile.OpeningBalanceDate,
+        Notes:
+          data.CreditProfile.Notes !== undefined
+            ? data.CreditProfile.Notes
+            : currentProfile.Notes,
+      })
+    }
+
     tyreSupplierRepo.syncSupplierTyres(normalizedId, data.Tyres)
     batterySupplierRepo.syncSupplierBatteries(normalizedId, data.Batteries)
 
-    return updatedSupplier
+    return supplierRepo.getSupplierById(normalizedId)
   })
 
   const updatedSupplier = withSupplierDetails(updateTransaction(), {

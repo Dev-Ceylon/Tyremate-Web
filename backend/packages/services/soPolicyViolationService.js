@@ -103,10 +103,21 @@ const toViolationPayload = (payload = {}) => {
     throw new Error(`${POLICY_VIOLATION_CODES.SKIPPED_OLD_STOCK} violations require at least one DOT entry`)
   }
 
+  const normalizedSoId = normalizeOptionalId(payload.SoID)
+  const normalizedInquiryId = normalizeOptionalId(payload.InquiryID)
+
+  if (!normalizedSoId && !normalizedInquiryId) {
+    throw new Error("Either SoID or InquiryID must be a valid positive integer")
+  }
+
   return {
-    SoID: normalizeId(payload.SoID, "SoID"),
+    SoID: normalizedSoId,
     SoTyreID: normalizeOptionalId(payload.SoTyreID),
-    TyreID: normalizeId(payload.TyreID, "TyreID"),
+    InquiryID: normalizedInquiryId,
+    InquiryItemID: normalizeOptionalId(payload.InquiryItemID),
+    TyreID: normalizeOptionalId(payload.TyreID),
+    BatteryID: normalizeOptionalId(payload.BatteryID),
+    CustomerID: normalizeOptionalId(payload.CustomerID),
     ViolationTypeCode: violationCode,
     Qty: normalizeQuantity(payload.Qty),
     Price: normalizeNullableNumber(payload.Price),
@@ -140,6 +151,22 @@ exports.getSOPolicyViolationsBySoId = (soId) => {
   return soPolicyViolationRepo.getSOPolicyViolationsBySoId(normalizeId(soId, "SoID"))
 }
 
+exports.getSOPolicyViolationsByInquiryId = (inquiryId) => {
+  return soPolicyViolationRepo.getSOPolicyViolationsByInquiryId(normalizeId(inquiryId, "InquiryID"))
+}
+
+exports.getSOPolicyViolationGroupsByInquiryId = (inquiryId) => {
+  const violations = exports.getSOPolicyViolationsByInquiryId(inquiryId)
+  return violations.map((violation) => ({
+    ...violation,
+    DOTSold: [],
+    OldestAvailableDOTSold: [],
+    DOTCount: 0,
+    OffendingQty: 0,
+    PendingDOTCount: 0,
+  }))
+}
+
 exports.getSOPolicyViolationDOTsBySoId = (soId) => {
   return soPolicyViolationRepo.getSOPolicyViolationDOTsBySoId(normalizeId(soId, "SoID"))
 }
@@ -165,7 +192,10 @@ exports.getSOPolicyViolationGroupsBySoId = (soId) => {
 
   for (const violation of violations) {
     const group = toViolationGroup(violation)
-    const key = `${violation.SoTyreID ?? "so"}::${violation.ViolationTypeCode}`
+    const lineKey =
+      violation.SoTyreID ??
+      (violation.BatteryID ? `bat-${violation.BatteryID}` : "so")
+    const key = `${lineKey}::${violation.ViolationTypeCode}`
 
     const existing = groups.get(key)
 

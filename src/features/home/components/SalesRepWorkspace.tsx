@@ -18,6 +18,7 @@ import { Icons } from "../../../shared/ui/icons/icon"
 import { useAuthContext } from "../../auth/hooks/AuthProvider"
 import { useInquiryList } from "../../inquiry/hooks/useInquiryList"
 import type { InquiryRecord } from "../../inquiry/models/inquiry"
+import { getInquiryDeliveryReadiness } from "../../inquiry/utils/inquiryDeliveryStatus"
 import { SalesRepHomeTargets } from "../../sales-target/components/SalesRepHomeTargets"
 
 type SalesRepWorkspaceProps = {
@@ -34,20 +35,23 @@ function resolveCustomerName(inquiry: InquiryRecord): { name: string; isWalkin: 
 }
 
 function getInquiryStatusBadge(inquiry: InquiryRecord) {
-  if (inquiry.ConvertedSOID != null) {
+  if (Number(inquiry.IsCompleted) === 1) {
     return (
-      <span className="status-badge status-approved">
-        Converted &middot; SO #{inquiry.ConvertedSOID}
+      <span className="status-badge status-completed">
+        {inquiry.ConvertedSOID != null
+          ? `Completed · SO #${inquiry.ConvertedSOID}`
+          : "Completed"}
       </span>
     )
   }
-  if (inquiry.IsCompleted === 1) {
-    return <span className="status-badge status-completed">Completed</span>
+  if (inquiry.ConvertedSOID != null) {
+    return (
+      <span className="status-badge status-pending">
+        Pending &middot; SO #{inquiry.ConvertedSOID}
+      </span>
+    )
   }
-  if (inquiry.IsAdminApproved === 1) {
-    return <span className="status-badge status-arrived">Approved</span>
-  }
-  return <span className="status-badge status-pending">Open / Pending</span>
+  return <span className="status-badge status-pending">Pending</span>
 }
 
 function formatTodayLabel(): string {
@@ -301,7 +305,21 @@ export function SalesRepWorkspace(_props: SalesRepWorkspaceProps = {}) {
                         </div>
 
                         <div className="inquiry-recent-row-right">
-                          {getInquiryStatusBadge(inq)}
+                          <div className="inquiry-recent-badges">
+                            {getInquiryStatusBadge(inq)}
+                            {(() => {
+                              const readiness = getInquiryDeliveryReadiness(inq)
+                              if (!readiness.hasSo) return null
+                              return (
+                                <span
+                                  className={`status-badge status-${readiness.tone}`}
+                                  title={readiness.detailText}
+                                >
+                                  {readiness.isReady ? readiness.label : readiness.shortLabel}
+                                </span>
+                              )
+                            })()}
+                          </div>
                           <ArrowRight size={15} className="inquiry-recent-arrow" />
                         </div>
                       </Link>

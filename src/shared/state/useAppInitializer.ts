@@ -1,4 +1,5 @@
 import { useEffect } from "react"
+import { redactDatabaseSecrets } from "../../../web/shared/redact"
 import { usePrinterStore } from "./printerStore"
 import { useAuthContext } from "../../features/auth/hooks/AuthProvider"
 
@@ -8,6 +9,8 @@ export function useAppInitializer() {
 
   useEffect(() => {
     if (!user) return
-    initPrinter().catch(console.error)
+    initPrinter().catch((error) => {
+      console.error("Failed to initialize printer:", redactDatabaseSecrets(error, undefined, { stripAllUrls: true }))
+    })
   }, [user, initPrinter])
 }

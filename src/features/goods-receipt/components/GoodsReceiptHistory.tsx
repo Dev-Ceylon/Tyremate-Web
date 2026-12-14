@@ -1,3 +1,5 @@
+import { Link } from "@/lib/router"
+import PermissionGate from "../../../shared/components/PermissionGate"
 import type { GoodsReceiptLineRecord } from "../models/goodsReceipt"
 
 interface GoodsReceiptHistoryProps {
@@ -30,6 +32,7 @@ export function GoodsReceiptHistory({ supplierAllocationId, receipts }: GoodsRec
                   <th className="text-right">Damaged</th>
                   <th className="text-right">Short / over</th>
                   <th>{isBattery ? "Batches" : "DOT batches"}</th>
+                  <th className="text-right">Billing</th>
                 </tr>
               </thead>
               <tbody>
@@ -49,6 +52,16 @@ export function GoodsReceiptHistory({ supplierAllocationId, receipts }: GoodsRec
                               `${batch.BatchCode || batch.DOT || (isBattery ? "No Batch" : "No DOT")}: ${batch.AcceptedQty}/${batch.ReceivedQty}`
                           ).join(", ")
                         : "-"}
+                    </td>
+                    <td className="text-right">
+                      <PermissionGate permission="suppliers.manage">
+                        <Link
+                          className="secondary-action table-action"
+                          to={`/supplier-payables/bills/new?mode=grn&grnId=${receipt.GoodsReceiptID}`}
+                        >
+                          Bill GRN
+                        </Link>
+                      </PermissionGate>
                     </td>
                   </tr>
                 ))}

@@ -33,10 +33,16 @@ export function useViolationsFilters(
       }
       if (search) {
         const searchLower = search.toLowerCase();
+        const sourceCode = v.InquiryID && !v.SoID ? `inq-#${v.InquiryID}` : v.SoID ? `so-#${v.SoID}` : "";
         const matches =
           v.ViolationTypeName?.toLowerCase().includes(searchLower) ||
-          v.TyreID.toString().includes(searchLower) ||
-          v.SoID.toString().includes(searchLower) ||
+          (v.TyreID != null && v.TyreID.toString().includes(searchLower)) ||
+          (v.BatteryID != null && v.BatteryID.toString().includes(searchLower)) ||
+          (v.SoID != null && v.SoID.toString().includes(searchLower)) ||
+          (v.InquiryID != null && v.InquiryID.toString().includes(searchLower)) ||
+          sourceCode.includes(searchLower) ||
+          v.TyreSize?.toLowerCase().includes(searchLower) ||
+          v.BatteryModel?.toLowerCase().includes(searchLower) ||
           v.Details?.toLowerCase().includes(searchLower);
         if (!matches) return false;
       }

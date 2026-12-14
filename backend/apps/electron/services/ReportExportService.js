@@ -5,6 +5,12 @@ const cashFlowReportService = require("../../../packages/services/cashFlowReport
 const batteryReportService = require("../../../packages/services/batteryReportService")
 const arAgingService = require("../../../packages/services/arAgingService")
 const customerStatementService = require("../../../packages/services/customerStatementService")
+const stockTransferService = require("../../../packages/services/stockTransferService")
+const stockAdjustmentService = require("../../../packages/services/stockAdjustmentService")
+const supplierBillService = require("../../../packages/services/supplierBillService")
+const supplierPaymentService = require("../../../packages/services/supplierPaymentService")
+const apAgingService = require("../../../packages/services/apAgingService")
+const supplierStatementService = require("../../../packages/services/supplierStatementService")
 
 class ReportExportService {
   /**
@@ -123,6 +129,96 @@ class ReportExportService {
    */
   async exportCustomerStatementToCsv(params = {}) {
     return customerStatementService.exportCustomerStatementToCsv(params)
+  }
+
+  /**
+   * Exports Stock Transfers to CSV and triggers download / save dialog.
+   */
+  async saveStockTransfersCsvDialog(filters = {}, senderWebContents = null) {
+    const result = stockTransferService.exportTransfersToCsv(filters)
+    return this._saveCsv(result, "Export Stock Transfers to CSV", senderWebContents)
+  }
+
+  /**
+   * Generates Stock Transfers CSV content and filename.
+   */
+  async exportStockTransfersToCsv(filters = {}) {
+    return stockTransferService.exportTransfersToCsv(filters)
+  }
+
+  /**
+   * Exports Stock Adjustments to CSV and triggers download / save dialog.
+   */
+  async saveStockAdjustmentsCsvDialog(filters = {}, senderWebContents = null) {
+    const result = stockAdjustmentService.exportAdjustmentsToCsv(filters)
+    return this._saveCsv(result, "Export Stock Adjustments to CSV", senderWebContents)
+  }
+
+  /**
+   * Generates Stock Adjustments CSV content and filename.
+   */
+  async exportStockAdjustmentsToCsv(filters = {}) {
+    return stockAdjustmentService.exportAdjustmentsToCsv(filters)
+  }
+
+  /**
+   * Exports Supplier Bills (AP) to CSV and triggers download / save dialog.
+   */
+  async saveSupplierBillsCsvDialog(filters = {}, senderWebContents = null) {
+    const result = supplierBillService.exportBillsToCsv(filters)
+    return this._saveCsv(result, "Export Supplier Bills to CSV", senderWebContents)
+  }
+
+  /**
+   * Generates Supplier Bills CSV content and filename.
+   */
+  async exportSupplierBillsToCsv(filters = {}) {
+    return supplierBillService.exportBillsToCsv(filters)
+  }
+
+  /**
+   * Exports Supplier Payments & PDCs to CSV and triggers download / save dialog.
+   */
+  async saveSupplierPaymentsCsvDialog(filters = {}, senderWebContents = null) {
+    const result = supplierPaymentService.exportPaymentsToCsv(filters)
+    return this._saveCsv(result, "Export Supplier Payments to CSV", senderWebContents)
+  }
+
+  /**
+   * Generates Supplier Payments CSV content and filename.
+   */
+  async exportSupplierPaymentsToCsv(filters = {}) {
+    return supplierPaymentService.exportPaymentsToCsv(filters)
+  }
+
+  /**
+   * Exports AP Aging report to CSV and triggers download / save dialog.
+   */
+  async saveApAgingCsvDialog(params = {}, senderWebContents = null) {
+    const result = apAgingService.exportApAgingToCsv(params)
+    return this._saveCsv(result, "Export AP Aging Report to CSV", senderWebContents)
+  }
+
+  /**
+   * Generates AP Aging report CSV content and filename.
+   */
+  async exportApAgingToCsv(params = {}) {
+    return apAgingService.exportApAgingToCsv(params)
+  }
+
+  /**
+   * Exports Supplier Account Statement to CSV and triggers download / save dialog.
+   */
+  async saveSupplierStatementCsvDialog(params = {}, senderWebContents = null) {
+    const result = supplierStatementService.exportSupplierStatementToCsv(params)
+    return this._saveCsv(result, "Export Supplier Statement to CSV", senderWebContents)
+  }
+
+  /**
+   * Generates Supplier Account Statement CSV content and filename.
+   */
+  async exportSupplierStatementToCsv(params = {}) {
+    return supplierStatementService.exportSupplierStatementToCsv(params)
   }
 
   /**

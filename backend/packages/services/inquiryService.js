@@ -5,14 +5,147 @@ const inquiryWalkinLinkRepo = require("../repositories/inquiryWalkinLinkReposito
 const reminderRepo = require("../repositories/inquiryReminderRepository");
 const inquiryPoService = require("./inquiryPoService");
 const inquirySoService = require("./inquirySoService");
+const inquirySoRepo = require("../repositories/inquirySoRepository");
+const inquiryPaymentRepo = require("../repositories/inquiryPaymentRepository");
+const soPaymentRepo = require("../repositories/soPaymentRepository");
+const soDeliveryRepo = require("../repositories/soDeliveryRepository");
+const invoiceRepo = require("../repositories/invoiceRepository");
+const { INVOICE_SOURCE_CODES, getInvoiceSourceIdByCode } = require("../constants/invoiceConstants");
+const paymentProcessingService = require("./paymentProcessingService");
+const soAuditLogService = require("./soAuditLogService");
+const { AUDIT_ACTIONS } = require("../constants/auditActionConstants");
 const genericReminderRepo = require("../repositories/reminderRepository");
 const customerRepo = require("../repositories/customerRepository");
+const tyreRepo = require("../repositories/tyreRepository");
+const batteryRepo = require("../repositories/batteryRepository");
+const soPolicyViolationRepo = require("../repositories/soPolicyViolationRepository");
 const notificationService = require("./notificationService");
 const { normalizeText } = require("../validation");
+const { POLICY_VIOLATION_CODES } = require("../constants/policyViolationConstants");
 const {
   getReminderTypeId,
   REMINDER_TYPE_CODES
 } = require("../constants/reminderTypeConstants");
+
+const getLinkedSoIds = (inquiry, linkedSOs) => [
+  ...new Set(
+    [inquiry?.ConvertedSOID, ...(linkedSOs || []).map((s) => s.SoID)]
+      .map((soId) => Number(soId))
+      .filter((soId) => Number.isInteger(soId) && soId > 0)
+  ),
+];
+
+const getTargetSoIdForInquiry = (inquiry, linkedSOs, preferredSoId = null) => {
+  const linkedSoIds = getLinkedSoIds(inquiry, linkedSOs);
+  if (preferredSoId !== undefined && preferredSoId !== null && preferredSoId !== "") {
+    const requested = normalizeId(preferredSoId, "SoID");
+    if (!linkedSoIds.includes(requested)) {
+      throw new Error(`Sales Order #${requested} is not linked to this inquiry`);
+    }
+    return requested;
+  }
+  return linkedSoIds.length > 0 ? linkedSoIds[0] : null;
+};
+
+const round2 = (value) => Math.round((Number(value) || 0) * 100) / 100;
+
+const calculateLineNetTotal = (items = []) =>
+  round2(
+    items.reduce(
+      (sum, item) =>
+        sum + (Number(item.Price) || 0) * (Number(item.Qty) || 0) * (1 - (Number(item.Discount) || 0) / 100),
+      0
+    )
+  );
+
+const resolveResponsibleUser = (ctx) => {
+  const { user, changedBy } = ctx ?? {};
+  return user?.displayName || user?.username || changedBy || null;
+};
+
+/**
+ * Detects inquiry lines whose discount exceeds the product's maximum discount
+ * offered (DiscountOffered). Mirrors SO policy violation detection: non-blocking,
+ * allowing the inquiry through while recording an ovmx policy violation for review.
+ */
+const detectInquiryDiscountViolations = (lines, isBattery) => {
+  const violations = new Map();
+  if (!Array.isArray(lines)) return violations;
+
+  lines.forEach((line, index) => {
+    const row = index + 1;
+    const discount = Number(line.Discount) || 0;
+
+    if (isBattery) {
+      const batteryId = normalizeId(line.BatteryID, "BatteryID");
+      const battery = batteryRepo.getBatteryById(batteryId);
+      if (!battery) {
+        throw new Error(`Battery not found on line ${row}`);
+      }
+      if (
+        battery.DiscountOffered !== null &&
+        battery.DiscountOffered !== undefined &&
+        discount > Number(battery.DiscountOffered)
+      ) {
+        const maxAllowed = Number(battery.DiscountOffered);
+        violations.set(index, {
+          MaxDiscountAllowed: maxAllowed,
+          AppliedDiscount: discount,
+          DiscountExcess: Math.round((discount - maxAllowed) * 10000) / 10000,
+        });
+      }
+    } else {
+      const tyreId = normalizeId(line.TyreID, "TyreID");
+      const tyre = tyreRepo.getTyreById(tyreId);
+      if (!tyre) {
+        throw new Error(`Tyre not found on line ${row}`);
+      }
+      if (
+        tyre.DiscountOffered !== null &&
+        tyre.DiscountOffered !== undefined &&
+        discount > Number(tyre.DiscountOffered)
+      ) {
+        const maxAllowed = Number(tyre.DiscountOffered);
+        violations.set(index, {
+          MaxDiscountAllowed: maxAllowed,
+          AppliedDiscount: discount,
+          DiscountExcess: Math.round((discount - maxAllowed) * 10000) / 10000,
+        });
+      }
+    }
+  });
+
+  return violations;
+};
+
+const recordInquiryDiscountViolation = ({
+  inquiryId,
+  inquiryItemId,
+  isBattery,
+  itemId,
+  customerId,
+  qty,
+  price,
+  violation,
+  ctx,
+}) => {
+  soPolicyViolationRepo.insertSOPolicyViolation({
+    SoID: null,
+    SoTyreID: null,
+    InquiryID: inquiryId,
+    InquiryItemID: inquiryItemId ?? null,
+    TyreID: isBattery ? null : itemId,
+    BatteryID: isBattery ? itemId : null,
+    CustomerID: customerId ?? null,
+    ViolationTypeCode: POLICY_VIOLATION_CODES.OVER_MAX_DISCOUNT,
+    Qty: qty,
+    Price: price,
+    MaxDiscountAllowed: violation.MaxDiscountAllowed,
+    AppliedDiscount: violation.AppliedDiscount,
+    DiscountExcess: violation.DiscountExcess,
+    ResponsibleUser: resolveResponsibleUser(ctx),
+  });
+};
 
 const normalizeId = (value, fieldName) => {
   const parsed = Number(value);
@@ -67,9 +200,35 @@ const toCustomerSummary = (inquiry, walkinCustomer) =>
         CustomerCode: inquiry.CustomerCode,
       };
 
+const normalizeDeliveryReadiness = (inquiry) => {
+  const orderedQty = Number(inquiry.OrderedQty ?? 0) || 0;
+  const deliveryCount = Number(inquiry.DeliveryCount ?? 0) || 0;
+  const pendingDeliveryCount = Number(inquiry.PendingDeliveryCount ?? 0) || 0;
+  const completedDeliveryCount = Number(inquiry.CompletedDeliveryCount ?? 0) || 0;
+  const deliveredQty = Number(inquiry.DeliveredQty ?? 0) || 0;
+  const completedDeliveredQty = Number(inquiry.CompletedDeliveredQty ?? 0) || 0;
+  const pendingDeliveryQty = Number(inquiry.PendingDeliveryQty ?? 0) || 0;
+  const linkedSoCount = Number(inquiry.LinkedSoCount ?? 0) || 0;
+  // Ready to Deliver means at least one created delivery awaits sales-rep completion.
+  const isReadyToDeliver = pendingDeliveryCount > 0 ? 1 : 0;
+
+  return {
+    LinkedSoCount: linkedSoCount,
+    OrderedQty: orderedQty,
+    DeliveryCount: deliveryCount,
+    PendingDeliveryCount: pendingDeliveryCount,
+    CompletedDeliveryCount: completedDeliveryCount,
+    DeliveredQty: deliveredQty,
+    CompletedDeliveredQty: completedDeliveredQty,
+    PendingDeliveryQty: pendingDeliveryQty,
+    IsReadyToDeliver: isReadyToDeliver,
+  };
+};
+
 exports.getInquiries = () => {
   return inquiryRepo.getAllInquiries().map((inquiry) => ({
     ...inquiry,
+    ...normalizeDeliveryReadiness(inquiry),
     Category: inquiry.Category || "tyre",
     Customer: toCustomerSummary(
       inquiry,
@@ -115,16 +274,172 @@ exports.getInquiryById = (id) => {
 
   const walkinCustomer = inquiryWalkinLinkRepo.getWalkinCustomerForInquiry(normalizedId);
   const reminders = reminderRepo.getInquiryRemindersByInquiryId(normalizedId);
+  const approvedViolations = soPolicyViolationRepo.getApprovedViolationsByInquiryIds([normalizedId]);
+  const linkedSOs = inquirySoService.getLinkedSosByInquiryId(normalizedId);
+  const linkedSoIds = [
+    ...new Set(
+      [inquiry.ConvertedSOID, ...linkedSOs.map((s) => s.SoID)]
+        .map((soId) => Number(soId))
+        .filter((soId) => Number.isInteger(soId) && soId > 0)
+    ),
+  ];
+  const rawLinkedDeliveries = soDeliveryRepo.getDeliveriesWithLinesBySoIds(linkedSoIds);
+  const deliverySourceTypeId = getInvoiceSourceIdByCode(INVOICE_SOURCE_CODES.DELIVERY);
+  const linkedDeliveries = rawLinkedDeliveries.map((delivery) => {
+    const deliveryAmount = round2(
+      (delivery.Lines || []).reduce((sum, line) => sum + (Number(line.Amount) || 0), 0)
+    );
+    const inv = deliverySourceTypeId
+      ? invoiceRepo.getInvoiceBySource(deliverySourceTypeId, delivery.ID)
+      : null;
+
+    return {
+      ...delivery,
+      DeliveryAmount: deliveryAmount,
+      Invoice: inv
+        ? {
+            InvoiceID: inv.InvoiceID,
+            InvoiceNumber: inv.InvoiceNumber,
+            Status: inv.Status,
+            Total: Number(inv.Total ?? 0),
+            AmountPaid: Number(inv.AmountPaid ?? 0),
+            BalanceDue: Number(inv.BalanceDue ?? 0),
+          }
+        : null,
+    };
+  });
+
+  const attachProductDeliveryProgress = (items, idKey) => {
+    const completedByProduct = new Map();
+    const pendingByProduct = new Map();
+
+    linkedDeliveries.forEach((delivery) => {
+      const targetMap = Number(delivery.IsCompleted ?? 1) === 1 ? completedByProduct : pendingByProduct;
+      (delivery.Lines || []).forEach((line) => {
+        const productId = Number(line[idKey]);
+        if (!Number.isInteger(productId) || productId <= 0) return;
+        targetMap.set(productId, (targetMap.get(productId) || 0) + (Number(line.Qty) || 0));
+      });
+    });
+
+    const lastIndexByProduct = new Map();
+    items.forEach((item, idx) => {
+      lastIndexByProduct.set(Number(item[idKey]), idx);
+    });
+
+    return items.map((item, idx) => {
+      const productId = Number(item[idKey]);
+      const qty = Number(item.Qty ?? 0) || 0;
+      const isLastRow = lastIndexByProduct.get(productId) === idx;
+
+      const availableCompleted = completedByProduct.get(productId) || 0;
+      const deliveredQty = isLastRow ? availableCompleted : Math.min(qty, availableCompleted);
+      completedByProduct.set(productId, Math.max(0, availableCompleted - deliveredQty));
+
+      const availablePending = pendingByProduct.get(productId) || 0;
+      const pendingDeliveryQty = isLastRow ? availablePending : Math.min(Math.max(0, qty - deliveredQty), availablePending);
+      pendingByProduct.set(productId, Math.max(0, availablePending - pendingDeliveryQty));
+
+      return {
+        ...item,
+        DeliveredQty: deliveredQty,
+        PendingDeliveryQty: pendingDeliveryQty,
+      };
+    });
+  };
+
+  if (isBattery) {
+    batteriesWithOrders = attachProductDeliveryProgress(batteriesWithOrders, "BatteryID");
+  } else {
+    tyresWithOrders = attachProductDeliveryProgress(tyresWithOrders, "TyreID");
+  }
+
+  const orderedQty = (isBattery ? batteriesWithOrders : tyresWithOrders).reduce(
+    (sum, item) => sum + (Number(item.Qty) || 0),
+    0,
+  );
+  const linkedSoDeliveryCount = linkedSOs.reduce((sum, s) => sum + (Number(s.DeliveryCount) || 0), 0);
+  const linkedSoPendingCount = linkedSOs.reduce((sum, s) => sum + (Number(s.PendingDeliveryCount) || 0), 0);
+  const linkedSoCompletedCount = linkedSOs.reduce((sum, s) => sum + (Number(s.CompletedDeliveryCount) || 0), 0);
+  const linkedSoDeliveredQty = linkedSOs.reduce((sum, s) => sum + (Number(s.DeliveredQty) || 0), 0);
+  const deliveriesPendingCount = linkedDeliveries.filter((d) => Number(d.IsCompleted ?? 1) === 0).length;
+  const deliveriesCompletedCount = linkedDeliveries.filter((d) => Number(d.IsCompleted ?? 1) === 1).length;
+  const deliveriesTotalQty = linkedDeliveries.reduce((sum, d) => sum + (Number(d.TotalQty) || 0), 0);
+  const deliveriesCompletedQty = linkedDeliveries
+    .filter((d) => Number(d.IsCompleted ?? 1) === 1)
+    .reduce((sum, d) => sum + (Number(d.TotalQty) || 0), 0);
+  const deliveriesPendingQty = linkedDeliveries
+    .filter((d) => Number(d.IsCompleted ?? 1) === 0)
+    .reduce((sum, d) => sum + (Number(d.TotalQty) || 0), 0);
+  const readiness = normalizeDeliveryReadiness({
+    ...inquiry,
+    LinkedSoCount: Math.max(Number(inquiry.LinkedSoCount ?? 0), linkedSOs.length, linkedSoIds.length),
+    OrderedQty: Math.max(Number(inquiry.OrderedQty ?? 0), orderedQty),
+    DeliveryCount: Math.max(Number(inquiry.DeliveryCount ?? 0), linkedSoDeliveryCount, linkedDeliveries.length),
+    PendingDeliveryCount: Math.max(Number(inquiry.PendingDeliveryCount ?? 0), linkedSoPendingCount, deliveriesPendingCount),
+    CompletedDeliveryCount: Math.max(Number(inquiry.CompletedDeliveryCount ?? 0), linkedSoCompletedCount, deliveriesCompletedCount),
+    DeliveredQty: Math.max(Number(inquiry.DeliveredQty ?? 0), linkedSoDeliveredQty, deliveriesTotalQty),
+    CompletedDeliveredQty: Math.max(Number(inquiry.CompletedDeliveredQty ?? 0), deliveriesCompletedQty),
+    PendingDeliveryQty: Math.max(Number(inquiry.PendingDeliveryQty ?? 0), deliveriesPendingQty),
+  });
+
+  const targetSoId = getTargetSoIdForInquiry(inquiry, linkedSOs, null);
+
+  // Merge payments across all linked SOs plus any pre-SO InquiryPayments (deduped by PaymentID)
+  const mergedLinksByPaymentId = new Map();
+  for (const soId of linkedSoIds) {
+    const soPayLinks = soPaymentRepo.getSOPaymentsBySoId(soId) || [];
+    for (const sp of soPayLinks) {
+      const pid = Number(sp.PaymentID);
+      if (!pid || mergedLinksByPaymentId.has(pid)) continue;
+      mergedLinksByPaymentId.set(pid, { ...sp, SoID: soId, InquiryID: normalizedId });
+    }
+  }
+  const inquiryPayLinks = inquiryPaymentRepo.getInquiryPaymentsByInquiryId(normalizedId) || [];
+  for (const ip of inquiryPayLinks) {
+    const pid = Number(ip.PaymentID);
+    if (!pid || mergedLinksByPaymentId.has(pid)) continue;
+    mergedLinksByPaymentId.set(pid, { ...ip, InquiryID: normalizedId });
+  }
+
+  const paymentsDetails = paymentProcessingService.hydratePaymentRecords(
+    Array.from(mergedLinksByPaymentId.values())
+  );
+  const settledAmount = round2(
+    paymentProcessingService.calculateSettledAmountFromAggregatedPaymentsArray(paymentsDetails)
+  );
+  const inquiryItemsTotal = calculateLineNetTotal(isBattery ? batteriesWithOrders : tyresWithOrders);
+  const linkedSoNetTotal = round2(
+    linkedSOs.reduce(
+      (sum, so) => sum + Math.max(0, (Number(so.TotalSale) || 0) - (Number(so.TotalDiscount) || 0)),
+      0
+    )
+  );
+  const payableTotal = linkedSOs.length > 0 ? linkedSoNetTotal : inquiryItemsTotal;
+  const remainingAmount = Math.max(0, round2(payableTotal - settledAmount));
+  const isPaymentCompleted =
+    linkedSOs.length > 0
+      ? (linkedSOs.every((so) => Number(so.IsPaymentCompleted) === 1) ? 1 : 0)
+      : (payableTotal > 0 && settledAmount >= payableTotal - 0.01 ? 1 : 0);
 
   return {
     ...inquiry,
+    ...readiness,
     Category: category,
     tyres: tyresWithOrders,
     batteries: batteriesWithOrders,
     Customer: toCustomerSummary(inquiry, walkinCustomer),
     RequestedDate: reminders.length > 0 ? reminders[0].ReminderDate : null,
     LinkedPOs: inquiryPoService.getLinkedPosByInquiryId(normalizedId),
-    LinkedSOs: inquirySoService.getLinkedSosByInquiryId(normalizedId),
+    LinkedSOs: linkedSOs,
+    LinkedDeliveries: linkedDeliveries,
+    ApprovedViolations: approvedViolations,
+    TargetSoID: targetSoId,
+    Payments: paymentsDetails,
+    PayableTotal: payableTotal,
+    SettledAmount: settledAmount,
+    RemainingAmount: remainingAmount,
+    IsPaymentCompleted: isPaymentCompleted,
   };
 };
 
@@ -194,6 +509,8 @@ exports.createInquiry = (payload, ctx = {}) => {
     (Array.isArray(payload.batteries) && payload.batteries.length > 0 ? "battery" : "tyre")
   ).toLowerCase();
   const isBattery = category === "battery";
+  const sourceLines = isBattery ? payload.batteries : payload.tyres;
+  const discountViolations = detectInquiryDiscountViolations(sourceLines, isBattery);
 
   const createTransaction = db.transaction(() => {
     const inquiryData = {
@@ -233,28 +550,64 @@ exports.createInquiry = (payload, ctx = {}) => {
 
     if (isBattery) {
       if (payload.batteries && Array.isArray(payload.batteries)) {
-        payload.batteries.forEach((bat) => {
-          inquiryRepo.createInquiryBattery({
+        payload.batteries.forEach((bat, index) => {
+          const batteryId = normalizeId(bat.BatteryID, "BatteryID");
+          const price = Number(bat.Price) || 0;
+          const discount = Number(bat.Discount) || 0;
+          const qty = Number(bat.Qty) || 1;
+          const created = inquiryRepo.createInquiryBattery({
             InquiryID: inquiryId,
-            BatteryID: normalizeId(bat.BatteryID, "BatteryID"),
-            Price: Number(bat.Price) || 0,
-            Discount: Number(bat.Discount) || 0,
-            Qty: Number(bat.Qty) || 1,
+            BatteryID: batteryId,
+            Price: price,
+            Discount: discount,
+            Qty: qty,
             IsAdminApproved: 0
           });
+          const violation = discountViolations.get(index);
+          if (violation) {
+            recordInquiryDiscountViolation({
+              inquiryId,
+              inquiryItemId: created?.ID ?? null,
+              isBattery: true,
+              itemId: batteryId,
+              customerId,
+              qty,
+              price,
+              violation,
+              ctx,
+            });
+          }
         });
       }
     } else {
       if (payload.tyres && Array.isArray(payload.tyres)) {
-        payload.tyres.forEach((tyre) => {
-          inquiryRepo.createInquiryTyre({
+        payload.tyres.forEach((tyre, index) => {
+          const tyreId = normalizeId(tyre.TyreID, "TyreID");
+          const price = Number(tyre.Price) || 0;
+          const discount = Number(tyre.Discount) || 0;
+          const qty = Number(tyre.Qty) || 1;
+          const created = inquiryRepo.createInquiryTyre({
             InquiryID: inquiryId,
-            TyreID: normalizeId(tyre.TyreID, "TyreID"),
-            Price: Number(tyre.Price) || 0,
-            Discount: Number(tyre.Discount) || 0,
-            Qty: Number(tyre.Qty) || 1,
+            TyreID: tyreId,
+            Price: price,
+            Discount: discount,
+            Qty: qty,
             IsAdminApproved: 0
           });
+          const violation = discountViolations.get(index);
+          if (violation) {
+            recordInquiryDiscountViolation({
+              inquiryId,
+              inquiryItemId: created?.lastInsertRowid ?? null,
+              isBattery: false,
+              itemId: tyreId,
+              customerId,
+              qty,
+              price,
+              violation,
+              ctx,
+            });
+          }
         });
       }
     }
@@ -272,7 +625,7 @@ exports.createInquiry = (payload, ctx = {}) => {
   return exports.getInquiryById(inquiryId);
 };
 
-exports.updateInquiry = (id, payload) => {
+exports.updateInquiry = (id, payload, ctx = {}) => {
   const normalizedId = normalizeId(id, "InquiryID");
   const existing = inquiryRepo.getInquiryById(normalizedId);
   if (!existing) throw new Error("Inquiry not found");
@@ -291,6 +644,12 @@ exports.updateInquiry = (id, payload) => {
     (Array.isArray(payload.batteries) && payload.batteries.length > 0 ? "battery" : "tyre")
   ).toLowerCase();
   const isBattery = category === "battery";
+  const hasLineUpdates = isBattery
+    ? Array.isArray(payload.batteries)
+    : Array.isArray(payload.tyres);
+  const discountViolations = hasLineUpdates
+    ? detectInquiryDiscountViolations(isBattery ? payload.batteries : payload.tyres, isBattery)
+    : new Map();
 
   const updatedData = {
     Date: payload.Date || existing.Date,
@@ -317,32 +676,75 @@ exports.updateInquiry = (id, payload) => {
       inquiryWalkinLinkRepo.unlinkInquiryWalkin(normalizedId);
     }
 
+    if (hasLineUpdates) {
+      soPolicyViolationRepo.deletePendingInquiryViolations(
+        normalizedId,
+        POLICY_VIOLATION_CODES.OVER_MAX_DISCOUNT
+      );
+    }
+
     if (isBattery) {
       if (payload.batteries && Array.isArray(payload.batteries)) {
         inquiryRepo.deleteInquiryBatteriesByInquiryId(normalizedId);
-        payload.batteries.forEach((bat) => {
-          inquiryRepo.createInquiryBattery({
+        payload.batteries.forEach((bat, index) => {
+          const batteryId = normalizeId(bat.BatteryID, "BatteryID");
+          const price = Number(bat.Price) || 0;
+          const discount = Number(bat.Discount) || 0;
+          const qty = Number(bat.Qty) || 1;
+          const created = inquiryRepo.createInquiryBattery({
             InquiryID: normalizedId,
-            BatteryID: normalizeId(bat.BatteryID, "BatteryID"),
-            Price: Number(bat.Price) || 0,
-            Discount: Number(bat.Discount) || 0,
-            Qty: Number(bat.Qty) || 1,
+            BatteryID: batteryId,
+            Price: price,
+            Discount: discount,
+            Qty: qty,
             IsAdminApproved: updatedData.IsAdminApproved
           });
+          const violation = discountViolations.get(index);
+          if (violation) {
+            recordInquiryDiscountViolation({
+              inquiryId: normalizedId,
+              inquiryItemId: created?.ID ?? null,
+              isBattery: true,
+              itemId: batteryId,
+              customerId,
+              qty,
+              price,
+              violation,
+              ctx,
+            });
+          }
         });
       }
     } else {
       if (payload.tyres && Array.isArray(payload.tyres)) {
         inquiryRepo.deleteInquiryTyresByInquiryId(normalizedId);
-        payload.tyres.forEach((tyre) => {
-          inquiryRepo.createInquiryTyre({
+        payload.tyres.forEach((tyre, index) => {
+          const tyreId = normalizeId(tyre.TyreID, "TyreID");
+          const price = Number(tyre.Price) || 0;
+          const discount = Number(tyre.Discount) || 0;
+          const qty = Number(tyre.Qty) || 1;
+          const created = inquiryRepo.createInquiryTyre({
             InquiryID: normalizedId,
-            TyreID: normalizeId(tyre.TyreID, "TyreID"),
-            Price: Number(tyre.Price) || 0,
-            Discount: Number(tyre.Discount) || 0,
-            Qty: Number(tyre.Qty) || 1,
+            TyreID: tyreId,
+            Price: price,
+            Discount: discount,
+            Qty: qty,
             IsAdminApproved: updatedData.IsAdminApproved
           });
+          const violation = discountViolations.get(index);
+          if (violation) {
+            recordInquiryDiscountViolation({
+              inquiryId: normalizedId,
+              inquiryItemId: created?.lastInsertRowid ?? null,
+              isBattery: false,
+              itemId: tyreId,
+              customerId,
+              qty,
+              price,
+              violation,
+              ctx,
+            });
+          }
         });
       }
     }
@@ -358,6 +760,7 @@ exports.deleteInquiry = (id) => {
 
   const deleteTransaction = db.transaction(() => {
     inquiryWalkinLinkRepo.unlinkInquiryWalkin(normalizedId);
+    inquiryPaymentRepo.deleteInquiryPaymentsByInquiryId(normalizedId);
     inquiryRepo.deleteInquiryTyresByInquiryId(normalizedId);
     inquiryRepo.deleteInquiryBatteriesByInquiryId(normalizedId);
     reminderRepo.deleteInquiryRemindersByInquiryId(normalizedId);
@@ -456,4 +859,231 @@ exports.markAsConverted = (id, soId) => {
   };
   inquiryRepo.updateInquiry(id, updatedData);
   return { success: true };
+};
+
+/**
+ * Allows a sales representative to mark a delivery belonging to a Sales Order
+ * linked to this inquiry as completed from the Inquiry Details page.
+ */
+exports.completeDelivery = (inquiryId, deliveryId, ctx) => {
+  const normalizedInquiryId = normalizeId(inquiryId, "InquiryID");
+  const normalizedDeliveryId = normalizeId(deliveryId, "DeliveryID");
+
+  const completeTransaction = db.transaction(() => {
+    const inquiry = inquiryRepo.getInquiryById(normalizedInquiryId);
+    if (!inquiry) {
+      throw new Error("Inquiry not found");
+    }
+
+    const delivery = soDeliveryRepo.getDeliveryById(normalizedDeliveryId);
+    if (!delivery) {
+      throw new Error("Delivery not found");
+    }
+
+    const isDirectConvertedSo = Number(inquiry.ConvertedSOID) === Number(delivery.SoID);
+    const hasLinkRow = Boolean(inquirySoRepo.getLink(normalizedInquiryId, delivery.SoID));
+    if (!isDirectConvertedSo && !hasLinkRow) {
+      throw new Error("Delivery does not belong to a Sales Order linked to this inquiry");
+    }
+
+    if (Number(delivery.IsCompleted) === 1) {
+      return soDeliveryRepo.getDeliveryWithLinesById(normalizedDeliveryId);
+    }
+
+    const actorName = resolveResponsibleUser(ctx);
+    const updatedDelivery = soDeliveryRepo.completeDelivery(
+      normalizedDeliveryId,
+      ctx?.user?.id ?? null,
+      actorName
+    );
+
+    soAuditLogService.recordSOAction({
+      action: AUDIT_ACTIONS.UPDATE,
+      soId: delivery.SoID,
+      eventData: {
+        Action: "INQUIRY_DELIVERY_COMPLETED",
+        InquiryID: normalizedInquiryId,
+        DeliveryID: normalizedDeliveryId,
+        CompletedByName: actorName,
+      },
+      before: delivery,
+      after: updatedDelivery,
+      ctx,
+    });
+
+    return updatedDelivery;
+  });
+
+  const delivery = completeTransaction();
+  const soService = require("./soService");
+  const autoCompleteResult = soService.tryAutoCompleteLinkedInquirySo(delivery.SoID, ctx);
+  return {
+    delivery,
+    inquiry: exports.getInquiryById(normalizedInquiryId),
+    autoCompleted: Boolean(autoCompleteResult?.autoCompleted),
+  };
+};
+
+/**
+ * Records a payment on an inquiry. When the inquiry is already linked to a Sales Order,
+ * delegates to `soService.makeAPaymentForSo` so the linked SO displays the payment, settles
+ * delivery invoices, releases gate passes, and updates completion status identically.
+ * When no SO is linked yet, stores an advance deposit on InquiryPayments that automatically
+ * attaches to the linked SO upon conversion or linking.
+ */
+exports.makeAPaymentForInquiry = (inquiryId, paymentPayload, ctx) => {
+  const normalizedInquiryId = normalizeId(inquiryId, "InquiryID");
+  const inquiry = inquiryRepo.getInquiryById(normalizedInquiryId);
+  if (!inquiry) {
+    throw new Error("Inquiry not found");
+  }
+
+  const linkedSOs = inquirySoService.getLinkedSosByInquiryId(normalizedInquiryId);
+  const targetSoId = getTargetSoIdForInquiry(inquiry, linkedSOs, paymentPayload?.SoID);
+
+  if (targetSoId) {
+    const soService = require("./soService");
+    const soResult = soService.makeAPaymentForSo(targetSoId, paymentPayload, ctx);
+    return {
+      ...soResult,
+      inquiryId: normalizedInquiryId,
+      soId: targetSoId,
+      inquiry: exports.getInquiryById(normalizedInquiryId),
+    };
+  }
+
+  const normalizedPayment = paymentProcessingService.normalizePaymentPayload(paymentPayload);
+  if (!normalizedPayment) {
+    throw new Error("Payment payload is required.");
+  }
+
+  const createAdvanceTransaction = db.transaction(() => {
+    paymentProcessingService.createPaymentsForPaymentData(normalizedPayment, (payment) => {
+      inquiryPaymentRepo.createInquiryPayment({
+        InquiryID: normalizedInquiryId,
+        PaymentID: payment.PaymentID,
+        IsAdvance: 1,
+      });
+    });
+  });
+
+  createAdvanceTransaction();
+
+  const updatedInquiry = exports.getInquiryById(normalizedInquiryId);
+  return {
+    success: true,
+    inquiryId: normalizedInquiryId,
+    soId: null,
+    isPaymentCompleted: updatedInquiry.IsPaymentCompleted ?? 0,
+    inquiry: updatedInquiry,
+  };
+};
+
+/**
+ * Records a payment specifically against a single delivery belonging to a Sales Order
+ * linked to this inquiry (mirroring SO Details per-delivery invoice payment).
+ * Generates/reuses the delivery's invoice, links the payment to both InvoicePaymentLink
+ * and SOPayments, updates SO payment status, releases gate passes, and auto-completes
+ * when all deliveries and payments are settled.
+ */
+exports.makeDeliveryPaymentForInquiry = (inquiryId, deliveryId, paymentPayload, ctx) => {
+  const normalizedInquiryId = normalizeId(inquiryId, "InquiryID");
+  const normalizedDeliveryId = normalizeId(deliveryId, "DeliveryID");
+
+  const inquiry = inquiryRepo.getInquiryById(normalizedInquiryId);
+  if (!inquiry) {
+    throw new Error("Inquiry not found");
+  }
+
+  const delivery = soDeliveryRepo.getDeliveryById(normalizedDeliveryId);
+  if (!delivery) {
+    throw new Error("Delivery not found");
+  }
+
+  const isDirectConvertedSo = Number(inquiry.ConvertedSOID) === Number(delivery.SoID);
+  const hasLinkRow = Boolean(inquirySoRepo.getLink(normalizedInquiryId, delivery.SoID));
+  if (!isDirectConvertedSo && !hasLinkRow) {
+    throw new Error("Delivery does not belong to a Sales Order linked to this inquiry");
+  }
+
+  const invoiceService = require("./invoiceService");
+  const invoiceSettlementService = require("./invoiceSettlementService");
+
+  const deliveryInvoice = invoiceService.generateInvoiceFromDelivery(normalizedDeliveryId, ctx);
+  const updatedInvoice = invoiceService.recordPaymentForInvoice(
+    deliveryInvoice.InvoiceID,
+    { Payment: paymentPayload },
+    ctx
+  );
+
+  // If the customer paid more than this delivery's balance, propagate excess settled funds
+  // across other unpaid invoices on the same SO.
+  invoiceSettlementService.syncInvoiceSettlementsForSO(delivery.SoID);
+
+  const updatedInquiry = exports.getInquiryById(normalizedInquiryId);
+  return {
+    success: true,
+    inquiryId: normalizedInquiryId,
+    soId: delivery.SoID,
+    deliveryId: normalizedDeliveryId,
+    invoice: updatedInvoice,
+    isPaymentCompleted: updatedInquiry.IsPaymentCompleted ?? 0,
+    inquiry: updatedInquiry,
+  };
+};
+
+/**
+ * Marks a pending cheque payment belonging to an inquiry (or its linked Sales Order)
+ * as collected and settles associated SO invoices / gate passes when applicable.
+ */
+exports.completeChequePayment = (inquiryId, paymentId, ctx) => {
+  const normalizedInquiryId = normalizeId(inquiryId, "InquiryID");
+  const normalizedPaymentId = normalizeId(paymentId, "PaymentID");
+
+  const inquiry = inquiryRepo.getInquiryById(normalizedInquiryId);
+  if (!inquiry) {
+    throw new Error("Inquiry not found");
+  }
+
+  const linkedSOs = inquirySoService.getLinkedSosByInquiryId(normalizedInquiryId);
+  const linkedSoIds = getLinkedSoIds(inquiry, linkedSOs);
+
+  const owningSoId = linkedSoIds.find((soId) =>
+    (soPaymentRepo.getSOPaymentsBySoId(soId) || []).some(
+      (sp) => Number(sp.PaymentID) === normalizedPaymentId
+    )
+  );
+
+  if (owningSoId) {
+    const soService = require("./soService");
+    const soResult = soService.completeChequePayment(owningSoId, normalizedPaymentId, ctx);
+    return {
+      ...soResult,
+      inquiryId: normalizedInquiryId,
+      soId: owningSoId,
+      inquiry: exports.getInquiryById(normalizedInquiryId),
+    };
+  }
+
+  const hasInquiryPayment = (inquiryPaymentRepo.getInquiryPaymentsByInquiryId(normalizedInquiryId) || []).some(
+    (ip) => Number(ip.PaymentID) === normalizedPaymentId
+  );
+  if (!hasInquiryPayment) {
+    throw new Error("Cheque payment not found for this inquiry");
+  }
+
+  const completeTransaction = db.transaction(() => {
+    paymentProcessingService.markChequePaymentCollected(normalizedPaymentId);
+  });
+
+  completeTransaction();
+
+  const updatedInquiry = exports.getInquiryById(normalizedInquiryId);
+  return {
+    success: true,
+    inquiryId: normalizedInquiryId,
+    soId: null,
+    isPaymentCompleted: updatedInquiry.IsPaymentCompleted ?? 0,
+    inquiry: updatedInquiry,
+  };
 };

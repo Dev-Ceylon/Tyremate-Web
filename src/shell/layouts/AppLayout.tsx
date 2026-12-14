@@ -111,6 +111,8 @@ export default function AppLayout() {
               label="Supplier Procurement"
               items={[
                 hasPermission("suppliers.view") && { label: "Supplier Master", to: "/master-data/suppliers" },
+                hasPermission("suppliers.view") && { label: "Supplier Bills (AP)", to: "/supplier-payables/bills" },
+                hasPermission("suppliers.view") && { label: "Supplier Payments & PDCs", to: "/supplier-payables/payments" },
                 hasPermission("reports.view") && { label: "Purchase Order Reports", to: "/reports/purchase-orders" },
               ].filter(Boolean) as any[]}
             />
@@ -166,10 +168,15 @@ export default function AppLayout() {
               ].filter(Boolean) as any[]}
             />
           </PermissionGate>
-          <PermissionGate permission="inventory.manage">
-            <NavLink className="ghost-link" to="/stock-snapshot">
-              Stock Snapshot
-            </NavLink>
+          <PermissionGate anyPermission={["inventory.view", "inventory.manage"]}>
+            <NavDropdown
+              label="Inventory"
+              items={[
+                hasPermission("inventory.view") && { label: "Stock Transfers", to: "/stock-transfers" },
+                hasPermission("inventory.view") && { label: "Stock Adjustments", to: "/stock-adjustments" },
+                hasPermission("inventory.manage") && { label: "Stock Snapshot", to: "/stock-snapshot" },
+              ].filter(Boolean) as any[]}
+            />
           </PermissionGate>
           <PermissionGate anyPermission={["reports.view", "settings.manage"]}>
             <NavLink className="ghost-link" to="/opex">
@@ -204,6 +211,7 @@ export default function AppLayout() {
                 { label: "Battery Reports", to: "/reports/batteries" },
                 { label: "Daily Cash Flow Reports", to: "/reports/cash-flow" },
                 { label: "AR Aging Report", to: "/reports/ar-aging" },
+                { label: "AP Aging Report", to: "/reports/ap-aging" },
               ]}
             />
           </PermissionGate>

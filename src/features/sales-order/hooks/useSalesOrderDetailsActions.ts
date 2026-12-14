@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react"
 import type { SalesOrderPaymentPayload } from "../models/payment"
 import type { SoBatteryRecord, SoDetailedRecord, SoTyreRecord, ReturnAllocationItem } from "../models/salesOrder"
-import type { SoDeliveryRecord } from "../models/delivery"
+import type { SoDeliveryProgress, SoDeliveryRecord } from "../models/delivery"
 import { PAYMENT_TYPE_CODES } from "../../../shared/payment/constants/paymentTypeConstants"
 import { useConfirm } from "../../../shared/ui/confirm/ConfirmProvider"
 import { useToast } from "../../../shared/ui/toast/ToastProvider"
@@ -12,6 +12,7 @@ import { salesReturnService } from "../../sales-return/services/salesReturnServi
 type Options = {
   order: SoDetailedRecord | null
   deliveries?: SoDeliveryRecord[]
+  deliveryProgress?: SoDeliveryProgress | null
   makePayment: (payment: SalesOrderPaymentPayload) => Promise<boolean>
   completeChequePayment: (paymentId: number) => Promise<boolean>
   refreshOrder: () => Promise<void>
@@ -22,6 +23,7 @@ type Options = {
 export function useSalesOrderDetailsActions({
   order,
   deliveries = [],
+  deliveryProgress,
   makePayment,
   completeChequePayment,
   refreshOrder,
@@ -46,11 +48,15 @@ export function useSalesOrderDetailsActions({
     (payment) => payment.PaymentTypeCode === PAYMENT_TYPE_CODES.CHEQUE,
   ) ?? false
   const showMakePaymentButton = order?.IsPaymentCompleted !== 1 && !hasChequePayment
+  const isLinkedInquiry = (order?.LinkedInquiries?.length ?? 0) > 0
+  const isInquiryDeliverySatisfied =
+    !isLinkedInquiry || Boolean(deliveryProgress?.IsFullyDelivered)
   const showCompleteSalesOrderButton = Boolean(
     order &&
       (order.PO?.IsPOArrived ?? true) &&
       order.IsPaymentCompleted === 1 &&
-      order.IsCompleted !== 1,
+      order.IsCompleted !== 1 &&
+      isInquiryDeliverySatisfied,
   )
 
   const handleMakePayment = useCallback(async (payload: SalesOrderPaymentPayload) => {

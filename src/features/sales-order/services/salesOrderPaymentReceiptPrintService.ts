@@ -18,7 +18,12 @@ const formatDateTime = (value?: string | null) => {
   return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString()
 }
 
-export function buildSOPaymentReceiptPrintData(order: SoDetailedRecord, payment: SoPaymentRecord) {
+type PrintablePaymentOrder = SoDetailedRecord & {
+  PaymentDocNumber?: string
+  PaymentSummaryCode?: string
+}
+
+export function buildSOPaymentReceiptPrintData(order: PrintablePaymentOrder, payment: SoPaymentRecord) {
   const isCheque = payment.PaymentTypeCode.toLowerCase() === "cheque"
   const customer = order.Customer
   const invoiceReferences = (payment.Invoices ?? [])
@@ -28,7 +33,7 @@ export function buildSOPaymentReceiptPrintData(order: SoDetailedRecord, payment:
   return {
     receiptNumber: `PR-${payment.PaymentID ?? ""}`,
     issuedAt: formatDateTime(payment.CreatedAt),
-    salesOrderNumber: String(order.SoID),
+    salesOrderNumber: escapeHtml(order.PaymentDocNumber || String(order.SoID)),
     salesOrderDate: order.Date || "",
     customerName: escapeHtml(customer?.CustomerName || order.CustomerName || "Customer"),
     customerCode: escapeHtml(order.CustomerCode || ""),
@@ -50,7 +55,7 @@ export function buildSOPaymentReceiptPrintData(order: SoDetailedRecord, payment:
   }
 }
 
-export function buildSOPaymentSummaryReceiptPrintData(order: SoDetailedRecord) {
+export function buildSOPaymentSummaryReceiptPrintData(order: PrintablePaymentOrder) {
   const payments = [...(order.Payments ?? [])].sort((left, right) => {
     const leftDate = new Date(left.CreatedAt || left.PaymentDate || 0).getTime()
     const rightDate = new Date(right.CreatedAt || right.PaymentDate || 0).getTime()
@@ -90,9 +95,9 @@ export function buildSOPaymentSummaryReceiptPrintData(order: SoDetailedRecord) {
 
   const customer = order.Customer
   return {
-    summaryNumber: `SO-${order.SoID}-PAYMENTS`,
+    summaryNumber: order.PaymentSummaryCode || `SO-${order.SoID}-PAYMENTS`,
     generatedAt: new Date().toLocaleString(),
-    salesOrderNumber: String(order.SoID),
+    salesOrderNumber: escapeHtml(order.PaymentDocNumber || String(order.SoID)),
     salesOrderDate: order.Date || "",
     customerName: escapeHtml(customer?.CustomerName || order.CustomerName || "Customer"),
     customerCode: escapeHtml(order.CustomerCode || ""),

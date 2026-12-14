@@ -1,5 +1,20 @@
 const db = require("../database/connection")
 
+const SUPPLIER_AP_FIELDS = `
+        COALESCE(scp.CreditTermDays, 30) AS CreditTermDays,
+        scp.CreditLimit AS CreditLimit,
+        COALESCE(scp.OpeningBalance, 0) AS OpeningBalance,
+        scp.OpeningBalanceDate AS OpeningBalanceDate,
+        scp.Notes AS CreditNotes,
+        ROUND(
+          COALESCE(scp.OpeningBalance, 0)
+          + COALESCE((SELECT SUM(sb.TotalAmount) FROM SupplierBill sb WHERE sb.SupplierID = s.SupplierID AND sb.Status <> 'CANCELLED'), 0)
+          - COALESCE((SELECT SUM(sp.Amount) FROM SupplierPayment sp WHERE sp.SupplierID = s.SupplierID AND sp.Status = 'CLEARED'), 0)
+          - COALESCE((SELECT SUM(sdn.Amount) FROM SupplierDebitNote sdn WHERE sdn.SupplierID = s.SupplierID AND sdn.Status = 'APPLIED'), 0),
+          2
+        ) AS OutstandingPayable
+`
+
 exports.getAllSuppliers = () => {
   return db
     .prepare(`
@@ -13,9 +28,11 @@ exports.getAllSuppliers = () => {
         st.TypeCode AS SupplierTypeCode,
         st.TypeName AS SupplierTypeName,
         (SELECT sc.PhoneNumber FROM SupplierContact sc WHERE sc.SupplierID = s.SupplierID ORDER BY sc.ID ASC LIMIT 1) AS Contact,
-        (SELECT sa.AddressLine1 FROM SupplierAddress sa WHERE sa.SupplierID = s.SupplierID ORDER BY sa.ID ASC LIMIT 1) AS Address
+        (SELECT sa.AddressLine1 FROM SupplierAddress sa WHERE sa.SupplierID = s.SupplierID ORDER BY sa.ID ASC LIMIT 1) AS Address,
+        ${SUPPLIER_AP_FIELDS}
       FROM SupplierM s
       LEFT JOIN SupplierTypeM st ON st.Id = s.SupplierTypeID
+      LEFT JOIN SupplierCreditProfile scp ON scp.SupplierID = s.SupplierID
       ORDER BY s.SupplierID DESC
     `)
     .all()
@@ -32,9 +49,11 @@ exports.getSupplierById = (supplierId) => {
         s.VatNo,
         s.SupplierTypeID,
         st.TypeCode AS SupplierTypeCode,
-        st.TypeName AS SupplierTypeName
+        st.TypeName AS SupplierTypeName,
+        ${SUPPLIER_AP_FIELDS}
       FROM SupplierM s
       LEFT JOIN SupplierTypeM st ON st.Id = s.SupplierTypeID
+      LEFT JOIN SupplierCreditProfile scp ON scp.SupplierID = s.SupplierID
       WHERE s.SupplierID = ?
     `)
     .get(supplierId)
@@ -51,9 +70,11 @@ exports.getSupplierByCode = (supplierCode) => {
         s.VatNo,
         s.SupplierTypeID,
         st.TypeCode AS SupplierTypeCode,
-        st.TypeName AS SupplierTypeName
+        st.TypeName AS SupplierTypeName,
+        ${SUPPLIER_AP_FIELDS}
       FROM SupplierM s
       LEFT JOIN SupplierTypeM st ON st.Id = s.SupplierTypeID
+      LEFT JOIN SupplierCreditProfile scp ON scp.SupplierID = s.SupplierID
       WHERE s.SupplierCode = ?
     `)
     .get(supplierCode)

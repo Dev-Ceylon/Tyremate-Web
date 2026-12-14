@@ -14,9 +14,12 @@ export interface PolicyViolationDOTRecord {
 
 export interface PolicyViolationRecord {
   Id: number;
-  SoID: number;
+  SoID: number | null;
   SoTyreID?: number | null;
+  InquiryID?: number | null;
+  InquiryItemID?: number | null;
   TyreID: number | null;
+  BatteryID?: number | null;
   CustomerID?: number | null;
   CustomerName?: string | null;
   CustomerCode?: string | null;
@@ -34,16 +37,27 @@ export interface PolicyViolationRecord {
   ApprovedDateTime?: string | null;
   ResponsibleUser?: string | null;
   CreatedDateTime: string;
+  TyreBrand?: string | null;
   TyreSize?: string | null;
   TyrePattern?: string | null;
+  BatteryBrand?: string | null;
+  BatteryModel?: string | null;
+  BatteryCapacity?: string | null;
+  BatteryVoltage?: string | null;
   DOTs?: PolicyViolationDOTRecord[];
 }
 
 export interface ViolationListItem {
   Id: number;
-  SoID: number;
+  SoID: number | null;
   SoTyreID?: number | null;
-  TyreID: number;
+  InquiryID?: number | null;
+  InquiryItemID?: number | null;
+  TyreID: number | null;
+  BatteryID?: number | null;
+  CustomerID?: number | null;
+  CustomerName?: string | null;
+  CustomerCode?: string | null;
   ViolationTypeCode: string;
   ViolationTypeName: string;
   Qty: number;
@@ -58,16 +72,27 @@ export interface ViolationListItem {
   ApprovedDateTime?: string | null;
   ResponsibleUser?: string | null;
   CreatedDateTime: string;
+  TyreBrand?: string | null;
   TyreSize?: string | null;
   TyrePattern?: string | null;
+  BatteryBrand?: string | null;
+  BatteryModel?: string | null;
+  BatteryCapacity?: string | null;
+  BatteryVoltage?: string | null;
   DOTs?: PolicyViolationDOTRecord[];
 }
 
 export interface ViolationGroup {
   Id: number;
-  SoID: number;
+  SoID: number | null;
   SoTyreID?: number | null;
-  TyreID: number;
+  InquiryID?: number | null;
+  InquiryItemID?: number | null;
+  TyreID: number | null;
+  BatteryID?: number | null;
+  CustomerID?: number | null;
+  CustomerName?: string | null;
+  CustomerCode?: string | null;
   ViolationTypeCode: string;
   ViolationTypeName: string;
   Qty: number;
@@ -82,8 +107,13 @@ export interface ViolationGroup {
   ApprovedDateTime?: string | null;
   ResponsibleUser?: string | null;
   CreatedDateTime: string;
+  TyreBrand?: string | null;
   TyreSize?: string | null;
   TyrePattern?: string | null;
+  BatteryBrand?: string | null;
+  BatteryModel?: string | null;
+  BatteryCapacity?: string | null;
+  BatteryVoltage?: string | null;
   DOTs?: PolicyViolationDOTRecord[];
 }
 
@@ -99,9 +129,13 @@ export interface ViolationDOTDetail {
 }
 
 export interface CreateViolationPayload {
-  SoID: number;
+  SoID?: number | null;
   SoTyreID?: number | null;
-  TyreID: number;
+  InquiryID?: number | null;
+  InquiryItemID?: number | null;
+  TyreID?: number | null;
+  BatteryID?: number | null;
+  CustomerID?: number | null;
   ViolationTypeCode: string;
   Qty: number;
   Price: number;

@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react"
 import { useNavigate } from "@/lib/router"
+import PermissionGate from "../../../shared/components/PermissionGate"
 import { usePendingGoodsReceipts } from "../hooks/usePendingGoodsReceipts"
 import { usePendingDagGoodsReceipts } from "../hooks/usePendingDagGoodsReceipts"
 import { PendingGoodsReceiptTable } from "../components/PendingGoodsReceiptTable"
@@ -112,14 +113,27 @@ export default function PendingGoodsReceiptPage() {
   return (
     <main className="app-shell">
       <section className="page-header panel">
-        <div>
-          <p className="section-label">Goods Receipts</p>
-          <h1>Pending to GRN</h1>
-          <p className="hero-text">
-            {source === "po"
-              ? "Supplier allocations that have been approved but are not fully received yet."
-              : "DAG stock returned to quarantine that still needs to be received into sellable stock."}
-          </p>
+        <div className="report-header-top">
+          <div>
+            <p className="section-label">Goods Receipts</p>
+            <h1>Pending to GRN</h1>
+            <p className="hero-text">
+              {source === "po"
+                ? "Supplier allocations that have been approved but are not fully received yet."
+                : "DAG stock returned to quarantine that still needs to be received into sellable stock."}
+            </p>
+          </div>
+          <PermissionGate permission="suppliers.view">
+            <div className="header-actions">
+              <button
+                type="button"
+                className="secondary-action"
+                onClick={() => navigate("/supplier-payables/bills")}
+              >
+                Supplier Bills (AP)
+              </button>
+            </div>
+          </PermissionGate>
         </div>
       </section>
 

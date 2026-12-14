@@ -73,7 +73,7 @@ export const SalesOrderTable = ({ data, deletingId, onDelete, deliveryProgressMa
                   </div>
                 </td>
                 <td className="text-center">
-                  <DeliveryStatusBadge progress={progress} />
+                  <DeliveryStatusBadge progress={progress} variant="table" />
                 </td>
                 <td>
                   <div className="table-actions">

@@ -2,6 +2,7 @@ const paymentRepo = require("../repositories/paymentRepository")
 const cashPaymentRepo = require("../repositories/cashPaymentRepository")
 const chequePaymentRepo = require("../repositories/chequePaymentRepository")
 const chequePaymentReceiptRepo = require("../repositories/chequePaymentReceiptRepository")
+const invoicePaymentLinkRepo = require("../repositories/invoicePaymentLinkRepository")
 const bankTransferPaymentService = require("./bankTransferPaymentService")
 const reminderRepo = require("../repositories/reminderRepository")
 const { getPaymentTypeIdByCode, PAYMENT_TYPE_CODES, PAYMENT_TYPE_NAMES } = require("../constants/paymentTypeConstants")
@@ -402,12 +403,95 @@ const getPaymentSummaryById = (paymentId) => {
   return null
 }
 
+/**
+ * Hydrates a list of document-payment link rows (e.g. SOPayments, InquiryPayments)
+ * into aggregated payment items including invoice settlement references and timestamps.
+ */
+const hydratePaymentRecords = (paymentLinks = []) => {
+  const paymentsDetails = []
+
+  for (const link of paymentLinks) {
+    const genericPaymentId = link?.PaymentID
+    if (!genericPaymentId) continue
+
+    const summary = getPaymentSummaryById(genericPaymentId)
+    if (!summary) continue
+
+    const invoiceLinks = invoicePaymentLinkRepo.getLinksByPaymentId(genericPaymentId) || []
+    let isAdvance = Boolean(link.IsAdvance)
+    if (!isAdvance && (link.IsAdvance === undefined || link.IsAdvance === null)) {
+      if (invoiceLinks.length === 0) {
+        isAdvance = true
+      }
+    }
+
+    const paymentItem = {
+      ...summary,
+      IsAdvance: isAdvance,
+      CreatedAt: paymentRepo.getPaymentById(genericPaymentId)?.CreatedDate ?? null,
+    }
+
+    if (link.SoID !== undefined && link.SoID !== null) {
+      paymentItem.SoID = link.SoID
+    }
+    if (link.InquiryID !== undefined && link.InquiryID !== null) {
+      paymentItem.InquiryID = link.InquiryID
+    }
+    if (invoiceLinks.length > 0) {
+      paymentItem.Invoices = invoiceLinks.map((invLink) => ({
+        InvoiceID: invLink.InvoiceID,
+        InvoiceNumber: invLink.InvoiceNumber,
+      }))
+    }
+
+    paymentsDetails.push(paymentItem)
+  }
+
+  return paymentsDetails
+}
+
+/**
+ * Marks a cheque payment as collected and closes its cheque follow-up reminders.
+ */
+const markChequePaymentCollected = (paymentId) => {
+  const chequePayment = chequePaymentRepo.getChequePaymentByPaymentId(paymentId)
+  if (!chequePayment) {
+    throw new Error("Cheque payment details not found")
+  }
+
+  if (chequePayment.Collected !== 1) {
+    chequePaymentRepo.updateChequePaymentByPaymentId(paymentId, {
+      ...chequePayment,
+      Collected: 1,
+    })
+
+    const chequeReminders = chequePaymentRepo.getChequeReminderByChequeId(chequePayment.ID) || []
+    chequePaymentRepo.markChequeReminderDoneByChequeId(chequePayment.ID)
+    chequeReminders.forEach((cr) => {
+      if (cr.ReminderID) {
+        const reminderRow = reminderRepo.getReminderById(cr.ReminderID)
+        if (reminderRow) {
+          reminderRepo.updateReminder(cr.ReminderID, {
+            ReminderTypeID: reminderRow.ReminderTypeID,
+            Date: reminderRow.Date,
+            IsCompleted: 1,
+          })
+        }
+      }
+    })
+  }
+
+  return chequePayment
+}
+
 module.exports = {
   normalizePaymentPayload,
   calculateSettledAmount,
   calculateSettledAmountFromAggregatedPaymentsArray,
   createPaymentsForPaymentData,
   getPaymentSummaryById,
+  hydratePaymentRecords,
+  markChequePaymentCollected,
   paymentNominalAmount,
   processCashPayment,
   processChequePayment,

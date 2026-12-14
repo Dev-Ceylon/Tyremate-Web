@@ -1,6 +1,14 @@
 const db = require("../database/connection")
 
 exports.createDelivery = (delivery) => {
+  const isCompleted = delivery.IsCompleted !== undefined ? (delivery.IsCompleted ? 1 : 0) : 1
+  const completedAt =
+    delivery.CompletedAt !== undefined
+      ? delivery.CompletedAt
+      : isCompleted === 1
+        ? new Date().toISOString()
+        : null
+
   const result = db
     .prepare(`
       INSERT INTO SODelivery (
@@ -8,16 +16,24 @@ exports.createDelivery = (delivery) => {
         DeliveryDate,
         DeliveredBy,
         Notes,
-        GatePassNo
+        GatePassNo,
+        IsCompleted,
+        CompletedAt,
+        CompletedBy,
+        CompletedByName
       )
-      VALUES (?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `)
     .run(
       delivery.SoID,
       delivery.DeliveryDate,
       delivery.DeliveredBy ?? null,
       delivery.Notes ?? null,
-      delivery.GatePassNo ?? null
+      delivery.GatePassNo ?? null,
+      isCompleted,
+      completedAt,
+      delivery.CompletedBy ?? null,
+      delivery.CompletedByName ?? null
     )
 
   return exports.getDeliveryById(result.lastInsertRowid)
@@ -37,11 +53,28 @@ exports.getDeliveryById = (id) => {
         d.GatePassIssuedBy,
         d.GatePassPaymentOverride,
         d.GatePassPaymentOverrideShortfall,
+        COALESCE(d.IsCompleted, 1) AS IsCompleted,
+        d.CompletedAt,
+        d.CompletedBy,
+        d.CompletedByName,
         d.CreatedDateTime
       FROM SODelivery d
       WHERE d.ID = ?
     `)
     .get(id)
+}
+
+exports.completeDelivery = (id, completedBy = null, completedByName = null) => {
+  db.prepare(`
+    UPDATE SODelivery
+    SET IsCompleted = 1,
+        CompletedAt = COALESCE(CompletedAt, datetime('now', 'localtime')),
+        CompletedBy = COALESCE(CompletedBy, ?),
+        CompletedByName = COALESCE(CompletedByName, ?)
+    WHERE ID = ?
+  `).run(completedBy ?? null, completedByName ?? null, id)
+
+  return exports.getDeliveryWithLinesById(id)
 }
 
 exports.setGatePassNo = (id, gatePassNo, issuedBy = null, paymentOverride = false, overrideShortfall = 0) => {
@@ -60,6 +93,7 @@ exports.setGatePassNo = (id, gatePassNo, issuedBy = null, paymentOverride = fals
 exports.getSOGatePassDeliveries = () => {
   return db.prepare(`
     SELECT d.ID, d.SoID, d.DeliveryDate, d.GatePassNo, d.GatePassIssuedAt, d.GatePassIssuedBy, d.GatePassPaymentOverride, d.GatePassPaymentOverrideShortfall,
+      COALESCE(d.IsCompleted, 1) AS IsCompleted, d.CompletedAt, d.CompletedBy, d.CompletedByName,
       d.Notes, d.CreatedDateTime, COALESCE(SUM(dl.Qty), 0) AS TotalQty
     FROM SODelivery d
     LEFT JOIN SODeliveryLine dl ON dl.SODeliveryID = d.ID
@@ -74,6 +108,7 @@ exports.getSOGatePassDeliveries = () => {
 exports.getPendingGatePassDeliveries = () => {
   return db.prepare(`
     SELECT d.ID, d.SoID, d.DeliveryDate, d.GatePassNo, d.GatePassIssuedAt, d.GatePassIssuedBy, d.GatePassPaymentOverride, d.GatePassPaymentOverrideShortfall,
+      COALESCE(d.IsCompleted, 1) AS IsCompleted, d.CompletedAt, d.CompletedBy, d.CompletedByName,
       d.Notes, d.CreatedDateTime, COALESCE(SUM(dl.Qty), 0) AS TotalQty
     FROM SODelivery d
     LEFT JOIN SODeliveryLine dl ON dl.SODeliveryID = d.ID
@@ -97,6 +132,10 @@ exports.getDeliveriesBySoId = (soId) => {
         d.GatePassIssuedBy,
         d.GatePassPaymentOverride,
         d.GatePassPaymentOverrideShortfall,
+        COALESCE(d.IsCompleted, 1) AS IsCompleted,
+        d.CompletedAt,
+        d.CompletedBy,
+        d.CompletedByName,
         d.CreatedDateTime,
         COALESCE(SUM(dl.Qty), 0) AS TotalQty
       FROM SODelivery d
@@ -106,6 +145,44 @@ exports.getDeliveriesBySoId = (soId) => {
       ORDER BY d.ID DESC
     `)
     .all(soId)
+}
+
+exports.getDeliveriesWithLinesBySoIds = (soIds) => {
+  const uniqueIds = [...new Set((soIds || []).map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0))]
+  if (uniqueIds.length === 0) return []
+
+  const placeholders = uniqueIds.map(() => "?").join(", ")
+  const deliveries = db
+    .prepare(`
+      SELECT
+        d.ID,
+        d.SoID,
+        d.DeliveryDate,
+        d.DeliveredBy,
+        d.Notes,
+        d.GatePassNo,
+        d.GatePassIssuedAt,
+        d.GatePassIssuedBy,
+        d.GatePassPaymentOverride,
+        d.GatePassPaymentOverrideShortfall,
+        COALESCE(d.IsCompleted, 1) AS IsCompleted,
+        d.CompletedAt,
+        d.CompletedBy,
+        d.CompletedByName,
+        d.CreatedDateTime,
+        COALESCE(SUM(dl.Qty), 0) AS TotalQty
+      FROM SODelivery d
+      LEFT JOIN SODeliveryLine dl ON dl.SODeliveryID = d.ID
+      WHERE d.SoID IN (${placeholders})
+      GROUP BY d.ID
+      ORDER BY d.ID DESC
+    `)
+    .all(...uniqueIds)
+
+  return deliveries.map((delivery) => ({
+    ...delivery,
+    Lines: getDeliveryLines(delivery.ID),
+  }))
 }
 
 exports.getDeliveriesWithLinesBySoId = (soId) => {

@@ -7,18 +7,25 @@ ALTER TABLE CustomerM ADD COLUMN CreditPeriodDays INTEGER NOT NULL DEFAULT 0 CHE
 ALTER TABLE CustomerM ADD COLUMN CreditHold INTEGER NOT NULL DEFAULT 0 CHECK (CreditHold IN (0, 1));
 ALTER TABLE CustomerM ADD COLUMN CreditHoldReason TEXT;
 
--- 2. Backfill SOPolicyViolation.CustomerID and rebuild SOPolicyViolation with nullable TyreID
---    so order-level credit breaches (Tyre & Battery SOs) unify cleanly in the deviations queue.
+-- 2. Backfill SOPolicyViolation columns (CustomerID, InquiryID, InquiryItemID, BatteryID)
+--    and rebuild SOPolicyViolation with nullable SoID & TyreID so order-level credit breaches
+--    and inquiry discount violations (Tyres & Batteries) unify cleanly in the deviations queue.
 ALTER TABLE SOPolicyViolation ADD COLUMN CustomerID INTEGER;
+ALTER TABLE SOPolicyViolation ADD COLUMN InquiryID INTEGER;
+ALTER TABLE SOPolicyViolation ADD COLUMN InquiryItemID INTEGER;
+ALTER TABLE SOPolicyViolation ADD COLUMN BatteryID INTEGER;
 
 DROP TABLE IF EXISTS SOPolicyViolationDOT_migrated;
 DROP TABLE IF EXISTS SOPolicyViolation_migrated;
 
 CREATE TABLE SOPolicyViolation_migrated (
   Id INTEGER PRIMARY KEY AUTOINCREMENT,
-  SoID INTEGER NOT NULL,
+  SoID INTEGER,
   SoTyreID INTEGER,
+  InquiryID INTEGER,
+  InquiryItemID INTEGER,
   TyreID INTEGER,
+  BatteryID INTEGER,
   CustomerID INTEGER,
   ViolationTypeCode TEXT NOT NULL,
   Qty INTEGER NOT NULL DEFAULT 1,
@@ -36,12 +43,14 @@ CREATE TABLE SOPolicyViolation_migrated (
 );
 
 INSERT INTO SOPolicyViolation_migrated (
-  Id, SoID, SoTyreID, TyreID, CustomerID, ViolationTypeCode, Qty, Price,
+  Id, SoID, SoTyreID, InquiryID, InquiryItemID, TyreID, BatteryID, CustomerID,
+  ViolationTypeCode, Qty, Price,
   MaxDiscountAllowed, AppliedDiscount, DiscountExcess, Details,
   IsApproved, ApproveNote, ApprovedBy, ApprovedDateTime, ResponsibleUser, CreatedDateTime
 )
 SELECT
-  Id, SoID, SoTyreID, TyreID, CustomerID, ViolationTypeCode, Qty, Price,
+  Id, SoID, SoTyreID, InquiryID, InquiryItemID, TyreID, BatteryID, CustomerID,
+  ViolationTypeCode, Qty, Price,
   MaxDiscountAllowed, AppliedDiscount, DiscountExcess, Details,
   IsApproved, ApproveNote, ApprovedBy, ApprovedDateTime, ResponsibleUser, CreatedDateTime
 FROM SOPolicyViolation;
@@ -74,8 +83,10 @@ ALTER TABLE SOPolicyViolation_migrated RENAME TO SOPolicyViolation;
 ALTER TABLE SOPolicyViolationDOT_migrated RENAME TO SOPolicyViolationDOT;
 
 CREATE INDEX IF NOT EXISTS idx_so_policy_violation_soid ON SOPolicyViolation (SoID);
+CREATE INDEX IF NOT EXISTS idx_so_policy_violation_inquiry ON SOPolicyViolation (InquiryID);
 CREATE INDEX IF NOT EXISTS idx_so_policy_violation_type ON SOPolicyViolation (ViolationTypeCode);
 CREATE INDEX IF NOT EXISTS idx_so_policy_violation_tyre ON SOPolicyViolation (TyreID);
+CREATE INDEX IF NOT EXISTS idx_so_policy_violation_battery ON SOPolicyViolation (BatteryID);
 CREATE INDEX IF NOT EXISTS idx_so_policy_violation_customer ON SOPolicyViolation (CustomerID);
 CREATE INDEX IF NOT EXISTS idx_so_policy_violation_dot_parent ON SOPolicyViolationDOT (PolicyViolationID);
 CREATE INDEX IF NOT EXISTS idx_so_policy_violation_dot_batch ON SOPolicyViolationDOT (StorageManagerBatchID);
@@ -83,3 +94,284 @@ CREATE INDEX IF NOT EXISTS idx_so_policy_violation_dot_dot ON SOPolicyViolationD
 
 -- 3. Composite index for fast AR Aging & Overdue Invoice queries
 CREATE INDEX IF NOT EXISTS idx_invoice_customer_due ON Invoice (CustomerID, StatusId, DueDate);
+
+-- 4. Inter-Branch Stock Transfers (STN) & Audited Stock Adjustments (idempotent for existing DBs)
+CREATE TABLE IF NOT EXISTS StockDocumentCounter (
+  DocType TEXT NOT NULL,
+  Year INTEGER NOT NULL,
+  LastNumber INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (DocType, Year)
+);
+
+CREATE TABLE IF NOT EXISTS StockTransfer (
+  ID INTEGER PRIMARY KEY AUTOINCREMENT,
+  TransferNo TEXT NOT NULL UNIQUE,
+  Category TEXT NOT NULL DEFAULT 'tyre' CHECK (Category IN ('tyre', 'battery')),
+  FromBranchID INTEGER NOT NULL,
+  ToBranchID INTEGER NOT NULL,
+  FromLocationID INTEGER NOT NULL,
+  ToLocationID INTEGER NOT NULL,
+  Status TEXT NOT NULL DEFAULT 'DRAFT' CHECK (Status IN ('DRAFT', 'IN_TRANSIT', 'RECEIVED', 'PARTIAL_RECEIVED', 'CANCELLED')),
+  TransferDate TEXT NOT NULL,
+  VehicleNo TEXT,
+  DriverName TEXT,
+  Notes TEXT,
+  CreatedBy TEXT,
+  DispatchedBy TEXT,
+  DispatchedAt TEXT,
+  ReceivedBy TEXT,
+  ReceivedAt TEXT,
+  CancelledBy TEXT,
+  CancelledAt TEXT,
+  CancelReason TEXT,
+  CreatedAt TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+  FOREIGN KEY (FromBranchID) REFERENCES BranchM(Id),
+  FOREIGN KEY (ToBranchID) REFERENCES BranchM(Id)
+);
+
+CREATE TABLE IF NOT EXISTS StockTransferLine (
+  ID INTEGER PRIMARY KEY AUTOINCREMENT,
+  TransferID INTEGER NOT NULL,
+  TyreID INTEGER,
+  BatteryID INTEGER,
+  SourceStorageManagerID INTEGER,
+  SourceBatchID INTEGER,
+  DOT TEXT,
+  BatchCode TEXT,
+  MfgDate TEXT,
+  ExpiryDate TEXT,
+  RequestedQty INTEGER NOT NULL CHECK (RequestedQty > 0),
+  DispatchedQty INTEGER NOT NULL DEFAULT 0 CHECK (DispatchedQty >= 0),
+  ReceivedQty INTEGER NOT NULL DEFAULT 0 CHECK (ReceivedQty >= 0),
+  VarianceQty INTEGER NOT NULL DEFAULT 0 CHECK (VarianceQty >= 0),
+  UnitCost REAL NOT NULL DEFAULT 0 CHECK (UnitCost >= 0),
+  VarianceReason TEXT,
+  DestinationStorageManagerID INTEGER,
+  DestinationBatchID INTEGER,
+  CreatedAt TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+  FOREIGN KEY (TransferID) REFERENCES StockTransfer(ID) ON DELETE CASCADE,
+  FOREIGN KEY (TyreID) REFERENCES TyreM(Id),
+  FOREIGN KEY (BatteryID) REFERENCES BatteryM(Id)
+);
+
+CREATE TABLE IF NOT EXISTS StockAdjustment (
+  ID INTEGER PRIMARY KEY AUTOINCREMENT,
+  AdjustmentNo TEXT NOT NULL UNIQUE,
+  Category TEXT NOT NULL DEFAULT 'tyre' CHECK (Category IN ('tyre', 'battery')),
+  BranchID INTEGER NOT NULL,
+  LocationID INTEGER NOT NULL,
+  ReasonCode TEXT NOT NULL CHECK (ReasonCode IN ('STOCK_TAKE', 'DAMAGED', 'EXPIRED', 'LOSS_THEFT', 'FOUND', 'CORRECTION')),
+  Status TEXT NOT NULL DEFAULT 'PENDING' CHECK (Status IN ('PENDING', 'APPROVED', 'REJECTED')),
+  AdjustmentDate TEXT NOT NULL,
+  ReferenceNo TEXT,
+  Notes TEXT NOT NULL,
+  TotalValueImpact REAL NOT NULL DEFAULT 0,
+  RequestedBy TEXT,
+  ApprovedBy TEXT,
+  ApprovedAt TEXT,
+  ReviewNote TEXT,
+  CreatedAt TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+  FOREIGN KEY (BranchID) REFERENCES BranchM(Id)
+);
+
+CREATE TABLE IF NOT EXISTS StockAdjustmentLine (
+  ID INTEGER PRIMARY KEY AUTOINCREMENT,
+  AdjustmentID INTEGER NOT NULL,
+  TyreID INTEGER,
+  BatteryID INTEGER,
+  StorageManagerID INTEGER,
+  BatchID INTEGER,
+  DOT TEXT,
+  BatchCode TEXT,
+  MfgDate TEXT,
+  ExpiryDate TEXT,
+  SystemQtyBefore INTEGER NOT NULL DEFAULT 0 CHECK (SystemQtyBefore >= 0),
+  AdjustmentQty INTEGER NOT NULL CHECK (AdjustmentQty <> 0),
+  SystemQtyAfter INTEGER NOT NULL DEFAULT 0 CHECK (SystemQtyAfter >= 0),
+  UnitCost REAL NOT NULL DEFAULT 0 CHECK (UnitCost >= 0),
+  LineValueImpact REAL NOT NULL DEFAULT 0,
+  LineNote TEXT,
+  CreatedAt TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+  FOREIGN KEY (AdjustmentID) REFERENCES StockAdjustment(ID) ON DELETE CASCADE,
+  FOREIGN KEY (TyreID) REFERENCES TyreM(Id),
+  FOREIGN KEY (BatteryID) REFERENCES BatteryM(Id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_stock_transfer_status ON StockTransfer (Status, Category);
+CREATE INDEX IF NOT EXISTS idx_stock_transfer_branches ON StockTransfer (FromBranchID, ToBranchID);
+CREATE INDEX IF NOT EXISTS idx_stock_transfer_date ON StockTransfer (TransferDate);
+CREATE INDEX IF NOT EXISTS idx_stock_transfer_line_parent ON StockTransferLine (TransferID);
+CREATE INDEX IF NOT EXISTS idx_stock_transfer_line_tyre ON StockTransferLine (TyreID);
+CREATE INDEX IF NOT EXISTS idx_stock_transfer_line_battery ON StockTransferLine (BatteryID);
+
+CREATE INDEX IF NOT EXISTS idx_stock_adjustment_status ON StockAdjustment (Status, Category);
+CREATE INDEX IF NOT EXISTS idx_stock_adjustment_branch_reason ON StockAdjustment (BranchID, ReasonCode);
+CREATE INDEX IF NOT EXISTS idx_stock_adjustment_date ON StockAdjustment (AdjustmentDate);
+CREATE INDEX IF NOT EXISTS idx_stock_adjustment_line_parent ON StockAdjustmentLine (AdjustmentID);
+CREATE INDEX IF NOT EXISTS idx_stock_adjustment_line_tyre ON StockAdjustmentLine (TyreID);
+CREATE INDEX IF NOT EXISTS idx_stock_adjustment_line_battery ON StockAdjustmentLine (BatteryID);
+
+INSERT OR IGNORE INTO StorageSourceM (SourceCode, SourceName) VALUES ('transfer', 'Stock Transfer');
+INSERT OR IGNORE INTO StorageSourceM (SourceCode, SourceName) VALUES ('adjustment', 'Stock Adjustment');
+
+-- 5. Supplier Payables (AP), Credit Terms, Partial/Multi-Bill Payments, PDCs & Debit Notes (idempotent for existing DBs)
+CREATE TABLE IF NOT EXISTS SupplierCreditProfile (
+  SupplierID INTEGER PRIMARY KEY,
+  CreditTermDays INTEGER NOT NULL DEFAULT 30 CHECK (CreditTermDays >= 0),
+  CreditLimit REAL CHECK (CreditLimit IS NULL OR CreditLimit >= 0),
+  OpeningBalance REAL NOT NULL DEFAULT 0,
+  OpeningBalanceDate TEXT,
+  Notes TEXT,
+  UpdatedAt TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+  FOREIGN KEY (SupplierID) REFERENCES SupplierM(SupplierID) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS SupplierBill (
+  ID INTEGER PRIMARY KEY AUTOINCREMENT,
+  BillNo TEXT NOT NULL UNIQUE,
+  SupplierID INTEGER NOT NULL,
+  POID INTEGER,
+  GoodsReceiptID INTEGER,
+  Category TEXT NOT NULL DEFAULT 'tyre' CHECK (Category IN ('tyre', 'battery', 'general')),
+  SupplierInvoiceNo TEXT,
+  BillDate TEXT NOT NULL,
+  DueDate TEXT NOT NULL,
+  Subtotal REAL NOT NULL DEFAULT 0 CHECK (Subtotal >= 0),
+  TaxAmount REAL NOT NULL DEFAULT 0 CHECK (TaxAmount >= 0),
+  DiscountAmount REAL NOT NULL DEFAULT 0 CHECK (DiscountAmount >= 0),
+  OtherCharges REAL NOT NULL DEFAULT 0 CHECK (OtherCharges >= 0),
+  TotalAmount REAL NOT NULL DEFAULT 0 CHECK (TotalAmount >= 0),
+  Status TEXT NOT NULL DEFAULT 'UNPAID' CHECK (Status IN ('UNPAID', 'PARTIALLY_PAID', 'PAID', 'CANCELLED')),
+  Notes TEXT,
+  CreatedBy TEXT,
+  CreatedAt TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+  CancelledBy TEXT,
+  CancelledAt TEXT,
+  CancelReason TEXT,
+  FOREIGN KEY (SupplierID) REFERENCES SupplierM(SupplierID),
+  FOREIGN KEY (POID) REFERENCES PO(ID),
+  FOREIGN KEY (GoodsReceiptID) REFERENCES POGoodsReceipts(ID)
+);
+
+CREATE TABLE IF NOT EXISTS SupplierBillLine (
+  ID INTEGER PRIMARY KEY AUTOINCREMENT,
+  BillID INTEGER NOT NULL,
+  GoodsReceiptLineID INTEGER,
+  TyreID INTEGER,
+  BatteryID INTEGER,
+  Description TEXT NOT NULL,
+  Qty INTEGER NOT NULL CHECK (Qty > 0),
+  UnitPrice REAL NOT NULL DEFAULT 0 CHECK (UnitPrice >= 0),
+  DiscountPct REAL NOT NULL DEFAULT 0 CHECK (DiscountPct >= 0 AND DiscountPct <= 100),
+  LineTotal REAL NOT NULL DEFAULT 0 CHECK (LineTotal >= 0),
+  CreatedAt TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+  FOREIGN KEY (BillID) REFERENCES SupplierBill(ID) ON DELETE CASCADE,
+  FOREIGN KEY (GoodsReceiptLineID) REFERENCES POGoodsReceiptLines(ID),
+  FOREIGN KEY (TyreID) REFERENCES TyreM(Id),
+  FOREIGN KEY (BatteryID) REFERENCES BatteryM(Id)
+);
+
+CREATE TABLE IF NOT EXISTS SupplierPayment (
+  ID INTEGER PRIMARY KEY AUTOINCREMENT,
+  PaymentNo TEXT NOT NULL UNIQUE,
+  SupplierID INTEGER NOT NULL,
+  PaymentDate TEXT NOT NULL,
+  PaymentMethod TEXT NOT NULL CHECK (PaymentMethod IN ('CASH', 'BANK_TRANSFER', 'CHEQUE')),
+  Amount REAL NOT NULL CHECK (Amount > 0),
+  Status TEXT NOT NULL DEFAULT 'CLEARED' CHECK (Status IN ('CLEARED', 'PENDING', 'BOUNCED', 'CANCELLED')),
+  BankDetailsID INTEGER,
+  ReferenceNo TEXT,
+  ChequeNumber TEXT,
+  ChequeDate TEXT,
+  BankName TEXT,
+  ClearedAt TEXT,
+  ClearedBy TEXT,
+  Notes TEXT,
+  CreatedBy TEXT,
+  CreatedAt TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+  CancelledBy TEXT,
+  CancelledAt TEXT,
+  CancelReason TEXT,
+  FOREIGN KEY (SupplierID) REFERENCES SupplierM(SupplierID),
+  FOREIGN KEY (BankDetailsID) REFERENCES Bankdetails(ID)
+);
+
+CREATE TABLE IF NOT EXISTS SupplierPaymentAllocation (
+  ID INTEGER PRIMARY KEY AUTOINCREMENT,
+  PaymentID INTEGER NOT NULL,
+  BillID INTEGER NOT NULL,
+  AllocatedAmount REAL NOT NULL CHECK (AllocatedAmount > 0),
+  CreatedAt TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+  FOREIGN KEY (PaymentID) REFERENCES SupplierPayment(ID) ON DELETE CASCADE,
+  FOREIGN KEY (BillID) REFERENCES SupplierBill(ID),
+  UNIQUE (PaymentID, BillID)
+);
+
+CREATE TABLE IF NOT EXISTS SupplierDebitNote (
+  ID INTEGER PRIMARY KEY AUTOINCREMENT,
+  DebitNoteNo TEXT NOT NULL UNIQUE,
+  SupplierID INTEGER NOT NULL,
+  BillID INTEGER,
+  DebitNoteDate TEXT NOT NULL,
+  Amount REAL NOT NULL CHECK (Amount > 0),
+  Reason TEXT NOT NULL,
+  Status TEXT NOT NULL DEFAULT 'APPLIED' CHECK (Status IN ('APPLIED', 'CANCELLED')),
+  CreatedBy TEXT,
+  CreatedAt TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+  CancelledBy TEXT,
+  CancelledAt TEXT,
+  CancelReason TEXT,
+  FOREIGN KEY (SupplierID) REFERENCES SupplierM(SupplierID),
+  FOREIGN KEY (BillID) REFERENCES SupplierBill(ID)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_supplier_bill_active_grn
+  ON SupplierBill (GoodsReceiptID)
+  WHERE GoodsReceiptID IS NOT NULL AND Status <> 'CANCELLED';
+
+CREATE INDEX IF NOT EXISTS idx_supplier_bill_supplier_status_due
+  ON SupplierBill (SupplierID, Status, DueDate);
+CREATE INDEX IF NOT EXISTS idx_supplier_bill_po
+  ON SupplierBill (POID);
+CREATE INDEX IF NOT EXISTS idx_supplier_bill_date
+  ON SupplierBill (BillDate);
+CREATE INDEX IF NOT EXISTS idx_supplier_bill_line_bill
+  ON SupplierBillLine (BillID);
+
+CREATE INDEX IF NOT EXISTS idx_supplier_payment_supplier_status
+  ON SupplierPayment (SupplierID, Status, PaymentDate);
+CREATE INDEX IF NOT EXISTS idx_supplier_payment_cheque_date
+  ON SupplierPayment (Status, ChequeDate);
+CREATE INDEX IF NOT EXISTS idx_supplier_payment_alloc_bill
+  ON SupplierPaymentAllocation (BillID);
+CREATE INDEX IF NOT EXISTS idx_supplier_payment_alloc_payment
+  ON SupplierPaymentAllocation (PaymentID);
+
+CREATE INDEX IF NOT EXISTS idx_supplier_debit_note_supplier
+  ON SupplierDebitNote (SupplierID, Status, DebitNoteDate);
+CREATE INDEX IF NOT EXISTS idx_supplier_debit_note_bill
+  ON SupplierDebitNote (BillID);
+
+-- 6. Linked Inquiry Delivery Completion tracking on SODelivery
+ALTER TABLE SODelivery ADD COLUMN IsCompleted INTEGER NOT NULL DEFAULT 1 CHECK (IsCompleted IN (0, 1));
+ALTER TABLE SODelivery ADD COLUMN CompletedAt DATETIME;
+ALTER TABLE SODelivery ADD COLUMN CompletedBy INTEGER;
+ALTER TABLE SODelivery ADD COLUMN CompletedByName TEXT;
+
+CREATE INDEX IF NOT EXISTS idx_so_delivery_completed
+  ON SODelivery (SoID, IsCompleted);
+
+-- 7. Inquiry payment links (supports advance inquiry payments prior to SO conversion & direct links)
+CREATE TABLE IF NOT EXISTS InquiryPayments (
+  ID INTEGER PRIMARY KEY AUTOINCREMENT,
+  InquiryID INTEGER NOT NULL,
+  PaymentID INTEGER NOT NULL,
+  IsAdvance INTEGER NOT NULL DEFAULT 0,
+  CreatedAt DATETIME DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (InquiryID) REFERENCES Inquiry(InquiryID) ON DELETE CASCADE,
+  FOREIGN KEY (PaymentID) REFERENCES Payments(ID),
+  UNIQUE (InquiryID, PaymentID)
+);
+
+CREATE INDEX IF NOT EXISTS idx_inquiry_payments_inquiry
+  ON InquiryPayments (InquiryID);

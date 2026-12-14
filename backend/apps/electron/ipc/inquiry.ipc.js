@@ -7,11 +7,19 @@ registerIpcHandler("inquiries:getById", { permission: "inquiry.view" }, (_event,
 
 registerServiceHandler("inquiries:create", { permission: "inquiry.create" }, inquiryService, "createInquiry")
 
-registerIpcHandler("inquiries:update", { permission: "inquiry.edit" }, (_event, inquiryId, payload) => inquiryService.updateInquiry(inquiryId, payload))
+registerServiceHandler("inquiries:update", { permission: "inquiry.edit" }, inquiryService, "updateInquiry")
 
 registerIpcHandler("inquiries:delete", { permission: "inquiry.delete" }, (_event, inquiryId) => inquiryService.deleteInquiry(inquiryId))
 
 registerIpcHandler("inquiries:updateStatus", { permission: "inquiry.edit" }, (_event, inquiryId, status) => inquiryService.updateInquiryStatus(inquiryId, status))
+
+registerServiceHandler("inquiries:completeDelivery", { permission: "inquiry.edit" }, inquiryService, "completeDelivery")
+
+registerServiceHandler("inquiries:makePayment", { permission: "inquiry.edit" }, inquiryService, "makeAPaymentForInquiry")
+
+registerServiceHandler("inquiries:makeDeliveryPayment", { permission: "inquiry.edit" }, inquiryService, "makeDeliveryPaymentForInquiry")
+
+registerServiceHandler("inquiries:completeChequePayment", { permission: "inquiry.edit" }, inquiryService, "completeChequePayment")
 
 registerIpcHandler("inquiryReminders:add", { permission: "inquiry.edit" }, (_event, inquiryId, payload) => inquiryService.addReminder(inquiryId, payload))
 

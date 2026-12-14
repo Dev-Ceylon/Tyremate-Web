@@ -2,11 +2,12 @@
 import { useEffect, useId, useState } from "react"
 import { databaseConfig, type ConnectionTestResult, type DatabaseConfig } from "../services/adminClient"
 import { describeDatabase, useBackendStatus } from "../../../shell/web/useBackendStatus"
+import { redactDatabaseSecrets } from "../../../../web/shared/redact"
 
 type Message = { kind: "ok" | "error"; text: string } | null
 
 function errorText(error: unknown) {
-  return error instanceof Error ? error.message : String(error)
+  return redactDatabaseSecrets(error, undefined, { stripAllUrls: true })
 }
 
 /**
@@ -21,9 +22,9 @@ export function DatabaseConnectionCard({ onApplied }: { onApplied?: () => void }
   const environmentName = databaseConfig.isProduction() ? "Production" : "Development"
   const saved = databaseConfig.load()
   const [driver, setDriver] = useState<DatabaseConfig["driver"]>(saved.driver)
-  const [url, setUrl] = useState(saved.driver === "libsql" ? saved.url : "")
-  const [token, setToken] = useState(saved.driver === "libsql" ? saved.authToken ?? "" : "")
-  const [showToken, setShowToken] = useState(false)
+  // Never load locked application credentials into DOM inputs or React state.
+  const [url, setUrl] = useState(!isLocked && saved.driver === "libsql" ? saved.url : "")
+  const [token, setToken] = useState(!isLocked && saved.driver === "libsql" ? saved.authToken ?? "" : "")
   const [busy, setBusy] = useState<"test" | "save" | null>(null)
   const [message, setMessage] = useState<Message>(null)
   const [test, setTest] = useState<ConnectionTestResult | null>(null)
@@ -35,8 +36,12 @@ export function DatabaseConnectionCard({ onApplied }: { onApplied?: () => void }
     setMessage(null)
   }, [driver, url, token])
 
-  const config = (): DatabaseConfig =>
-    driver === "local" ? { driver: "local" } : { driver: "libsql", url: url.trim(), authToken: token.trim() || undefined }
+  const config = (): DatabaseConfig => {
+    if (isLocked) return databaseConfig.load()
+    return driver === "local"
+      ? { driver: "local" }
+      : { driver: "libsql", url: url.trim(), authToken: token.trim() || undefined }
+  }
 
   const handleTest = async () => {
     setBusy("test")
@@ -111,9 +116,9 @@ export function DatabaseConnectionCard({ onApplied }: { onApplied?: () => void }
       {isLocked ? (
         <div className="tm-banner tm-banner-info">
           <div>
-            <strong>Database connection is managed by application code ({environmentName} mode).</strong>
+            <strong>Database connection is managed by application settings ({environmentName} mode).</strong>
             <p className="tm-note tm-banner-note">
-              Database URL and token are configured in the codebase (<code>web/config/databaseCredentials.ts</code>). Manual configuration in setup is temporarily disabled.
+              Database connection credentials are protected and preconfigured by your administrator. Manual setup is disabled.
             </p>
           </div>
         </div>
@@ -177,19 +182,17 @@ export function DatabaseConnectionCard({ onApplied }: { onApplied?: () => void }
         </label>
       </fieldset>
 
-      {driver === "libsql" ? (
+      {!isLocked && driver === "libsql" ? (
         <div className="tm-form">
           <div className="tm-form-row">
             <label className="field-label" htmlFor={`${ids}-url`}>
-              Database URL {isLocked ? `(${environmentName} Code Config)` : ""}
+              Database URL
             </label>
             <input
               id={`${ids}-url`}
               className="text-input"
               placeholder="libsql://tyremate-yourorg.turso.io"
               value={url}
-              disabled={isLocked}
-              readOnly={isLocked}
               autoComplete="off"
               spellCheck={false}
               onChange={(e) => setUrl(e.target.value)}
@@ -197,31 +200,20 @@ export function DatabaseConnectionCard({ onApplied }: { onApplied?: () => void }
           </div>
           <div className="tm-form-row">
             <label className="field-label" htmlFor={`${ids}-token`}>
-              Auth token {isLocked ? `(${environmentName} Code Config)` : ""}
+              Auth token
             </label>
-            <div className="tm-inline">
-              <input
-                id={`${ids}-token`}
-                className="text-input tm-flex-input"
-                type={showToken ? "text" : "password"}
-                placeholder="Database token (configured in code)"
-                value={token ? (showToken ? token : "••••••••••••••••••••••••") : (isLocked ? "(No token configured)" : "")}
-                disabled={isLocked}
-                readOnly={isLocked}
-                autoComplete="off"
-                spellCheck={false}
-                onChange={(e) => setToken(e.target.value)}
-              />
-              {token ? (
-                <button type="button" className="secondary-action" onClick={() => setShowToken((v) => !v)}>
-                  {showToken ? "Hide" : "Show"}
-                </button>
-              ) : null}
-            </div>
+            <input
+              id={`${ids}-token`}
+              className="text-input"
+              type="password"
+              placeholder="Optional access token"
+              value={token}
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(e) => setToken(e.target.value)}
+            />
             <p className="tm-note">
-              {isLocked
-                ? `Configured in web/config/databaseCredentials.ts (${environmentName.toLowerCase()} settings).`
-                : "The token is stored only in this browser's local storage and sent only to the database URL above."}
+              The token is kept hidden and stored only in this browser&apos;s local storage.
             </p>
           </div>
         </div>

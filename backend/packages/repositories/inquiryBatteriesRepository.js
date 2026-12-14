@@ -31,6 +31,7 @@ exports.getInquiryBatteriesByInquiryId = (inquiryId) => {
         b.Voltage,
         b.Application,
         b.Technology,
+        b.DiscountOffered,
         COALESCE(stock.AvailableQuantity, 0) AS AvailableQuantity
       FROM InquiryBatteries ib
       INNER JOIN BatteryM b ON ib.BatteryID = b.Id

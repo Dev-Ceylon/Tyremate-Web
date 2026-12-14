@@ -3,6 +3,7 @@ import { formatDate } from "../../../shared/utils/dateUtils";
 import {
   VIOLATION_TYPE_LABELS,
 } from "../constants/violationConstants";
+import { getViolationItem, getViolationSource } from "../utils/violationDisplay";
 import type { ViolationGroup } from "../models/violation";
 
 interface ViolationTableProps {
@@ -36,17 +37,20 @@ export function ViolationTable({
         <thead>
           <tr>
             <th>Type</th>
-            <th>Tyre</th>
+            <th>Product</th>
             <th className="text-right">Qty</th>
             <th className="text-right">Value</th>
             <th>Status</th>
-            <th>SO</th>
+            <th>Reference</th>
             <th>Date</th>
             <th className="text-center">Actions</th>
           </tr>
         </thead>
         <tbody>
-          {violations.map((violation) => (
+          {violations.map((violation) => {
+            const source = getViolationSource(violation);
+            const item = getViolationItem(violation);
+            return (
             <tr key={violation.Id}>
               <td>
                 <span className={`badge badge-violation ${violation.ViolationTypeCode}`}>
@@ -55,7 +59,7 @@ export function ViolationTable({
               </td>
               <td>
                 <div className="flex-column">
-                  <span className="font-medium">Tyre #{violation.TyreID}</span>
+                  <span className="font-medium">{item.title}</span>
                   <span className="secondary-text text-xs">{formatMoney(violation.Price)}/unit</span>
                 </div>
               </td>
@@ -68,7 +72,7 @@ export function ViolationTable({
               </td>
               <td>
                 <span className="text-link" onClick={() => onViewDetails(violation.Id)} title="View details">
-                  SO-#{violation.SoID}
+                  {source.code}
                 </span>
               </td>
               <td className="text-center">{violation.CreatedDateTime ? formatDate(violation.CreatedDateTime) : "—"}</td>
@@ -102,7 +106,8 @@ export function ViolationTable({
                 </div>
               </td>
             </tr>
-          ))}
+            );
+          })}
         </tbody>
       </table>
     </div>

@@ -1,31 +1,59 @@
 import { Link, Navigate, useNavigate } from "@/lib/router"
 import { useInquiryDetails } from "../hooks/useInquiryDetails"
+import { useInquiryDetailsActions } from "../hooks/useInquiryDetailsActions"
 import { useAuthorization } from "../../../shared/hooks/auth/useAuthorization"
 import PermissionGate from "../../../shared/components/PermissionGate"
 import { WALKIN_CUSTOMER_FIELDS } from "../../../shared/walkinCustomer/models/walkinCustomer"
 import { StatusBadge } from "../../../shared/ui/StatusBadge"
 import { LoadingState } from "../../../shared/ui/progress"
 import { LinkedSalesOrdersCard } from "../components/LinkedSalesOrdersCard"
+import { InquiryDeliveriesCard } from "../components/InquiryDeliveriesCard"
+import { InquirySpecificationsCard } from "../components/InquirySpecificationsCard"
+import { ViolationSection } from "../../violations/components/ViolationSection"
+import { PaymentDetailsSection } from "../../sales-order/components/details/PaymentDetailsSection"
+import { PaymentModalController } from "../../../shared/payment/ui/PaymentModalController"
+import { PrinterModal } from "../../printer/components/PrinterModal"
 
 export default function InquiryDetailsPage() {
   const navigate = useNavigate()
   const { hasPermission } = useAuthorization()
-  const { inquiry, loading, error } = useInquiryDetails()
+  const { inquiry, violations, summary, loading, error, refresh } = useInquiryDetails()
+  const {
+    completingDeliveryId,
+    handleCompleteDelivery,
+    handleApproveViolation,
+    paymentOrderView,
+    paymentForm,
+    paymentSubtitle,
+    paymentModalConfirmLabel,
+    paymentTargetDelivery,
+    showMakePaymentButton,
+    isPaymentModalOpen,
+    openInquiryPaymentModal,
+    openDeliveryPaymentModal,
+    closePaymentModal,
+    isSubmittingPayment,
+    isBusyPaymentAction,
+    handleMakePayment,
+    handleCompleteCheque,
+    printPaymentReceipt,
+  } = useInquiryDetailsActions({ inquiry, refresh })
 
   if (!hasPermission("inquiry.view")) return <Navigate to="/inquiries" replace />
   if (loading) return <main className="app-shell"><LoadingState message="Loading inquiry details…" /></main>
-  if (error || !inquiry) return <main className="app-shell"><p className="hero-text error-text">{error || "Inquiry not found"}</p></main>
+  if (error || !inquiry || !summary) {
+    return <main className="app-shell"><p className="hero-text error-text">{error || "Inquiry not found"}</p></main>
+  }
 
-  const isBattery = (inquiry.Category || "tyre").toLowerCase() === "battery"
-  const rawItems = isBattery ? (inquiry.batteries ?? []) : (inquiry.tyres ?? [])
-  const totalQty = rawItems.reduce((sum, item: any) => sum + (item.Qty || 0), 0)
-  const totalValue = rawItems.reduce((sum, item: any) => sum + (item.Price * item.Qty * (1 - item.Discount / 100)), 0)
-  const totalToOrder = rawItems.reduce((sum, item: any) => sum + (item.NeedToOrderQty ?? 0), 0)
-
-  // Narrowed once into a const so the walk-in variant survives inside the map callback.
-  const walkinCustomer = inquiry.Customer?.IsWalkinCustomer ? inquiry.Customer : null
-  const registeredCustomer =
-    inquiry.Customer && !inquiry.Customer.IsWalkinCustomer ? inquiry.Customer : null
+  const {
+    isBattery,
+    rawItems,
+    totalQty,
+    totalValue,
+    deliveryReadiness,
+    walkinCustomer,
+    registeredCustomer,
+  } = summary
 
   return (
     <main className="app-shell">
@@ -42,15 +70,6 @@ export default function InquiryDetailsPage() {
               onClick={() => navigate(`/sales-orders/new?inquiryId=${inquiry.InquiryID}`)}
             >
               Create Sales Order
-            </button>
-          </PermissionGate>
-          <PermissionGate permission="po.create">
-            <button
-              className="secondary-action"
-              onClick={() => navigate(`/purchase-orders/new?inquiryId=${inquiry.InquiryID}`)}
-              title={totalToOrder > 0 ? `Order ${totalToOrder} needed units` : "Create a Purchase Order from this inquiry"}
-            >
-              Create Purchase Order
             </button>
           </PermissionGate>
           <button className="secondary-action" onClick={() => navigate("/inquiries")}>
@@ -115,19 +134,9 @@ export default function InquiryDetailsPage() {
               <span className="detail-card-val">
                 {inquiry.IsCompleted ? (
                   <span className="status-badge status-completed">Completed</span>
-                ) : inquiry.IsAdminApproved ? (
-                  <span className="status-badge status-approved">Approved</span>
                 ) : (
                   <span className="status-badge status-pending">Pending</span>
                 )}
-              </span>
-            </div>
-            <div className="detail-card-row">
-              <span className="detail-card-key">Approval</span>
-              <span className="detail-card-val">
-                <span className={`status-badge ${inquiry.IsAdminApproved ? 'status-completed' : 'status-pending'}`}>
-                  {inquiry.IsAdminApproved ? 'Approved' : 'Pending'}
-                </span>
               </span>
             </div>
             <div className="detail-card-row">
@@ -142,6 +151,27 @@ export default function InquiryDetailsPage() {
                 )}
               </span>
             </div>
+            <div className="detail-card-row">
+              <span className="detail-card-key">Delivery Readiness</span>
+              <span className="detail-card-val delivery-readiness-inline">
+                <StatusBadge label={deliveryReadiness.label} tone={deliveryReadiness.tone} />
+                <span className="delivery-readiness-sub">{deliveryReadiness.detailText}</span>
+              </span>
+            </div>
+            <div className="detail-card-row">
+              <span className="detail-card-key">Payment Status</span>
+              <span className="detail-card-val delivery-readiness-inline">
+                <StatusBadge
+                  label={inquiry.IsPaymentCompleted === 1 ? "Completed" : "Pending"}
+                  tone={inquiry.IsPaymentCompleted === 1 ? "completed" : "pending"}
+                />
+                <span className="delivery-readiness-sub">
+                  Paid Rs {(inquiry.SettledAmount ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  {" · "}
+                  Due Rs {(inquiry.RemainingAmount ?? totalValue).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
+              </span>
+            </div>
           </div>
         </div>
 
@@ -153,71 +183,71 @@ export default function InquiryDetailsPage() {
         </div>
       </section>
 
-      <section className="table-panel panel panel-strong mt-6">
-        <div className="table-panel-header">
-          <h2>{isBattery ? "Battery Specifications" : "Tyre Specifications"}</h2>
-          <div className="header-actions">
-            <span className="stat-badge">
-              {totalQty} {isBattery ? `batter${totalQty !== 1 ? "ies" : "y"}` : `tyre${totalQty !== 1 ? "s" : ""}`}
-            </span>
-            <span className="stat-badge">
-              Rs {totalValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </span>
-          </div>
-        </div>
-        <div className="table-scroll tm-table-scroll">
-          <table className="product-table">
-            <thead>
-              <tr>
-                <th>{isBattery ? "Battery (Brand)" : "Tyre (Brand)"}</th>
-                <th>{isBattery ? "Model (Capacity / Voltage)" : "Size - Pattern"}</th>
-                <th className="text-right">Unit Price</th>
-                <th className="text-right">Disc %</th>
-                <th className="text-right">Qty</th>
-                <th className="text-right">On Hand</th>
-                <th className="text-right">To Order</th>
-                <th className="text-right">Line Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rawItems.map((item: any) => {
-                const lineTotal = item.Price * item.Qty * (1 - item.Discount / 100)
-                const available = item.AvailableQuantity ?? 0
-                const toOrder = item.NeedToOrderQty ?? 0
-                const specText = isBattery
-                  ? `${item.Model || "N/A"} (${item.Capacity || "N/A"} ${item.Voltage || "N/A"})`
-                  : `${item.Size || "N/A"} - ${item.Pattern || "N/A"}`
+      <InquirySpecificationsCard
+        inquiryId={inquiry.InquiryID}
+        isBattery={isBattery}
+        items={rawItems}
+        totalQty={totalQty}
+        totalValue={totalValue}
+      />
 
-                return (
-                  <tr key={item.ID}>
-                    <td className="text-muted">{item.Brand || "NA"}</td>
-                    <td>
-                      <span className="font-medium">{specText}</span>
-                    </td>
-                    <td className="text-right">Rs {item.Price.toLocaleString()}</td>
-                    <td className="text-right">{item.Discount}%</td>
-                    <td className="text-right font-bold">{item.Qty}</td>
-                    <td className="text-right">{available}</td>
-                    <td className="text-right">
-                      <StatusBadge
-                        label={toOrder.toString()}
-                        tone={toOrder <= 0 ? "completed" : "pending"}
-                      />
-                    </td>
-                    <td className="text-right font-medium">
-                      Rs {lineTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <PermissionGate permission="violations.view">
+        <ViolationSection
+          violations={violations}
+          onApprove={handleApproveViolation}
+          onViewDetails={(violationId) => navigate(`/deviations/${violationId}`)}
+        />
+      </PermissionGate>
+
+      {paymentOrderView && ((inquiry.Payments?.length ?? 0) > 0 || showMakePaymentButton || inquiry.IsPaymentCompleted !== 1) && (
+        <PaymentDetailsSection
+          order={paymentOrderView}
+          subtitle={paymentSubtitle}
+          showMakePayment={showMakePaymentButton}
+          onMakePayment={openInquiryPaymentModal}
+          onCompleteCheque={handleCompleteCheque}
+          onReceiptsChanged={() => void refresh()}
+          onPrintCustomerReceipt={printPaymentReceipt.handlePrint}
+          onDownloadCustomerReceipt={printPaymentReceipt.handleDownload}
+          printingReceiptPaymentId={printPaymentReceipt.printingPaymentId}
+          downloadingReceiptPaymentId={printPaymentReceipt.downloadingPaymentId}
+          onPrintSummaryReceipt={printPaymentReceipt.handlePrintSummary}
+          onDownloadSummaryReceipt={printPaymentReceipt.handleDownloadSummary}
+          isPrintingSummaryReceipt={printPaymentReceipt.isPrintingSummary}
+          isDownloadingSummaryReceipt={printPaymentReceipt.isDownloadingSummary}
+          disabled={isBusyPaymentAction}
+        />
+      )}
+
+      <InquiryDeliveriesCard
+        deliveries={inquiry.LinkedDeliveries ?? []}
+        hasLinkedSo={deliveryReadiness.hasSo}
+        isPaymentCompleted={inquiry.IsPaymentCompleted === 1}
+        completingDeliveryId={completingDeliveryId}
+        payingDeliveryId={isSubmittingPayment ? (paymentTargetDelivery?.ID ?? null) : null}
+        disabled={isBusyPaymentAction}
+        onCompleteDelivery={handleCompleteDelivery}
+        onPayDelivery={openDeliveryPaymentModal}
+      />
 
       <PermissionGate permission="so.view">
         <LinkedSalesOrdersCard inquiryId={inquiry.InquiryID} />
       </PermissionGate>
+
+      <PaymentModalController
+        isOpen={isPaymentModalOpen}
+        onClose={closePaymentModal}
+        onConfirm={handleMakePayment}
+        confirmLabel={paymentModalConfirmLabel}
+        cancelLabel={paymentTargetDelivery ? "Skip payment" : undefined}
+        submitting={isSubmittingPayment}
+        form={paymentForm}
+      />
+
+      <PrinterModal
+        isOpen={printPaymentReceipt.isPrinterModalOpen}
+        onClose={printPaymentReceipt.closePrinterModal}
+      />
     </main>
   )
 }

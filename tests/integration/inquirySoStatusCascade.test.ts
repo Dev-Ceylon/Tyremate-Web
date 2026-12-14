@@ -254,7 +254,21 @@ describe("Automated Status Cascade from Sales Orders to Inquiries", () => {
     expect(inqAfterAutoPO.batteries[0].IsAdminApproved).toBe(1)
     expect(inqAfterAutoPO.IsCompleted).toBe(0)
 
-    // 5. Complete SO -> Inquiry becomes IsCompleted = 1
+    // 5. Cannot complete SO until sales rep completes delivery for all products
+    await expect(backend.invoke("so:complete", soCreateResult.so.SoID)).rejects.toThrow(
+      /must be delivered and completed/i,
+    )
+    const inqBeforeDeliveryComplete = await backend.invoke("inquiries:getById", inq.InquiryID)
+    expect(inqBeforeDeliveryComplete.IsCompleted).toBe(0)
+    const soBeforeDeliveryComplete = await backend.invoke("so:getById", soCreateResult.so.SoID)
+    expect(soBeforeDeliveryComplete.IsCompleted).toBe(0)
+
+    // Sales rep marks the delivery completed from Inquiry Details
+    await backend.login("salesrep", "1234")
+    await backend.invoke("inquiries:completeDelivery", inq.InquiryID, soCreateResult.delivery.ID)
+    await backend.login()
+
+    // 6. Now complete SO -> both SO and Inquiry become IsCompleted = 1
     await backend.invoke("so:complete", soCreateResult.so.SoID)
 
     const inqAfterComplete = await backend.invoke("inquiries:getById", inq.InquiryID)

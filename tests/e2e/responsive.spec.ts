@@ -45,7 +45,16 @@ async function waitForPage(page: Page) {
 }
 
 async function seedDetailRecords(page: Page) {
-  return api<{ so: number; invoice: number; customer: number; location: number }>(
+  return api<{
+    so: number
+    invoice: number
+    customer: number
+    supplier: number
+    supplierBill: number
+    location: number
+    transfer: number
+    adjustment: number
+  }>(
     page,
     `
     await window.api.admin.seedSampleData({ includeStock: true })
@@ -59,7 +68,52 @@ async function seedDetailRecords(page: Page) {
     })
     const delivery = (await window.api.so.getDeliveries(res.so.SoID))[0]
     const invoice = await window.api.invoices.generateFromDelivery(delivery.ID)
-    return { so: res.so.SoID, invoice: invoice.InvoiceID, customer: customer.CustomerID, location: lot.LocationID }
+    const locations = await window.api.storageLocations.getStorageLocations()
+    let destLoc = locations.find((l) => Number(l.Id) !== Number(lot.LocationID))
+    if (!destLoc) {
+      const branches = await window.api.branches.getBranches()
+      const types = await window.api.storageLocationTypes.getStorageLocationTypes()
+      destLoc = await window.api.storageLocations.createStorageLocation({
+        LocationCode: "E2E-DST",
+        LocationName: "E2E Transfer Dest",
+        BranchId: branches[branches.length - 1].Id,
+        LocationTypeId: types[0].Id,
+        Capacity: 100,
+      })
+    }
+    const availLots = await window.api.stockTransfer.getAvailableLots({ category: "tyre", locationId: lot.LocationID })
+    const firstLot = availLots[0]
+    const transfer = await window.api.stockTransfer.create({
+      Category: "tyre",
+      FromLocationID: lot.LocationID,
+      ToLocationID: destLoc.Id,
+      Notes: "E2E responsive transfer",
+      Lines: [{ SourceStorageManagerID: firstLot.StorageManagerID, SourceBatchID: firstLot.BatchID, RequestedQty: 1 }],
+    })
+    const adjustment = await window.api.stockAdjustment.create({
+      Category: "tyre",
+      LocationID: lot.LocationID,
+      ReasonCode: "STOCK_TAKE",
+      Notes: "E2E responsive physical count",
+      Lines: [{ StorageManagerID: firstLot.StorageManagerID, BatchID: firstLot.BatchID, AdjustmentQty: -1 }],
+    })
+    const supplier = (await window.api.suppliers.getSuppliers())[0]
+    const supplierBill = await window.api.supplierPayables.createDirectBill({
+      SupplierID: supplier.SupplierID,
+      Category: "tyre",
+      SupplierInvoiceNo: "E2E-AP-002",
+      Lines: [{ Description: "E2E responsive supplier bill", Qty: 2, UnitPrice: 25000 }],
+    })
+    return {
+      so: res.so.SoID,
+      invoice: invoice.InvoiceID,
+      customer: customer.CustomerID,
+      supplier: supplier.SupplierID,
+      supplierBill: supplierBill.ID,
+      location: lot.LocationID,
+      transfer: transfer.ID,
+      adjustment: adjustment.ID,
+    }
   `,
   )
 }
@@ -87,6 +141,10 @@ test.describe("responsive layout", () => {
       `invoices/view/?invoiceId=${ids.invoice}`,
       `master-data/customers/edit/?customerId=${ids.customer}`,
       `master-data/customers/statement/?customerId=${ids.customer}`,
+      `stock-transfers/view/?transferId=${ids.transfer}`,
+      `stock-adjustments/view/?adjustmentId=${ids.adjustment}`,
+      `supplier-payables/bills/view/?billId=${ids.supplierBill}`,
+      `master-data/suppliers/statement/?supplierId=${ids.supplier}`,
       `storage-manager/tyres/location/?locationId=${ids.location}&branchId=1`,
     ]
     const failures: string[] = []

@@ -74,7 +74,9 @@ exports.getAllocationDeliverySummary = (soId) => {
         COALESCE(dl.SoTyreStorageAllocationID, dl.SoBatteryStorageAllocationID) AS AllocationID,
         dl.SoTyreID,
         dl.SoBatteryID,
-        COALESCE(SUM(dl.Qty), 0) AS DeliveredQty
+        COALESCE(SUM(CASE WHEN COALESCE(d.IsCompleted, 1) = 1 THEN dl.Qty ELSE 0 END), 0) AS DeliveredQty,
+        COALESCE(SUM(CASE WHEN COALESCE(d.IsCompleted, 1) = 0 THEN dl.Qty ELSE 0 END), 0) AS PendingDeliveryQty,
+        COALESCE(SUM(dl.Qty), 0) AS AllocatedDeliveryQty
       FROM SODeliveryLine dl
       INNER JOIN SODelivery d ON d.ID = dl.SODeliveryID
       WHERE d.SoID = ? AND (dl.SoTyreStorageAllocationID IS NOT NULL OR dl.SoBatteryStorageAllocationID IS NOT NULL)

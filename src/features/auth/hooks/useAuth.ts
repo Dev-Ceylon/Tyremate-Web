@@ -1,6 +1,7 @@
 // features/auth/hooks/useAuth.ts
 
 import { useState, useEffect } from "react"
+import { redactDatabaseSecrets } from "../../../../web/shared/redact"
 import { authService } from "../services/authService"
 import type { User } from "../models/user"
 
@@ -16,7 +17,7 @@ export function useAuth() {
         const existingUser = await authService.getCurrentUser()
         setUser(existingUser)
       } catch (error) {
-        console.error("Failed to initialize auth state:", error)
+        console.error("Failed to initialize auth state:", redactDatabaseSecrets(error, undefined, { stripAllUrls: true }))
         setUser(null)
       } finally {
         setLoading(false)
@@ -31,7 +32,7 @@ export function useAuth() {
       try {
         await authService.logout()
       } catch (error) {
-        console.error("Failed to clear session on unauthorized:", error)
+        console.error("Failed to clear session on unauthorized:", redactDatabaseSecrets(error, undefined, { stripAllUrls: true }))
       }
       setUser(null)
     })

@@ -9,6 +9,10 @@ export const violationClient = {
     return window.api.violations.getBySoId(soId);
   },
 
+  getByInquiryId(inquiryId: number): Promise<any[]> {
+    return window.api.violations.getByInquiryId(inquiryId);
+  },
+
   getByTyreId(soTyreId: number): Promise<any[]> {
     return window.api.violations.getByTyreId(soTyreId);
   },

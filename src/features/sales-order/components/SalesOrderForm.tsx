@@ -45,6 +45,7 @@ type SalesOrderFormProps = {
     loadingBatteries?: boolean
     totalAmount: number
     takingAmount: number
+    isFromInquiry?: boolean
     submitting: boolean
     walkinCustomerErrors: WalkinCustomerFieldErrors
     creditEvaluation?: CustomerCreditEvaluation | null
@@ -82,6 +83,7 @@ export function SalesOrderForm(props: SalesOrderFormProps) {
   const { state, actions } = props
   const category = state.formData.Category || "tyre"
   const isBattery = category === "battery"
+  const isFromInquiry = Boolean(state.isFromInquiry)
   const isCustomerLoading = Boolean(state.initializing || state.loadingCustomers)
   const isItemLoading = isBattery
     ? Boolean(state.initializing || state.loadingBatteries)
@@ -170,6 +172,23 @@ export function SalesOrderForm(props: SalesOrderFormProps) {
   )
 
   const renderSubmitButtons = () => {
+    if (isFromInquiry) {
+      return (
+        <button
+          className="primary-action"
+          type="submit"
+          disabled={state.submitting || isCreditBlockedWithoutOverride}
+          title={
+            isCreditBlockedWithoutOverride
+              ? "Blocked by customer credit policy. Provide a Manager/Admin credit override to create this Sales Order."
+              : undefined
+          }
+        >
+          {state.submitting ? "Creating..." : "Create Sales Order"}
+        </button>
+      )
+    }
+
     if (state.takingAmount > 0) {
       return (
         <button className="primary-action" type="submit" disabled={state.submitting}>
@@ -360,7 +379,9 @@ export function SalesOrderForm(props: SalesOrderFormProps) {
       </div>
 
       <p className="hero-text so-take-now-hint login-form-full-span">
-        Set how many {isBattery ? "batteries" : "tyres"} the customer takes now. The rest are saved as Later for a future collection.
+        {isFromInquiry
+          ? `Creating Sales Order from Inquiry. Available stock is reserved (or a PO is raised for any shortfall); deliveries and payments are recorded from the Sales Order Details page.`
+          : `Set how many ${isBattery ? "batteries" : "tyres"} the customer takes now. The rest are saved as Later for a future collection.`}
       </p>
 
       <div className="table-scroll table-scroll-wide login-form-full-span so-order-lines-scroll">
@@ -371,7 +392,7 @@ export function SalesOrderForm(props: SalesOrderFormProps) {
               <th>MRP (With VAT)</th>
               <th>Discount (%)</th>
               <th>Qty</th>
-              <th>Take Now</th>
+              {!isFromInquiry && <th>Take Now</th>}
               <th>Need To Order Qty</th>
               <th>Line Total</th>
               <th>Actions</th>
@@ -407,47 +428,73 @@ export function SalesOrderForm(props: SalesOrderFormProps) {
                     </span>
                   </td>
                   <td className="so-discount-cell">
-                    <div className="qty-input-container qty-input-stacked so-discount-container">
-                      <input
-                        className={`text-input ${
-                          line.MaxDiscount !== null && line.Discount > line.MaxDiscount
-                            ? "discount-input-exceeded"
-                            : ""
-                        }`}
-                        type="text"
-                        inputMode="decimal"
-                        value={line.Discount}
-                        onChange={(event) => handleLineDiscountChange(line, event.target.value)}
-                        disabled={state.submitting}
-                        placeholder={line.MaxDiscount !== null ? `Max ${line.MaxDiscount}%` : undefined}
-                      />
-                      <span className="qty-label-row so-discount-label-row">
-                        <span
-                          className="qty-available-label"
-                          title={`Current discount amount: ${calculateDiscountAmount(line).toFixed(2)}`}
-                        >
-                          Amt: {calculateDiscountAmount(line).toFixed(2)}
-                        </span>
-                        <span
-                          className={`qty-available-label so-max-discount-label ${
-                            line.MaxDiscount !== null && line.Discount > line.MaxDiscount
-                              ? "error-text font-medium"
-                              : ""
-                          }`}
-                          title={
-                            line.MaxDiscount !== null
-                              ? `Maximum discount allowed for this item: ${line.MaxDiscount}% (${(
-                                  calculateUnitMaxDiscountAmount(line) ?? 0
-                                ).toFixed(2)}/unit, Total: ${(
-                                  calculateMaxDiscountAmount(line) ?? 0
-                                ).toFixed(2)})`
-                              : "No maximum discount set for this item"
-                          }
-                        >
-                          Max: {line.MaxDiscount !== null ? `${line.MaxDiscount}%` : "-"}
-                        </span>
-                      </span>
-                    </div>
+                    {(() => {
+                      const approvedCap = line.ApprovedInquiryDiscount ?? null
+                      const hasPreApprovedCap =
+                        approvedCap !== null &&
+                        (line.MaxDiscount === null || approvedCap > line.MaxDiscount)
+                      const effectiveMax = hasPreApprovedCap
+                        ? Math.max(line.MaxDiscount ?? 0, approvedCap)
+                        : line.MaxDiscount
+                      const isExceeded = effectiveMax !== null && line.Discount > effectiveMax
+
+                      return (
+                        <div className="qty-input-container qty-input-stacked so-discount-container">
+                          <input
+                            className={`text-input ${
+                              isExceeded ? "discount-input-exceeded" : ""
+                            }`}
+                            type="text"
+                            inputMode="decimal"
+                            value={line.Discount}
+                            onChange={(event) => handleLineDiscountChange(line, event.target.value)}
+                            disabled={state.submitting}
+                            placeholder={
+                              effectiveMax !== null ? `Max ${effectiveMax}%` : undefined
+                            }
+                          />
+                          <span className="qty-label-row so-discount-label-row">
+                            <span
+                              className="qty-available-label"
+                              title={`Current discount amount: ${calculateDiscountAmount(line).toFixed(2)}`}
+                            >
+                              Amt: {calculateDiscountAmount(line).toFixed(2)}
+                            </span>
+                            {hasPreApprovedCap ? (
+                              <span
+                                className={`qty-available-label ${
+                                  isExceeded
+                                    ? "error-text font-medium"
+                                    : "so-approved-discount-label"
+                                }`}
+                                title={`Pre-approved on linked Inquiry up to ${approvedCap}% (Standard product max: ${
+                                  line.MaxDiscount !== null ? `${line.MaxDiscount}%` : "-"
+                                })`}
+                              >
+                                Approved: {approvedCap}%
+                              </span>
+                            ) : (
+                              <span
+                                className={`qty-available-label so-max-discount-label ${
+                                  isExceeded ? "error-text font-medium" : ""
+                                }`}
+                                title={
+                                  line.MaxDiscount !== null
+                                    ? `Maximum discount allowed for this item: ${line.MaxDiscount}% (${(
+                                        calculateUnitMaxDiscountAmount(line) ?? 0
+                                      ).toFixed(2)}/unit, Total: ${(
+                                        calculateMaxDiscountAmount(line) ?? 0
+                                      ).toFixed(2)})`
+                                    : "No maximum discount set for this item"
+                                }
+                              >
+                                Max: {line.MaxDiscount !== null ? `${line.MaxDiscount}%` : "-"}
+                              </span>
+                            )}
+                          </span>
+                        </div>
+                      )
+                    })()}
                   </td>
                   <td>
                     <div className="qty-input-container qty-input-stacked">
@@ -482,6 +529,7 @@ export function SalesOrderForm(props: SalesOrderFormProps) {
                       </span>
                     </div>
                   </td>
+                  {!isFromInquiry && (
                   <td>
                     <div className="qty-input-container qty-input-stacked take-now-cell">
                       <div className="take-now-input-row">
@@ -520,6 +568,7 @@ export function SalesOrderForm(props: SalesOrderFormProps) {
                       </span>
                     </div>
                   </td>
+                  )}
                   <td>
                     <span className="table-count">{line.NeedToOrderQty}</span>
                   </td>
@@ -561,6 +610,7 @@ export function SalesOrderForm(props: SalesOrderFormProps) {
         </button>
       </div>
 
+      {!isFromInquiry && (
       <section className="login-form-full-span so-taking-now-section">
         <div className="table-panel-header so-taking-now-header">
           <div>
@@ -631,6 +681,7 @@ export function SalesOrderForm(props: SalesOrderFormProps) {
             : `No ${isBattery ? "batteries" : "tyres"} are being taken today. You can record an advance deposit using 'Pay Advance & Create SO' or save without payment.`}
         </p>
       </section>
+      )}
 
       <div className="table-panel-header login-form-full-span">
         <div>

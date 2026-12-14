@@ -66,6 +66,9 @@ export default function SuppliersListPage() {
           <SuppliersTable
             suppliers={suppliers}
             deletingSupplierId={deletingSupplierId}
+            onStatement={(supplier) =>
+              navigate(`/master-data/suppliers/${supplier.SupplierID}/statement`)
+            }
             onEdit={(supplier) => navigate(`${supplier.SupplierID}/edit`)}
             onDelete={(supplier) =>
               void handleDeleteSupplier(supplier)

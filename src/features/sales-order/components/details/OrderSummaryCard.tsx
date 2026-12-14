@@ -123,14 +123,25 @@ export function OrderSummaryCard({ order, showCompleteSalesOrder, deliveryProgre
             </span>
           </div>
         )}
-        {showCompleteSalesOrder && (
+        {showCompleteSalesOrder ? (
           <div className="detail-card-row">
             <span className="detail-card-key">Order Fulfillment</span>
             <span className="detail-card-val">
               <StatusBadge label="Ready for Completion" tone="arrived" />
             </span>
           </div>
-        )}
+        ) : (order.LinkedInquiries?.length ?? 0) > 0 &&
+          order.IsCompleted !== 1 &&
+          order.IsPaymentCompleted === 1 &&
+          (order.PO?.IsPOArrived ?? true) &&
+          !deliveryProgress?.IsFullyDelivered ? (
+          <div className="detail-card-row">
+            <span className="detail-card-key">Order Fulfillment</span>
+            <span className="detail-card-val">
+              <StatusBadge label="Awaiting Delivery Completion" tone="pending" />
+            </span>
+          </div>
+        ) : null}
       </div>
     </div>
   )

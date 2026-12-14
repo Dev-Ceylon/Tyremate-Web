@@ -1,20 +1,42 @@
 import { useMemo } from "react"
+import { AlertTriangle } from "lucide-react"
 import type { CustomerRecord } from "../../master-data/customers/models/customer"
 import { CustomerCreditBanner } from "../../master-data/customers/components/CustomerCreditBanner"
 import { useCustomerCreditEvaluation } from "../../master-data/customers/hooks/useCustomerCreditEvaluation"
 import type { TyreRecord } from "../../master-data/tyres/models/tyre"
 import type { BatteryRecord } from "../../master-data/batteries/models/battery"
-import type { InquiryLineForm } from "../hooks/useInquiryForm"
+import type {
+  InquiryDiscountViolationPreview,
+  InquiryLineForm,
+} from "../hooks/useInquiryForm"
 import type { InquiryCategory } from "../models/inquiry"
 import { WalkinCustomerFields } from "../../../shared/walkinCustomer/ui/WalkinCustomerFields"
 import { formatTyreLabel } from "../../../shared/tyre/models/tyreDisplay"
 import { StatusBadge } from "../../../shared/ui/StatusBadge"
 import { TyreIcon, BatteryIcon } from "../../../shared/ui/icons"
 import PermissionGate from "../../../shared/components/PermissionGate"
+import { parseLineDiscountOverride } from "../../sales-order/utils/salesOrderCalculations"
 import type {
   WalkinCustomerFieldErrors,
   WalkinCustomerForm,
 } from "../../../shared/walkinCustomer/models/walkinCustomer"
+
+const getLineDiscountBasePrice = (line: InquiryLineForm): number =>
+  Math.max(0, Number(line.Price) > 0 ? Number(line.Price) : Number(line.MRP_WithVAT) || 0)
+
+const calculateInquiryDiscountAmount = (line: InquiryLineForm): number =>
+  (getLineDiscountBasePrice(line) * Math.max(0, Number(line.Qty) || 0) * Math.max(0, Number(line.Discount) || 0)) / 100
+
+const calculateInquiryUnitMaxDiscountAmount = (line: InquiryLineForm): number | null => {
+  if (line.MaxDiscount == null || Number.isNaN(Number(line.MaxDiscount))) return null
+  return (getLineDiscountBasePrice(line) * Math.max(0, Number(line.MaxDiscount))) / 100
+}
+
+const calculateInquiryMaxDiscountAmount = (line: InquiryLineForm): number | null => {
+  const unitMax = calculateInquiryUnitMaxDiscountAmount(line)
+  if (unitMax === null) return null
+  return unitMax * Math.max(0, Number(line.Qty) || 0)
+}
 
 type InquiryFormProps = {
   state: {
@@ -35,7 +57,9 @@ type InquiryFormProps = {
     loadingTyres?: boolean
     loadingBatteries?: boolean
     submitting: boolean
+    totalAmount?: number
     walkinCustomerErrors: WalkinCustomerFieldErrors
+    discountViolations?: InquiryDiscountViolationPreview[]
   }
   actions: {
     onChangeDate: (val: string) => void
@@ -67,6 +91,16 @@ export function InquiryForm({ state, actions }: InquiryFormProps) {
     : Boolean(state.initializing || state.loadingTyres)
   const availableByTyreId = new Map(state.tyres.map((t) => [t.Id, t.AvailableQuantity ?? 0]))
   const availableByBatteryId = new Map(state.batteries.map((b) => [b.Id, b.AvailableQuantity ?? 0]))
+  const discountViolations = state.discountViolations ?? []
+
+  const handleLineDiscountChange = (line: InquiryLineForm, raw: string) => {
+    if (raw === "") {
+      actions.onChangeLineDiscount(line.RowId, 0)
+      return
+    }
+    const val = parseLineDiscountOverride(raw)
+    if (val !== null) actions.onChangeLineDiscount(line.RowId, val)
+  }
 
   const estimatedTotal = useMemo(
     () =>
@@ -76,6 +110,7 @@ export function InquiryForm({ state, actions }: InquiryFormProps) {
       }, 0),
     [state.lines],
   )
+  const inquiryTotal = state.totalAmount ?? estimatedTotal
 
   const {
     evaluation: creditEvaluation,
@@ -219,6 +254,7 @@ export function InquiryForm({ state, actions }: InquiryFormProps) {
               <th>Qty</th>
               <th className="text-right">On Hand</th>
               <th className="text-right">To Order</th>
+              <th className="text-right">Line Total</th>
               <th>Actions</th>
             </tr>
           </thead>
@@ -228,6 +264,10 @@ export function InquiryForm({ state, actions }: InquiryFormProps) {
                 ? line.BatteryID === "" || !line.BatteryID ? null : availableByBatteryId.get(Number(line.BatteryID)) ?? 0
                 : line.TyreID === "" || !line.TyreID ? null : availableByTyreId.get(Number(line.TyreID)) ?? 0
               const toOrder = stock === null ? null : Math.max(line.Qty - stock, 0)
+              const lineTotal = Math.max(
+                0,
+                (Number(line.Price) || 0) * (Number(line.Qty) || 0) * (1 - (Number(line.Discount) || 0) / 100),
+              )
 
               return (
                 <tr key={line.RowId} className="inq-item-row">
@@ -292,16 +332,49 @@ export function InquiryForm({ state, actions }: InquiryFormProps) {
                       disabled={state.submitting}
                     />
                   </td>
-                  <td className="inq-cell inq-discount-cell">
+                  <td className="inq-cell inq-discount-cell so-discount-cell">
                     <span className="inq-cell-label">Disc %</span>
-                    <input
-                      className="text-input inq-num-input"
-                      type="text"
-                      inputMode="decimal"
-                      value={line.Discount}
-                      onChange={(e) => actions.onChangeLineDiscount(line.RowId, e.target.value === "" ? 0 : Number(e.target.value))}
-                      disabled={state.submitting}
-                    />
+                    <div className="qty-input-container qty-input-stacked so-discount-container">
+                      <input
+                        className={`text-input inq-num-input ${
+                          line.MaxDiscount !== null && line.Discount > line.MaxDiscount
+                            ? "discount-input-exceeded"
+                            : ""
+                        }`}
+                        type="text"
+                        inputMode="decimal"
+                        value={line.Discount}
+                        onChange={(e) => handleLineDiscountChange(line, e.target.value)}
+                        disabled={state.submitting}
+                        placeholder={line.MaxDiscount !== null ? `Max ${line.MaxDiscount}%` : undefined}
+                      />
+                      <span className="qty-label-row so-discount-label-row">
+                        <span
+                          className="qty-available-label"
+                          title={`Current discount amount: ${calculateInquiryDiscountAmount(line).toFixed(2)}`}
+                        >
+                          Amt: {calculateInquiryDiscountAmount(line).toFixed(2)}
+                        </span>
+                        <span
+                          className={`qty-available-label so-max-discount-label ${
+                            line.MaxDiscount !== null && line.Discount > line.MaxDiscount
+                              ? "error-text font-medium"
+                              : ""
+                          }`}
+                          title={
+                            line.MaxDiscount !== null
+                              ? `Maximum discount allowed for this item: ${line.MaxDiscount}% (${(
+                                  calculateInquiryUnitMaxDiscountAmount(line) ?? 0
+                                ).toFixed(2)}/unit, Total: ${(
+                                  calculateInquiryMaxDiscountAmount(line) ?? 0
+                                ).toFixed(2)})`
+                              : "No maximum discount set for this item"
+                          }
+                        >
+                          Max: {line.MaxDiscount !== null ? `${line.MaxDiscount}%` : "-"}
+                        </span>
+                      </span>
+                    </div>
                   </td>
                   <td className="inq-cell inq-qty-cell">
                     <span className="inq-cell-label">Qty</span>
@@ -327,6 +400,10 @@ export function InquiryForm({ state, actions }: InquiryFormProps) {
                         <StatusBadge label={toOrder.toString()} tone={toOrder <= 0 ? "completed" : "pending"} />
                       )}
                     </span>
+                  </td>
+                  <td className="inq-cell inq-line-total-cell text-right">
+                    <span className="inq-cell-label">Line Total</span>
+                    <span className="inq-cell-value table-count">{lineTotal.toFixed(2)}</span>
                   </td>
                   <td className="inq-cell inq-action-cell">
                     <button
@@ -381,6 +458,40 @@ export function InquiryForm({ state, actions }: InquiryFormProps) {
           disabled={state.submitting}
         />
       </label>
+
+      {discountViolations.length > 0 && (
+        <div
+          className="inq-discount-violation-banner login-form-full-span"
+          role="alert"
+          aria-live="polite"
+        >
+          <div className="inq-discount-violation-header">
+            <AlertTriangle size={16} aria-hidden="true" />
+            <strong>
+              Discount Policy Deviation Detected ({discountViolations.length}{" "}
+              {discountViolations.length === 1 ? "line" : "lines"})
+            </strong>
+          </div>
+          <p className="inq-discount-violation-desc">
+            You can still save this inquiry, and an Over Max Discount (OVMAX) policy deviation will be logged for Admin / Manager review:
+          </p>
+          <ul className="inq-discount-violation-list">
+            {discountViolations.map((v) => (
+              <li key={v.RowId}>
+                <strong>Line {v.RowIndex} ({v.ItemLabel}):</strong> Applied {v.AppliedDiscount}% vs Max{" "}
+                {v.MaxDiscount}% <span className="error-text font-medium">(+{v.DiscountExcess}% excess)</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <div className="table-panel-header login-form-full-span">
+        <div>
+          <p className="hero-text">Inquiry Total</p>
+          <h3>{inquiryTotal.toFixed(2)}</h3>
+        </div>
+      </div>
 
       <div className="header-actions login-form-full-span">
         <button type="button" className="secondary-action" onClick={actions.onCancel} disabled={state.submitting}>

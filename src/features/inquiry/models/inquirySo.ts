@@ -10,6 +10,12 @@ export interface LinkedSoRecord {
   CustomerCode?: string | null
   TotalSale?: number
   TotalDiscount?: number
+  OrderedQty?: number
+  DeliveryCount?: number
+  PendingDeliveryCount?: number
+  CompletedDeliveryCount?: number
+  DeliveredQty?: number
+  IsReadyToDeliver?: number
 }
 
 export interface SoLinkedInquiryRecord {

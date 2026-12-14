@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react"
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react"
 import type { CustomerRecord } from "../../master-data/customers/models/customer"
 import type { TyreRecord } from "../../master-data/tyres/models/tyre"
 import type { BatteryRecord } from "../../master-data/batteries/models/battery"
@@ -19,8 +19,19 @@ export type InquiryLineForm = {
   TyreID?: number | ""
   BatteryID?: number | ""
   Price: number
+  MRP_WithVAT: number
   Discount: number
+  MaxDiscount: number | null
   Qty: number
+}
+
+export type InquiryDiscountViolationPreview = {
+  RowId: number
+  RowIndex: number
+  ItemLabel: string
+  AppliedDiscount: number
+  MaxDiscount: number
+  DiscountExcess: number
 }
 
 type InquiryFormState = {
@@ -32,8 +43,12 @@ type InquiryFormState = {
   Notes: string
 }
 
+export type InquiryCreateSuccessInfo = {
+  discountViolationCount: number
+}
+
 type UseInquiryFormOptions = {
-  onSuccess?: () => void
+  onSuccess?: (info: InquiryCreateSuccessInfo) => void
   onError?: (message: string) => void
   initialCategory?: InquiryCategory
 }
@@ -42,7 +57,9 @@ const createEmptyLine = (category: InquiryCategory = "tyre", itemId: number | ""
   RowId: Date.now() + Math.floor(Math.random() * 1000),
   ...(category === "battery" ? { BatteryID: itemId, TyreID: "" } : { TyreID: itemId, BatteryID: "" }),
   Price: 0,
+  MRP_WithVAT: 0,
   Discount: 0,
+  MaxDiscount: null,
   Qty: 1,
 })
 
@@ -127,6 +144,11 @@ export function useInquiryForm(options?: UseInquiryFormOptions) {
   const setLineTyre = useCallback((rowId: number, tyreId: number | "") => {
     const selectedTyre = tyreId === "" ? null : tyres.find((t) => t.Id === tyreId) ?? null
     const sellingPrice = Number(selectedTyre?.ActualSellingPrice ?? 0) || 0
+    const mrpWithVat = Number(selectedTyre?.MRP_WithVAT ?? 0) || 0
+    const maxDiscount =
+      selectedTyre?.DiscountOffered !== null && selectedTyre?.DiscountOffered !== undefined
+        ? Number(selectedTyre.DiscountOffered)
+        : null
 
     setLines((prev) =>
       prev.map((l) =>
@@ -136,6 +158,8 @@ export function useInquiryForm(options?: UseInquiryFormOptions) {
               TyreID: tyreId,
               BatteryID: "",
               Price: sellingPrice,
+              MRP_WithVAT: mrpWithVat,
+              MaxDiscount: maxDiscount,
             }
           : l,
       ),
@@ -145,6 +169,11 @@ export function useInquiryForm(options?: UseInquiryFormOptions) {
   const setLineBattery = useCallback((rowId: number, batteryId: number | "") => {
     const selectedBattery = batteryId === "" ? null : batteries.find((b) => b.Id === batteryId) ?? null
     const sellingPrice = Number(selectedBattery?.ActualSellingPrice ?? selectedBattery?.MRP_WithoutVAT ?? 0) || 0
+    const mrpWithVat = Number(selectedBattery?.MRP_WithVAT ?? 0) || 0
+    const maxDiscount =
+      selectedBattery?.DiscountOffered !== null && selectedBattery?.DiscountOffered !== undefined
+        ? Number(selectedBattery.DiscountOffered)
+        : null
 
     setLines((prev) =>
       prev.map((l) =>
@@ -154,6 +183,8 @@ export function useInquiryForm(options?: UseInquiryFormOptions) {
               BatteryID: batteryId,
               TyreID: "",
               Price: sellingPrice,
+              MRP_WithVAT: mrpWithVat,
+              MaxDiscount: maxDiscount,
             }
           : l,
       ),
@@ -218,6 +249,51 @@ export function useInquiryForm(options?: UseInquiryFormOptions) {
     }
   }, [formData, lines])
 
+  const totalAmount = useMemo(
+    () =>
+      lines.reduce((sum, line) => {
+        const lineAmount =
+          (Number(line.Price) || 0) *
+          (Number(line.Qty) || 0) *
+          (1 - (Number(line.Discount) || 0) / 100)
+        return sum + Math.max(0, lineAmount)
+      }, 0),
+    [lines],
+  )
+
+  const discountViolations = useMemo<InquiryDiscountViolationPreview[]>(() => {
+    const isBattery = formData.Category === "battery"
+    const result: InquiryDiscountViolationPreview[] = []
+
+    lines.forEach((line, index) => {
+      if (line.MaxDiscount === null || line.Discount <= line.MaxDiscount) return
+
+      let itemLabel = `Line ${index + 1}`
+      if (isBattery && line.BatteryID) {
+        const battery = batteries.find((b) => b.Id === Number(line.BatteryID))
+        if (battery) {
+          itemLabel = `${battery.Brand || "NA"} ${battery.Model || "NA"}`
+        }
+      } else if (!isBattery && line.TyreID) {
+        const tyre = tyres.find((t) => t.Id === Number(line.TyreID))
+        if (tyre) {
+          itemLabel = `${tyre.Brand || "NA"} / ${tyre.Size || "NA"}`
+        }
+      }
+
+      result.push({
+        RowId: line.RowId,
+        RowIndex: index + 1,
+        ItemLabel: itemLabel,
+        AppliedDiscount: line.Discount,
+        MaxDiscount: line.MaxDiscount,
+        DiscountExcess: Math.round((line.Discount - line.MaxDiscount) * 100) / 100,
+      })
+    })
+
+    return result
+  }, [formData.Category, lines, tyres, batteries])
+
   const handleSubmit = useCallback(async (event: FormEvent) => {
     event.preventDefault()
     setSubmitting(true)
@@ -227,6 +303,7 @@ export function useInquiryForm(options?: UseInquiryFormOptions) {
       validate()
 
       const isWalkin = formData.CustomerMode === "walkin"
+      const discountViolationCount = discountViolations.length
 
       if (formData.Category === "battery") {
         await inquiryService.createInquiry({
@@ -264,7 +341,7 @@ export function useInquiryForm(options?: UseInquiryFormOptions) {
         })
       }
 
-      onSuccess?.()
+      onSuccess?.({ discountViolationCount })
       setFormData(createInitialState(formData.Category))
       setWalkinCustomerErrors({})
       setLines([createEmptyLine(formData.Category)])
@@ -275,7 +352,7 @@ export function useInquiryForm(options?: UseInquiryFormOptions) {
     } finally {
       setSubmitting(false)
     }
-  }, [formData, lines, validate, onSuccess, onError])
+  }, [formData, lines, discountViolations.length, validate, onSuccess, onError])
 
   const reloadCustomers = async () => {
     setLoadingCustomers(true)
@@ -319,7 +396,9 @@ export function useInquiryForm(options?: UseInquiryFormOptions) {
     loadingBatteries,
     submitting,
     error,
+    totalAmount,
     walkinCustomerErrors,
+    discountViolations,
     updateField,
     changeCategory,
     addLine,
@@ -335,13 +414,49 @@ export function useInquiryForm(options?: UseInquiryFormOptions) {
     selectCustomer: (id: number) => updateField("CustomerID", id),
     selectTyreForInquiry: (tyreId: number) => {
       const firstEmpty = lines.findIndex((l) => l.TyreID === "")
-      if (firstEmpty >= 0) setLineTyre(lines[firstEmpty].RowId, tyreId)
-      else setLines((prev) => [...prev, createEmptyLine("tyre", tyreId)])
+      if (firstEmpty >= 0) {
+        setLineTyre(lines[firstEmpty].RowId, tyreId)
+      } else {
+        const selectedTyre = tyres.find((t) => t.Id === tyreId) ?? null
+        const sellingPrice = Number(selectedTyre?.ActualSellingPrice ?? 0) || 0
+        const mrpWithVat = Number(selectedTyre?.MRP_WithVAT ?? 0) || 0
+        const maxDiscount =
+          selectedTyre?.DiscountOffered !== null && selectedTyre?.DiscountOffered !== undefined
+            ? Number(selectedTyre.DiscountOffered)
+            : null
+        setLines((prev) => [
+          ...prev,
+          {
+            ...createEmptyLine("tyre", tyreId),
+            Price: sellingPrice,
+            MRP_WithVAT: mrpWithVat,
+            MaxDiscount: maxDiscount,
+          },
+        ])
+      }
     },
     selectBatteryForInquiry: (batteryId: number) => {
       const firstEmpty = lines.findIndex((l) => !l.BatteryID)
-      if (firstEmpty >= 0) setLineBattery(lines[firstEmpty].RowId, batteryId)
-      else setLines((prev) => [...prev, createEmptyLine("battery", batteryId)])
+      if (firstEmpty >= 0) {
+        setLineBattery(lines[firstEmpty].RowId, batteryId)
+      } else {
+        const selectedBattery = batteries.find((b) => b.Id === batteryId) ?? null
+        const sellingPrice = Number(selectedBattery?.ActualSellingPrice ?? selectedBattery?.MRP_WithoutVAT ?? 0) || 0
+        const mrpWithVat = Number(selectedBattery?.MRP_WithVAT ?? 0) || 0
+        const maxDiscount =
+          selectedBattery?.DiscountOffered !== null && selectedBattery?.DiscountOffered !== undefined
+            ? Number(selectedBattery.DiscountOffered)
+            : null
+        setLines((prev) => [
+          ...prev,
+          {
+            ...createEmptyLine("battery", batteryId),
+            Price: sellingPrice,
+            MRP_WithVAT: mrpWithVat,
+            MaxDiscount: maxDiscount,
+          },
+        ])
+      }
     },
     handleSubmit,
   }

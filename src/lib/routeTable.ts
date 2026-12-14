@@ -13,6 +13,7 @@ export interface DynamicRoute {
 
 export const DYNAMIC_ROUTES: DynamicRoute[] = [
   { pattern: "/master-data/suppliers/:supplierId/edit", page: "/master-data/suppliers/edit" },
+  { pattern: "/master-data/suppliers/:supplierId/statement", page: "/master-data/suppliers/statement" },
   { pattern: "/master-data/contractors/:contractorId/edit", page: "/master-data/contractors/edit" },
   { pattern: "/master-data/customers/:customerId/edit", page: "/master-data/customers/edit" },
   { pattern: "/master-data/customers/:customerId/statement", page: "/master-data/customers/statement" },
@@ -36,6 +37,9 @@ export const DYNAMIC_ROUTES: DynamicRoute[] = [
   { pattern: "/deviations/:violationId", page: "/deviations/view" },
   { pattern: "/violations/:violationId", page: "/violations/view" },
   { pattern: "/invoices/:invoiceId", page: "/invoices/view" },
+  { pattern: "/stock-transfers/:transferId", page: "/stock-transfers/view" },
+  { pattern: "/stock-adjustments/:adjustmentId", page: "/stock-adjustments/view" },
+  { pattern: "/supplier-payables/bills/:billId", page: "/supplier-payables/bills/view" },
   {
     pattern: "/storage-manager/tyres/locations/:locationId/branches/:branchId",
     page: "/storage-manager/tyres/location",
@@ -106,6 +110,14 @@ export const STATIC_PAGES = new Set<string>([
   "/storage-manager/consumables",
   "/storage-manager/batteries",
   "/stock-snapshot",
+  "/stock-transfers",
+  "/stock-transfers/new",
+  "/stock-adjustments",
+  "/stock-adjustments/new",
+  "/supplier-payables/bills",
+  "/supplier-payables/bills/new",
+  "/supplier-payables/payments",
+  "/supplier-payables/payments/new",
   "/used-tyres",
   "/opex",
   "/other-payment",
@@ -122,6 +134,7 @@ export const STATIC_PAGES = new Set<string>([
   "/reports/cash-flow",
   "/reports/batteries",
   "/reports/ar-aging",
+  "/reports/ap-aging",
   "/sales-targets",
   "/my-targets",
 ])

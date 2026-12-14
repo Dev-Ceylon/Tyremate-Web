@@ -39,10 +39,12 @@ function formatMoney(value: number) {
 export function useSalesOrderCreateWorkflow({
   lines,
   totalAmount,
+  isFromInquiry = false,
   submitOrder,
 }: {
   lines: SalesOrderLineForm[]
   totalAmount: number
+  isFromInquiry?: boolean
   submitOrder: SubmitOrder
 }) {
   const navigate = useNavigate()
@@ -58,12 +60,15 @@ export function useSalesOrderCreateWorkflow({
   const [isIssuingOverride, setIsIssuingOverride] = useState(false)
 
   const takingAmount = useMemo(
-    () => lines.reduce((sum, line) => sum + line.Price * line.TakeNowQty * (1 - line.Discount / 100), 0),
-    [lines],
+    () =>
+      isFromInquiry
+        ? 0
+        : lines.reduce((sum, line) => sum + line.Price * line.TakeNowQty * (1 - line.Discount / 100), 0),
+    [isFromInquiry, lines],
   )
   const roundedTakingAmount = Math.round((takingAmount + Number.EPSILON) * 100) / 100
   const roundedTotalAmount = Math.round((totalAmount + Number.EPSILON) * 100) / 100
-  const hasTakingNow = lines.some((line) => line.TakeNowQty > 0)
+  const hasTakingNow = !isFromInquiry && lines.some((line) => line.TakeNowQty > 0)
   const paymentTargetAmount = hasTakingNow ? roundedTakingAmount : roundedTotalAmount
 
   const handleCreatedOrder = useCallback((soId: number, invoiceId?: number, paymentRecorded = false) => {
@@ -80,12 +85,21 @@ export function useSalesOrderCreateWorkflow({
           : "The taken tyres were invoiced."
         : paymentRecorded
           ? "The sales order was saved and advance payment was recorded. Customer receipt is available in the order details."
-          : "The sales order was saved successfully.",
+          : isFromInquiry
+            ? "Sales order created from inquiry. Record deliveries and payments from the order details page."
+            : "The sales order was saved successfully.",
     })
     navigate(`/sales-orders/${soId}`)
-  }, [navigate, showToast])
+  }, [isFromInquiry, navigate, showToast])
 
   const createOrderAndInvoice = useCallback(async (payment?: SalesOrderPaymentInput): Promise<boolean> => {
+    if (isFromInquiry) {
+      const result = await submitOrder()
+      if (!result) return false
+      handleCreatedOrder(result.so.SoID)
+      return true
+    }
+
     const upfrontPaymentAmount = hasTakingNow && payment ? computeSettledUpfrontAmount(payment) : undefined
     const result = await submitOrder(
       !hasTakingNow ? payment : undefined,
@@ -132,17 +146,17 @@ export function useSalesOrderCreateWorkflow({
       navigate(`/sales-orders/${result.so.SoID}`)
     }
     return true
-  }, [handleCreatedOrder, hasTakingNow, navigate, showToast, submitOrder])
+  }, [handleCreatedOrder, hasTakingNow, isFromInquiry, navigate, showToast, submitOrder])
 
   const handleFormSubmit = useCallback((event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (hasTakingNow) {
+    if (!isFromInquiry && hasTakingNow) {
       if (roundedTakingAmount > 0) setIsPaymentTypeModalOpen(true)
       else void createOrderAndInvoice()
     } else {
       void createOrderAndInvoice()
     }
-  }, [createOrderAndInvoice, hasTakingNow, roundedTakingAmount])
+  }, [createOrderAndInvoice, hasTakingNow, isFromInquiry, roundedTakingAmount])
 
   const handleOpenAdvancePaymentModal = useCallback(() => {
     setIsPaymentTypeModalOpen(true)

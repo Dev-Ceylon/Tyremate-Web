@@ -7,9 +7,11 @@ import { useAuthorization } from "../../../shared/hooks/auth/useAuthorization"
 import PermissionGate from "../../../shared/components/PermissionGate"
 import { LoadingState } from "../../../shared/ui/progress"
 import type { InquiryCategory } from "../models/inquiry"
+import { getInquiryDeliveryReadiness } from "../utils/inquiryDeliveryStatus"
 
 export type InquiryConversionFilter = "all" | "converted" | "unconverted"
-export type InquiryStatusFilter = "all" | "approved" | "draft" | "completed"
+export type InquiryStatusFilter = "all" | "pending" | "completed"
+export type InquiryDeliveryFilter = "all" | "ready" | "not_ready" | "delivered"
 
 export default function InquiryListPage() {
   const navigate = useNavigate()
@@ -19,6 +21,7 @@ export default function InquiryListPage() {
   const [categoryFilter, setCategoryFilter] = useState<"all" | InquiryCategory>("all")
   const [conversionFilter, setConversionFilter] = useState<InquiryConversionFilter>("all")
   const [statusFilter, setStatusFilter] = useState<InquiryStatusFilter>("all")
+  const [deliveryFilter, setDeliveryFilter] = useState<InquiryDeliveryFilter>("all")
   const [dateFilter, setDateFilter] = useState("")
   const [searchQuery, setSearchQuery] = useState("")
 
@@ -53,13 +56,19 @@ export default function InquiryListPage() {
       // 3. Status Filter
       if (statusFilter === "completed") {
         if (Number(inquiry.IsCompleted) !== 1) return false
-      } else if (statusFilter === "approved") {
-        if (Number(inquiry.IsAdminApproved) !== 1 || Number(inquiry.IsCompleted) === 1) return false
-      } else if (statusFilter === "draft") {
-        if (Number(inquiry.IsAdminApproved) === 1 || Number(inquiry.IsCompleted) === 1) return false
+      } else if (statusFilter === "pending") {
+        if (Number(inquiry.IsCompleted) === 1) return false
       }
 
-      // 4. Date Filter
+      // 4. Delivery Readiness Filter
+      if (deliveryFilter !== "all") {
+        const readiness = getInquiryDeliveryReadiness(inquiry)
+        if (deliveryFilter === "ready" && !readiness.isReady) return false
+        if (deliveryFilter === "delivered" && !readiness.isDelivered) return false
+        if (deliveryFilter === "not_ready" && (readiness.isReady || readiness.isDelivered)) return false
+      }
+
+      // 5. Date Filter
       if (dateFilter) {
         if (inquiry.Date !== dateFilter && !inquiry.Date?.startsWith(dateFilter)) {
           return false
@@ -100,9 +109,13 @@ export default function InquiryListPage() {
           isWalkin,
           customerIdStr,
           inquiry.Notes,
-          inquiry.IsCompleted ? "completed closed" : "",
-          inquiry.IsAdminApproved ? "approved" : "draft pending",
+          inquiry.IsCompleted ? "completed closed" : "pending open",
           inquiry.ConvertedSOID ? "converted has so" : "open unconverted not converted",
+          getInquiryDeliveryReadiness(inquiry).isDelivered
+            ? "all delivered delivered"
+            : getInquiryDeliveryReadiness(inquiry).isReady
+              ? "ready to deliver"
+              : "not ready to deliver no delivery",
           tyreSpecs,
           batterySpecs,
         ]
@@ -115,12 +128,13 @@ export default function InquiryListPage() {
 
       return true
     })
-  }, [inquiries, categoryFilter, conversionFilter, statusFilter, dateFilter, searchQuery])
+  }, [inquiries, categoryFilter, conversionFilter, statusFilter, deliveryFilter, dateFilter, searchQuery])
 
   const isFiltering =
     categoryFilter !== "all" ||
     conversionFilter !== "all" ||
     statusFilter !== "all" ||
+    deliveryFilter !== "all" ||
     Boolean(dateFilter) ||
     Boolean(searchQuery.trim())
 
@@ -128,6 +142,7 @@ export default function InquiryListPage() {
     setCategoryFilter("all")
     setConversionFilter("all")
     setStatusFilter("all")
+    setDeliveryFilter("all")
     setDateFilter("")
     setSearchQuery("")
   }
@@ -142,7 +157,7 @@ export default function InquiryListPage() {
         <div>
           <p className="eyebrow">Sales</p>
           <h1>Inquiry Management</h1>
-          <p className="hero-text">View and manage customer inquiries, track approval status, and convert to sales orders.</p>
+          <p className="hero-text">View and manage customer inquiries, track delivery readiness, and convert to sales orders.</p>
         </div>
         <div className="header-actions">
           <PermissionGate permission="inquiry.create">
@@ -194,9 +209,25 @@ export default function InquiryListPage() {
               onChange={(e) => setStatusFilter(e.target.value as InquiryStatusFilter)}
             >
               <option value="all">All Statuses</option>
+              <option value="pending">Pending</option>
               <option value="completed">Completed</option>
-              <option value="approved">Approved</option>
-              <option value="draft">Pending</option>
+            </select>
+          </div>
+
+          <div className="table-filter-field">
+            <label className="filter-field-label" htmlFor="inquiry-delivery-filter">
+              Delivery
+            </label>
+            <select
+              id="inquiry-delivery-filter"
+              className="text-input"
+              value={deliveryFilter}
+              onChange={(e) => setDeliveryFilter(e.target.value as InquiryDeliveryFilter)}
+            >
+              <option value="all">All</option>
+              <option value="ready">Ready to Deliver</option>
+              <option value="not_ready">Not Ready to Deliver</option>
+              <option value="delivered">All Delivered</option>
             </select>
           </div>
 

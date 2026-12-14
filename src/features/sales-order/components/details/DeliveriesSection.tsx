@@ -53,6 +53,9 @@ export function DeliveriesSection({
           {progress?.IsFullyDelivered && (
             <span className="status-badge status-completed">Fully Collected</span>
           )}
+          {progress && !progress.IsFullyDelivered && (progress.Totals.PendingDeliveryQty ?? 0) > 0 && (
+            <span className="status-badge status-pending">Pending Completion {progress.Totals.PendingDeliveryQty}</span>
+          )}
           {progress && !progress.IsFullyDelivered && (
             <span className="stat-badge">Remaining {progress.Totals.RemainingToCollect}</span>
           )}
@@ -67,9 +70,9 @@ export function DeliveriesSection({
               className="primary-action table-action"
               onClick={onRecord}
               disabled={disabled || !canRecord}
-              title={canRecord ? "Hand over the remaining tyres" : "Nothing left to collect"}
+              title={canRecord ? "Hand over the remaining items" : "Nothing left to collect"}
             >
-              Record Delivery
+              Make Delivery
             </button>
           )}
         </div>
@@ -101,7 +104,12 @@ export function DeliveriesSection({
                     </span>
                   </td>
                   <td className="text-right">{line.OrderedQty}</td>
-                  <td className="text-right font-bold">{line.DeliveredQty}</td>
+                  <td className="text-right font-bold">
+                    {line.DeliveredQty}
+                    {(line.PendingDeliveryQty ?? 0) > 0 && (
+                      <div className="delivery-readiness-sub">+{line.PendingDeliveryQty} pending</div>
+                    )}
+                  </td>
                   <td className="text-right">
                     {line.RemainingCollectable > 0 ? (
                       <span className="font-bold text-success">{line.RemainingCollectable}</span>
@@ -112,6 +120,10 @@ export function DeliveriesSection({
                   <td className="text-right">
                     {line.IsFullyDelivered ? (
                       <span className="status-badge status-completed">Done</span>
+                    ) : (line.PendingDeliveryQty ?? 0) > 0 &&
+                      line.RemainingCollectable === 0 &&
+                      line.RemainingToCollect === (line.PendingDeliveryQty ?? 0) ? (
+                      <span className="status-badge status-pending">Pending</span>
                     ) : (
                       line.RemainingToCollect
                     )}
@@ -144,14 +156,20 @@ export function DeliveriesSection({
                 <li key={delivery.ID} className="delivery-record">
                   <div className="delivery-record-header">
                     <div className="delivery-record-main">
-                      <span className="delivery-record-title">
-                        {delivery.DeliveryDate}
-                        {delivery.GatePassNo
-                          ? ` - Gate Pass ${delivery.GatePassNo}`
-                          : delivery.GatePass && !delivery.GatePass.CanIssue
-                            ? " - Gate pass withheld"
-                            : ""}
-                      </span>
+                      <div className="delivery-title-row">
+                        <span className="delivery-record-title">
+                          {delivery.DeliveryDate}
+                          {delivery.GatePassNo
+                            ? ` - Gate Pass ${delivery.GatePassNo}`
+                            : delivery.GatePass && !delivery.GatePass.CanIssue
+                              ? " - Gate pass withheld"
+                              : ""}
+                        </span>
+                        <StatusBadge
+                          label={Number(delivery.IsCompleted ?? 1) === 1 ? "Completed" : "Pending Inquiry Completion"}
+                          tone={Number(delivery.IsCompleted ?? 1) === 1 ? "completed" : "pending"}
+                        />
+                      </div>
                       <span className="delivery-record-sub">
                         {delivery.Lines.length} line{delivery.Lines.length === 1 ? "" : "s"} - {totalQty} item(s)
                       </span>

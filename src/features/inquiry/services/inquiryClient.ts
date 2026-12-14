@@ -1,4 +1,11 @@
-import type { InquiryPayload, InquiryRecord, InquiryReminderPayload, InquiryReminderRecord } from "../models/inquiry"
+import type { SalesOrderPaymentPayload } from "../../sales-order/models/payment"
+import type {
+  InquiryPayload,
+  InquiryPaymentPayload,
+  InquiryRecord,
+  InquiryReminderPayload,
+  InquiryReminderRecord,
+} from "../models/inquiry"
 
 export const inquiryClient = {
   getAll(): Promise<InquiryRecord[]> {
@@ -23,6 +30,22 @@ export const inquiryClient = {
 
   updateStatus(inquiryId: number, status: number): Promise<InquiryRecord> {
     return window.api.inquiries.updateInquiryStatus(inquiryId, status)
+  },
+
+  completeDelivery(inquiryId: number, deliveryId: number) {
+    return window.api.inquiries.completeDelivery(inquiryId, deliveryId)
+  },
+
+  makePayment(inquiryId: number, payment: InquiryPaymentPayload) {
+    return window.api.inquiries.makePayment(inquiryId, payment)
+  },
+
+  makeDeliveryPayment(inquiryId: number, deliveryId: number, payment: SalesOrderPaymentPayload) {
+    return window.api.inquiries.makeDeliveryPayment(inquiryId, deliveryId, payment)
+  },
+
+  completeChequePayment(inquiryId: number, paymentId: number) {
+    return window.api.inquiries.completeChequePayment(inquiryId, paymentId)
   },
 
   addReminder(inquiryId: number, data: InquiryReminderPayload): Promise<InquiryReminderRecord> {

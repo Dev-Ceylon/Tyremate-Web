@@ -30,12 +30,22 @@ export default function InquiryCreatePage() {
     return <Navigate to="/inquiries" replace />
   }
 
-  const handleSuccess = useCallback(() => {
-    showToast({
-      variant: "success",
-      title: "Inquiry created",
-      message: "The inquiry has been saved successfully.",
-    })
+  const handleSuccess = useCallback(({ discountViolationCount }: { discountViolationCount: number }) => {
+    if (discountViolationCount > 0) {
+      showToast({
+        variant: "info",
+        title: "Inquiry created with discount deviation",
+        message: `Saved successfully. ${discountViolationCount} over-max-discount ${
+          discountViolationCount === 1 ? "violation was" : "violations were"
+        } logged for Admin / Manager review.`,
+      })
+    } else {
+      showToast({
+        variant: "success",
+        title: "Inquiry created",
+        message: "The inquiry has been saved successfully.",
+      })
+    }
     navigate("/inquiries")
   }, [navigate, showToast])
 
@@ -59,6 +69,7 @@ export default function InquiryCreatePage() {
     loadingBatteries,
     submitting,
     error,
+    totalAmount,
     updateField,
     changeCategory,
     addLine,
@@ -75,6 +86,7 @@ export default function InquiryCreatePage() {
     selectTyreForInquiry,
     selectBatteryForInquiry,
     walkinCustomerErrors,
+    discountViolations,
     handleSubmit,
   } = useInquiryForm({ onSuccess: handleSuccess, onError: handleError, initialCategory })
 
@@ -104,7 +116,9 @@ export default function InquiryCreatePage() {
             loadingTyres,
             loadingBatteries,
             submitting,
+            totalAmount,
             walkinCustomerErrors,
+            discountViolations,
           }}
           actions={{
             onChangeDate: (v) => updateField("Date", v),
