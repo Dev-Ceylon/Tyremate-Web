@@ -6,6 +6,7 @@ import type { SoDetailedRecord } from "../../sales-order/models/salesOrder"
 import { violationService } from "../../violations/services/violationService"
 import { useAuthorization } from "../../../shared/hooks/auth/useAuthorization"
 import { PAYMENT_TYPE_CODES } from "../../../shared/payment/constants/paymentTypeConstants"
+import { INVOICE_STATUS_CODES } from "../../invoice/models/invoice"
 import { useSalesOrderPaymentForm } from "../../sales-order/hooks/useSalesOrderPaymentForm"
 import { usePrintSOPaymentReceipt } from "../../sales-order/hooks/usePrintSOPaymentReceipt"
 import { useConfirm } from "../../../shared/ui/confirm/ConfirmProvider"
@@ -158,6 +159,21 @@ export function useInquiryDetailsActions({
             : `Delivery #${delivery.ID} has been marked as completed.`,
         })
         await refresh()
+
+        // Mirror SO delivery flow: automatically prompt for payment on the completed
+        // delivery when it still has an unpaid balance.
+        const updatedInquiry = result?.inquiry
+        const updatedDelivery =
+          updatedInquiry?.LinkedDeliveries?.find((d) => d.ID === delivery.ID) ?? delivery
+        const isOrderPaid = Number(updatedInquiry?.IsPaymentCompleted ?? 0) === 1
+        const deliveryInvoice = updatedDelivery.Invoice ?? null
+        const isInvoiceCancelled = deliveryInvoice?.Status === INVOICE_STATUS_CODES.CANCELLED
+        const hasBalanceDue = deliveryInvoice ? Number(deliveryInvoice.BalanceDue ?? 0) > 0 : true
+
+        if (!isOrderPaid && !isInvoiceCancelled && hasBalanceDue) {
+          setPaymentTargetDelivery(updatedDelivery)
+          setIsPaymentModalOpen(true)
+        }
       } catch (err) {
         showToast({
           variant: "error",

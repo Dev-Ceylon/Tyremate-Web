@@ -239,6 +239,7 @@ export default function InquiryDetailsPage() {
         onClose={closePaymentModal}
         onConfirm={handleMakePayment}
         confirmLabel={paymentModalConfirmLabel}
+        cancelLabel={paymentTargetDelivery ? "Skip payment" : undefined}
         submitting={isSubmittingPayment}
         form={paymentForm}
       />
