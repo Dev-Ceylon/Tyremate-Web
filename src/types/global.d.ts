@@ -329,6 +329,19 @@ declare global {
           isPaymentCompleted: number
           inquiry: InquiryRecord
         }>
+        makeDeliveryPayment: (
+          inquiryId: number,
+          deliveryId: number,
+          payment: SalesOrderPaymentPayload,
+        ) => Promise<{
+          success: boolean
+          inquiryId: number
+          soId: number
+          deliveryId: number
+          invoice: unknown
+          isPaymentCompleted: number
+          inquiry: InquiryRecord
+        }>
         completeChequePayment: (
           inquiryId: number,
           paymentId: number,

@@ -1,3 +1,4 @@
+import type { SalesOrderPaymentPayload } from "../../sales-order/models/payment"
 import type {
   InquiryPayload,
   InquiryPaymentPayload,
@@ -37,6 +38,10 @@ export const inquiryClient = {
 
   makePayment(inquiryId: number, payment: InquiryPaymentPayload) {
     return window.api.inquiries.makePayment(inquiryId, payment)
+  },
+
+  makeDeliveryPayment(inquiryId: number, deliveryId: number, payment: SalesOrderPaymentPayload) {
+    return window.api.inquiries.makeDeliveryPayment(inquiryId, deliveryId, payment)
   },
 
   completeChequePayment(inquiryId: number, paymentId: number) {

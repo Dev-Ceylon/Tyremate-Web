@@ -14,6 +14,20 @@ export type InquiryPaymentPayload = SalesOrderPaymentPayload & {
   SoID?: number
 }
 
+export interface InquiryDeliveryInvoiceSummary {
+  InvoiceID: number
+  InvoiceNumber?: string | null
+  Status: string
+  Total: number
+  AmountPaid: number
+  BalanceDue: number
+}
+
+export type InquiryDeliveryRecord = SoDeliveryRecord & {
+  DeliveryAmount?: number
+  Invoice?: InquiryDeliveryInvoiceSummary | null
+}
+
 export type InquiryCategory = "tyre" | "battery"
 
 export interface InquiryTyrePayload {
@@ -114,7 +128,7 @@ export interface InquiryRecord {
   RequestedDate?: string | null
   LinkedPOs?: LinkedPoRecord[]
   LinkedSOs?: LinkedSoRecord[]
-  LinkedDeliveries?: SoDeliveryRecord[]
+  LinkedDeliveries?: InquiryDeliveryRecord[]
   TargetSoID?: number | null
   Payments?: InquiryPaymentRecord[]
   PayableTotal?: number

@@ -272,4 +272,151 @@ describe.each(drivers)("Inquiry Payments & Linked SO Sync ($name)", ({ boot }) =
     const soChequeRow = linkedSoAfterCheque.Payments?.find((p: any) => p.PaymentTypeCode === "chq")
     expect(soChequeRow?.Collected).toBe(1)
   })
+
+  it("supports per-delivery payment from Inquiry Details (as SalesRep), settling each delivery invoice and syncing to linked SO", async () => {
+    const backend = await boot()
+    await backend.login()
+
+    const branch = await backend.invoke("branches:create", {
+      BranchCode: "BR-INQ-DELPAY",
+      BranchName: "Per-Delivery Payment Branch",
+    })
+    const locationTypes = await backend.invoke("storageLocationTypes:getAll")
+    const defaultType =
+      locationTypes.find((lt: any) => lt.LocationTypeCode?.toLowerCase() === "df") || locationTypes[0]
+    const location = await backend.invoke("storageLocations:create", {
+      LocationCode: "LOC-INQ-DELPAY",
+      LocationName: "Tyre Showroom",
+      BranchId: branch.Id,
+      LocationTypeId: defaultType.Id,
+      Capacity: 50,
+    })
+
+    const customer = await backend.invoke("customers:create", {
+      CustomerCode: "CUST-INQ-DELPAY",
+      Name: "Galle Fleet Co",
+      Phone: "+94779998877",
+      Address: "15 Fort Road, Galle",
+    })
+
+    const tyre = await backend.invoke("tyres:create", {
+      Brand: "Dunlop",
+      Size: "205/55R16",
+      Pattern: "Enasave",
+      PurchasedPrice: 20000,
+      DiscountOffered: 10,
+      MRP_WithoutVAT: 28000,
+      MRP_WithVAT: 33040,
+      ActualSellingPrice: 28000,
+    })
+
+    await backend.invoke("storageManagers:create", {
+      TyreId: tyre.Id,
+      Qty: 5,
+      LocationID: location.Id,
+      DOT: "0325",
+    })
+
+    const inq = await backend.invoke("inquiries:create", {
+      Category: "tyre",
+      CustomerID: customer.CustomerID,
+      ReminderDate: "2026-12-28",
+      Notes: "Pay each delivery separately",
+      tyres: [{ TyreID: tyre.Id, Price: 28000, Discount: 0, Qty: 2 }],
+    })
+
+    const soResult = await backend.invoke("so:createWithAutoPO", {
+      Date: "2026-12-14",
+      Category: "tyre",
+      InquiryID: inq.InquiryID,
+      CustomerID: customer.CustomerID,
+      IsAdminApproved: 1,
+      IsCompleted: 0,
+      Lines: [
+        {
+          TyreID: tyre.Id,
+          Price: 28000,
+          MRP_WithVAT: 33040,
+          Discount: 0,
+          Allocations: [{ StorageManagerID: null, StorageManagerBatchID: null, Qty: 2 }],
+          NeedToOrderQty: 0,
+          IsAdminApproved: 0,
+        },
+      ],
+    })
+
+    const allocId = (await backend.invoke("so:getDeliveryProgress", soResult.so.SoID)).Allocations[0].AllocationID
+    const del1 = await backend.invoke("so:recordDelivery", soResult.so.SoID, {
+      DeliveryDate: "2026-12-14",
+      Lines: [{ SoTyreStorageAllocationID: allocId, Qty: 1 }],
+    })
+    const del2 = await backend.invoke("so:recordDelivery", soResult.so.SoID, {
+      DeliveryDate: "2026-12-14",
+      Lines: [{ SoTyreStorageAllocationID: allocId, Qty: 1 }],
+    })
+
+    // SalesRep views inquiry and pays Delivery #1 only
+    await backend.login("salesrep", "1234")
+    const beforePay = await backend.invoke("inquiries:getById", inq.InquiryID)
+    expect(beforePay.LinkedDeliveries).toHaveLength(2)
+    expect(beforePay.LinkedDeliveries?.[0]?.DeliveryAmount).toBe(28000)
+    expect(beforePay.LinkedDeliveries?.[1]?.DeliveryAmount).toBe(28000)
+
+    const payDel1 = await backend.invoke("inquiries:makeDeliveryPayment", inq.InquiryID, del1.ID, {
+      CashPayment: {
+        PaymentTypeCode: "csh",
+        AmountReceived: 28000,
+        BalanceToReturn: 0,
+      },
+    })
+    expect(payDel1.success).toBe(true)
+    expect(payDel1.soId).toBe(soResult.so.SoID)
+    expect(payDel1.deliveryId).toBe(del1.ID)
+    expect(payDel1.invoice?.Status).toBe("paid")
+    expect(payDel1.invoice?.AmountPaid).toBe(28000)
+    expect(payDel1.invoice?.BalanceDue).toBe(0)
+
+    const del1Row = payDel1.inquiry.LinkedDeliveries?.find((d: any) => d.ID === del1.ID)
+    const del2Row = payDel1.inquiry.LinkedDeliveries?.find((d: any) => d.ID === del2.ID)
+    expect(del1Row?.Invoice?.Status).toBe("paid")
+    expect(del1Row?.Invoice?.BalanceDue).toBe(0)
+    expect(del2Row?.Invoice).toBeNull()
+    expect(payDel1.inquiry.SettledAmount).toBe(28000)
+    expect(payDel1.inquiry.RemainingAmount).toBe(28000)
+    expect(payDel1.inquiry.IsPaymentCompleted).toBe(0)
+
+    // Linked SO immediately reflects the payment and releases Delivery #1 gate pass
+    await backend.login()
+    const soAfterDel1 = await backend.invoke("so:getById", soResult.so.SoID)
+    expect(soAfterDel1.Payments).toHaveLength(1)
+    expect(soAfterDel1.Payments?.[0]?.Amount).toBe(28000)
+    expect(soAfterDel1.RemainingAmount).toBe(28000)
+    const soDelsMid = await backend.invoke("so:getDeliveries", soResult.so.SoID)
+    expect(Boolean(soDelsMid.find((d: any) => d.ID === del1.ID)?.GatePassNo)).toBe(true)
+    expect(soDelsMid.find((d: any) => d.ID === del2.ID)?.GatePassNo).toBeNull()
+
+    // Complete both deliveries and pay Delivery #2 from Inquiry Details -> auto-completes both SO & Inquiry
+    await backend.login("salesrep", "1234")
+    await backend.invoke("inquiries:completeDelivery", inq.InquiryID, del1.ID)
+    await backend.invoke("inquiries:completeDelivery", inq.InquiryID, del2.ID)
+    const payDel2 = await backend.invoke("inquiries:makeDeliveryPayment", inq.InquiryID, del2.ID, {
+      CashPayment: {
+        PaymentTypeCode: "csh",
+        AmountReceived: 28000,
+        BalanceToReturn: 0,
+      },
+    })
+    expect(payDel2.invoice?.Status).toBe("paid")
+    expect(payDel2.inquiry.IsPaymentCompleted).toBe(1)
+    expect(payDel2.inquiry.IsCompleted).toBe(1)
+    expect(payDel2.inquiry.RemainingAmount).toBe(0)
+
+    await backend.login()
+    const soFinal = await backend.invoke("so:getById", soResult.so.SoID)
+    expect(soFinal.Payments).toHaveLength(2)
+    expect(soFinal.IsPaymentCompleted).toBe(1)
+    expect(soFinal.IsCompleted).toBe(1)
+    const soDelsFinal = await backend.invoke("so:getDeliveries", soResult.so.SoID)
+    expect(soDelsFinal.every((d: any) => Boolean(d.GatePassNo))).toBe(true)
+  })
 })

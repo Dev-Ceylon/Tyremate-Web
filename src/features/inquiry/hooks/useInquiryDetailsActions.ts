@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useState } from "react"
-import type { InquiryRecord } from "../models/inquiry"
+import type { InquiryDeliveryRecord, InquiryRecord } from "../models/inquiry"
 import { inquiryService } from "../services/inquiryService"
-import type { SoDeliveryRecord } from "../../sales-order/models/delivery"
 import type { SalesOrderPaymentPayload } from "../../sales-order/models/payment"
 import type { SoDetailedRecord } from "../../sales-order/models/salesOrder"
 import { violationService } from "../../violations/services/violationService"
@@ -31,6 +30,7 @@ export function useInquiryDetailsActions({
   const { hasPermission } = useAuthorization()
   const [completingDeliveryId, setCompletingDeliveryId] = useState<number | null>(null)
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false)
+  const [paymentTargetDelivery, setPaymentTargetDelivery] = useState<InquiryDeliveryRecord | null>(null)
   const [isSubmittingPayment, setIsSubmittingPayment] = useState(false)
   const [completingChequeId, setCompletingChequeId] = useState<number | null>(null)
 
@@ -89,7 +89,14 @@ export function useInquiryDetailsActions({
   }, [inquiry, targetSoId])
 
   const remainingAmount = Math.max(0, Number(inquiry?.RemainingAmount ?? inquiry?.PayableTotal ?? 0) || 0)
-  const paymentForm = useSalesOrderPaymentForm({ totalAmount: remainingAmount })
+  const modalTotalAmount = useMemo(() => {
+    if (!paymentTargetDelivery) return remainingAmount
+    const due = paymentTargetDelivery.Invoice
+      ? Number(paymentTargetDelivery.Invoice.BalanceDue ?? 0)
+      : Number(paymentTargetDelivery.DeliveryAmount ?? remainingAmount)
+    return Math.max(0, Number.isFinite(due) ? due : remainingAmount)
+  }, [paymentTargetDelivery, remainingAmount])
+  const paymentForm = useSalesOrderPaymentForm({ totalAmount: modalTotalAmount })
   const printPaymentReceipt = usePrintSOPaymentReceipt(paymentOrderView)
 
   const canEditInquiry = hasPermission("inquiry.edit")
@@ -102,12 +109,32 @@ export function useInquiryDetailsActions({
   )
   const isAdvancePayment =
     !targetSoId || (inquiry?.LinkedDeliveries?.length ?? 0) === 0
+  const paymentModalConfirmLabel = paymentTargetDelivery
+    ? `Pay Delivery #${paymentTargetDelivery.ID}`
+    : isAdvancePayment
+      ? "Confirm Advance Payment"
+      : "Record Payment"
   const paymentSubtitle = targetSoId
     ? `Payments recorded here sync automatically with linked Sales Order #${targetSoId}.`
     : "Advance deposits recorded here will automatically attach when this inquiry is converted to a Sales Order."
 
+  const openInquiryPaymentModal = useCallback(() => {
+    setPaymentTargetDelivery(null)
+    setIsPaymentModalOpen(true)
+  }, [])
+
+  const openDeliveryPaymentModal = useCallback((delivery: InquiryDeliveryRecord) => {
+    setPaymentTargetDelivery(delivery)
+    setIsPaymentModalOpen(true)
+  }, [])
+
+  const closePaymentModal = useCallback(() => {
+    setIsPaymentModalOpen(false)
+    setPaymentTargetDelivery(null)
+  }, [])
+
   const handleCompleteDelivery = useCallback(
-    async (delivery: SoDeliveryRecord) => {
+    async (delivery: InquiryDeliveryRecord) => {
       if (!inquiry) return
       const ok = await confirm({
         title: "Mark Delivery Complete",
@@ -145,6 +172,25 @@ export function useInquiryDetailsActions({
       if (!inquiry) return
       setIsSubmittingPayment(true)
       try {
+        if (paymentTargetDelivery) {
+          const result = await inquiryService.makeDeliveryPayment(
+            inquiry.InquiryID,
+            paymentTargetDelivery.ID,
+            payload,
+          )
+          if (result?.success) {
+            setIsPaymentModalOpen(false)
+            setPaymentTargetDelivery(null)
+            showToast({
+              variant: "success",
+              title: "Delivery payment recorded",
+              message: `Payment for Delivery #${paymentTargetDelivery.ID} was recorded and synced with Sales Order #${result.soId}.`,
+            })
+            await refresh()
+          }
+          return
+        }
+
         const result = await inquiryService.makePayment(inquiry.InquiryID, {
           ...payload,
           ...(targetSoId ? { SoID: targetSoId } : {}),
@@ -171,7 +217,7 @@ export function useInquiryDetailsActions({
         setIsSubmittingPayment(false)
       }
     },
-    [inquiry, isAdvancePayment, refresh, showToast, targetSoId],
+    [inquiry, isAdvancePayment, paymentTargetDelivery, refresh, showToast, targetSoId],
   )
 
   const handleCompleteCheque = useCallback(
@@ -237,10 +283,13 @@ export function useInquiryDetailsActions({
     paymentOrderView,
     paymentForm,
     paymentSubtitle,
-    isAdvancePayment,
+    paymentModalConfirmLabel,
+    paymentTargetDelivery,
     showMakePaymentButton,
     isPaymentModalOpen,
-    setIsPaymentModalOpen,
+    openInquiryPaymentModal,
+    openDeliveryPaymentModal,
+    closePaymentModal,
     isSubmittingPayment,
     isBusyPaymentAction: isSubmittingPayment || completingChequeId !== null,
     handleMakePayment,

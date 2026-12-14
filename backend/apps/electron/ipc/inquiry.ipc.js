@@ -17,6 +17,8 @@ registerServiceHandler("inquiries:completeDelivery", { permission: "inquiry.edit
 
 registerServiceHandler("inquiries:makePayment", { permission: "inquiry.edit" }, inquiryService, "makeAPaymentForInquiry")
 
+registerServiceHandler("inquiries:makeDeliveryPayment", { permission: "inquiry.edit" }, inquiryService, "makeDeliveryPaymentForInquiry")
+
 registerServiceHandler("inquiries:completeChequePayment", { permission: "inquiry.edit" }, inquiryService, "completeChequePayment")
 
 registerIpcHandler("inquiryReminders:add", { permission: "inquiry.edit" }, (_event, inquiryId, payload) => inquiryService.addReminder(inquiryId, payload))

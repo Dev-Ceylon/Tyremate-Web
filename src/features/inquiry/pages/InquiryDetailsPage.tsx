@@ -25,10 +25,13 @@ export default function InquiryDetailsPage() {
     paymentOrderView,
     paymentForm,
     paymentSubtitle,
-    isAdvancePayment,
+    paymentModalConfirmLabel,
+    paymentTargetDelivery,
     showMakePaymentButton,
     isPaymentModalOpen,
-    setIsPaymentModalOpen,
+    openInquiryPaymentModal,
+    openDeliveryPaymentModal,
+    closePaymentModal,
     isSubmittingPayment,
     isBusyPaymentAction,
     handleMakePayment,
@@ -201,7 +204,7 @@ export default function InquiryDetailsPage() {
           order={paymentOrderView}
           subtitle={paymentSubtitle}
           showMakePayment={showMakePaymentButton}
-          onMakePayment={() => setIsPaymentModalOpen(true)}
+          onMakePayment={openInquiryPaymentModal}
           onCompleteCheque={handleCompleteCheque}
           onReceiptsChanged={() => void refresh()}
           onPrintCustomerReceipt={printPaymentReceipt.handlePrint}
@@ -219,8 +222,12 @@ export default function InquiryDetailsPage() {
       <InquiryDeliveriesCard
         deliveries={inquiry.LinkedDeliveries ?? []}
         hasLinkedSo={deliveryReadiness.hasSo}
+        isPaymentCompleted={inquiry.IsPaymentCompleted === 1}
         completingDeliveryId={completingDeliveryId}
+        payingDeliveryId={isSubmittingPayment ? (paymentTargetDelivery?.ID ?? null) : null}
+        disabled={isBusyPaymentAction}
         onCompleteDelivery={handleCompleteDelivery}
+        onPayDelivery={openDeliveryPaymentModal}
       />
 
       <PermissionGate permission="so.view">
@@ -229,9 +236,9 @@ export default function InquiryDetailsPage() {
 
       <PaymentModalController
         isOpen={isPaymentModalOpen}
-        onClose={() => setIsPaymentModalOpen(false)}
+        onClose={closePaymentModal}
         onConfirm={handleMakePayment}
-        confirmLabel={isAdvancePayment ? "Confirm Advance Payment" : "Record Payment"}
+        confirmLabel={paymentModalConfirmLabel}
         submitting={isSubmittingPayment}
         form={paymentForm}
       />

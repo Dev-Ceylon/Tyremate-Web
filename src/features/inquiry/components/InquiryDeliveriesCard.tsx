@@ -2,20 +2,46 @@ import { Link } from "@/lib/router"
 import PermissionGate from "../../../shared/components/PermissionGate"
 import { useAuthorization } from "../../../shared/hooks/auth/useAuthorization"
 import { StatusBadge } from "../../../shared/ui/StatusBadge"
-import type { SoDeliveryRecord } from "../../sales-order/models/delivery"
+import { INVOICE_STATUS_CODES } from "../../invoice/models/invoice"
+import type { InquiryDeliveryRecord } from "../models/inquiry"
 
 type InquiryDeliveriesCardProps = {
-  deliveries: SoDeliveryRecord[]
+  deliveries: InquiryDeliveryRecord[]
   hasLinkedSo: boolean
+  isPaymentCompleted?: boolean
   completingDeliveryId?: number | null
-  onCompleteDelivery: (delivery: SoDeliveryRecord) => void
+  payingDeliveryId?: number | null
+  disabled?: boolean
+  onCompleteDelivery: (delivery: InquiryDeliveryRecord) => void
+  onPayDelivery?: (delivery: InquiryDeliveryRecord) => void
+}
+
+function getDeliveryInvoiceStatusBadge(status: string) {
+  switch (status) {
+    case INVOICE_STATUS_CODES.PAID:
+      return { label: "Paid", tone: "completed" as const }
+    case INVOICE_STATUS_CODES.PARTIALLY_PAID:
+      return { label: "Partially Paid", tone: "pending" as const }
+    case INVOICE_STATUS_CODES.OVERDUE:
+      return { label: "Overdue", tone: "rejected" as const }
+    case INVOICE_STATUS_CODES.CANCELLED:
+      return { label: "Cancelled", tone: "rejected" as const }
+    case INVOICE_STATUS_CODES.DRAFT:
+      return { label: "Draft", tone: "pending" as const }
+    default:
+      return { label: "Unpaid", tone: "pending" as const }
+  }
 }
 
 export function InquiryDeliveriesCard({
   deliveries,
   hasLinkedSo,
+  isPaymentCompleted = false,
   completingDeliveryId,
+  payingDeliveryId,
+  disabled = false,
   onCompleteDelivery,
+  onPayDelivery,
 }: InquiryDeliveriesCardProps) {
   const { hasPermission } = useAuthorization()
   const canViewSo = hasPermission("so.view")
@@ -53,6 +79,17 @@ export function InquiryDeliveriesCard({
               delivery.TotalQty ??
               delivery.Lines.reduce((sum, line) => sum + (Number(line.Qty) || 0), 0)
             const isCompleting = completingDeliveryId === delivery.ID
+            const isPaying = payingDeliveryId === delivery.ID
+            const invoice = delivery.Invoice ?? null
+            const paymentStatus = invoice ? getDeliveryInvoiceStatusBadge(invoice.Status) : null
+            const deliveryAmount = Number(delivery.DeliveryAmount ?? 0) || 0
+            const balanceDue = invoice ? Number(invoice.BalanceDue ?? 0) : deliveryAmount
+            const canPayDelivery = Boolean(
+              onPayDelivery &&
+                !isPaymentCompleted &&
+                invoice?.Status !== INVOICE_STATUS_CODES.CANCELLED &&
+                balanceDue > 0,
+            )
 
             return (
               <li key={delivery.ID} className="delivery-record">
@@ -86,22 +123,53 @@ export function InquiryDeliveriesCard({
                         {delivery.CompletedAt ? ` on ${delivery.CompletedAt}` : ""}
                       </span>
                     ) : null}
+                    {invoice && paymentStatus ? (
+                      <div className="delivery-record-payment-summary">
+                        <span className="delivery-record-invoice-code">
+                          {invoice.InvoiceNumber || `Invoice #${invoice.InvoiceID}`}
+                        </span>
+                        <StatusBadge label={paymentStatus.label} tone={paymentStatus.tone} />
+                        <span className="delivery-record-sub">
+                          Paid Rs {invoice.AmountPaid.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} | Due Rs{" "}
+                          {invoice.BalanceDue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
+                      </div>
+                    ) : deliveryAmount > 0 ? (
+                      <span className="delivery-readiness-sub">
+                        Delivery Total Rs {deliveryAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </span>
+                    ) : null}
                     {delivery.Notes ? (
                       <span className="delivery-record-note">{delivery.Notes}</span>
                     ) : null}
                   </div>
-                  {!isCompleted ? (
+                  {(!isCompleted || canPayDelivery) ? (
                     <div className="header-actions">
-                      <PermissionGate permission="inquiry.edit">
-                        <button
-                          type="button"
-                          className="primary-action table-action"
-                          onClick={() => onCompleteDelivery(delivery)}
-                          disabled={completingDeliveryId != null}
-                        >
-                          {isCompleting ? "Completing..." : "Mark Delivery Complete"}
-                        </button>
-                      </PermissionGate>
+                      {canPayDelivery ? (
+                        <PermissionGate permission="inquiry.edit">
+                          <button
+                            type="button"
+                            className="secondary-action table-action"
+                            onClick={() => onPayDelivery?.(delivery)}
+                            disabled={disabled || completingDeliveryId != null || payingDeliveryId != null}
+                            title={`Record payment for Delivery #${delivery.ID}`}
+                          >
+                            {isPaying ? "Loading..." : "Add payment"}
+                          </button>
+                        </PermissionGate>
+                      ) : null}
+                      {!isCompleted ? (
+                        <PermissionGate permission="inquiry.edit">
+                          <button
+                            type="button"
+                            className="primary-action table-action"
+                            onClick={() => onCompleteDelivery(delivery)}
+                            disabled={disabled || completingDeliveryId != null}
+                          >
+                            {isCompleting ? "Completing..." : "Mark Delivery Complete"}
+                          </button>
+                        </PermissionGate>
+                      ) : null}
                     </div>
                   ) : null}
                 </div>

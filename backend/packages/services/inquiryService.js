@@ -9,6 +9,8 @@ const inquirySoRepo = require("../repositories/inquirySoRepository");
 const inquiryPaymentRepo = require("../repositories/inquiryPaymentRepository");
 const soPaymentRepo = require("../repositories/soPaymentRepository");
 const soDeliveryRepo = require("../repositories/soDeliveryRepository");
+const invoiceRepo = require("../repositories/invoiceRepository");
+const { INVOICE_SOURCE_CODES, getInvoiceSourceIdByCode } = require("../constants/invoiceConstants");
 const paymentProcessingService = require("./paymentProcessingService");
 const soAuditLogService = require("./soAuditLogService");
 const { AUDIT_ACTIONS } = require("../constants/auditActionConstants");
@@ -281,7 +283,31 @@ exports.getInquiryById = (id) => {
         .filter((soId) => Number.isInteger(soId) && soId > 0)
     ),
   ];
-  const linkedDeliveries = soDeliveryRepo.getDeliveriesWithLinesBySoIds(linkedSoIds);
+  const rawLinkedDeliveries = soDeliveryRepo.getDeliveriesWithLinesBySoIds(linkedSoIds);
+  const deliverySourceTypeId = getInvoiceSourceIdByCode(INVOICE_SOURCE_CODES.DELIVERY);
+  const linkedDeliveries = rawLinkedDeliveries.map((delivery) => {
+    const deliveryAmount = round2(
+      (delivery.Lines || []).reduce((sum, line) => sum + (Number(line.Amount) || 0), 0)
+    );
+    const inv = deliverySourceTypeId
+      ? invoiceRepo.getInvoiceBySource(deliverySourceTypeId, delivery.ID)
+      : null;
+
+    return {
+      ...delivery,
+      DeliveryAmount: deliveryAmount,
+      Invoice: inv
+        ? {
+            InvoiceID: inv.InvoiceID,
+            InvoiceNumber: inv.InvoiceNumber,
+            Status: inv.Status,
+            Total: Number(inv.Total ?? 0),
+            AmountPaid: Number(inv.AmountPaid ?? 0),
+            BalanceDue: Number(inv.BalanceDue ?? 0),
+          }
+        : null,
+    };
+  });
 
   const attachProductDeliveryProgress = (items, idKey) => {
     const completedByProduct = new Map();
@@ -948,6 +974,59 @@ exports.makeAPaymentForInquiry = (inquiryId, paymentPayload, ctx) => {
     success: true,
     inquiryId: normalizedInquiryId,
     soId: null,
+    isPaymentCompleted: updatedInquiry.IsPaymentCompleted ?? 0,
+    inquiry: updatedInquiry,
+  };
+};
+
+/**
+ * Records a payment specifically against a single delivery belonging to a Sales Order
+ * linked to this inquiry (mirroring SO Details per-delivery invoice payment).
+ * Generates/reuses the delivery's invoice, links the payment to both InvoicePaymentLink
+ * and SOPayments, updates SO payment status, releases gate passes, and auto-completes
+ * when all deliveries and payments are settled.
+ */
+exports.makeDeliveryPaymentForInquiry = (inquiryId, deliveryId, paymentPayload, ctx) => {
+  const normalizedInquiryId = normalizeId(inquiryId, "InquiryID");
+  const normalizedDeliveryId = normalizeId(deliveryId, "DeliveryID");
+
+  const inquiry = inquiryRepo.getInquiryById(normalizedInquiryId);
+  if (!inquiry) {
+    throw new Error("Inquiry not found");
+  }
+
+  const delivery = soDeliveryRepo.getDeliveryById(normalizedDeliveryId);
+  if (!delivery) {
+    throw new Error("Delivery not found");
+  }
+
+  const isDirectConvertedSo = Number(inquiry.ConvertedSOID) === Number(delivery.SoID);
+  const hasLinkRow = Boolean(inquirySoRepo.getLink(normalizedInquiryId, delivery.SoID));
+  if (!isDirectConvertedSo && !hasLinkRow) {
+    throw new Error("Delivery does not belong to a Sales Order linked to this inquiry");
+  }
+
+  const invoiceService = require("./invoiceService");
+  const invoiceSettlementService = require("./invoiceSettlementService");
+
+  const deliveryInvoice = invoiceService.generateInvoiceFromDelivery(normalizedDeliveryId, ctx);
+  const updatedInvoice = invoiceService.recordPaymentForInvoice(
+    deliveryInvoice.InvoiceID,
+    { Payment: paymentPayload },
+    ctx
+  );
+
+  // If the customer paid more than this delivery's balance, propagate excess settled funds
+  // across other unpaid invoices on the same SO.
+  invoiceSettlementService.syncInvoiceSettlementsForSO(delivery.SoID);
+
+  const updatedInquiry = exports.getInquiryById(normalizedInquiryId);
+  return {
+    success: true,
+    inquiryId: normalizedInquiryId,
+    soId: delivery.SoID,
+    deliveryId: normalizedDeliveryId,
+    invoice: updatedInvoice,
     isPaymentCompleted: updatedInquiry.IsPaymentCompleted ?? 0,
     inquiry: updatedInquiry,
   };
