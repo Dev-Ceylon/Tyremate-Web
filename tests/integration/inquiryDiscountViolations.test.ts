@@ -445,7 +445,7 @@ describe.each(drivers)("Inquiry Max Discount & Violation Detection ($name)", ({ 
     await backend.invoke("storageManagers:create", {
       TyreId: tyre.Id,
       LocationID: location.Id,
-      Qty: 5,
+      Qty: 10,
       DOT: "1225",
     })
 
@@ -632,19 +632,85 @@ describe.each(drivers)("Inquiry Max Discount & Violation Detection ($name)", ({ 
       /must be delivered and completed/i,
     )
 
-    // Sales rep completes Delivery #2 -> now all 3 units are delivered & completed
+    // Sales rep completes Delivery #2 -> all 3 units are delivered & completed,
+    // BUT payment is still unsettled, so SO and Inquiry MUST remain incomplete (IsCompleted = 0)
     await backend.login("salesrep", "1234")
-    await backend.invoke("inquiries:completeDelivery", inq.InquiryID, secondDelivery.ID)
+    const completion2 = await backend.invoke("inquiries:completeDelivery", inq.InquiryID, secondDelivery.ID)
+    expect(completion2.autoCompleted).toBe(false)
     await backend.login()
 
     const fullProgress = await backend.invoke("so:getDeliveryProgress", soResult.so.SoID)
     expect(fullProgress.IsFullyDelivered).toBe(true)
     expect(fullProgress.Totals.DeliveredQty).toBe(3)
+    expect((await backend.invoke("so:getById", soResult.so.SoID)).IsCompleted).toBe(0)
+    expect((await backend.invoke("inquiries:getById", inq.InquiryID)).IsCompleted).toBe(0)
 
-    // Now SO completion succeeds and cascades to Inquiry
-    await backend.invoke("so:complete", soResult.so.SoID)
+    // Settling the payment now auto-completes both SO and Inquiry because all products are delivered
+    const paymentRes = await backend.invoke("so:makeAPayment", soResult.so.SoID, {
+      CashPayment: {
+        PaymentTypeCode: "csh",
+        AmountReceived: 79800,
+        BalanceToReturn: 0,
+      },
+    })
+    expect(paymentRes.isPaymentCompleted).toBe(1)
     expect((await backend.invoke("so:getById", soResult.so.SoID)).IsCompleted).toBe(1)
     expect((await backend.invoke("inquiries:getById", inq.InquiryID)).IsCompleted).toBe(1)
+
+    // Case 2: Payment is settled FIRST, then sales rep completes all deliveries -> auto-completes on last delivery
+    const inqPaidFirst = await backend.invoke("inquiries:create", {
+      Category: "tyre",
+      CustomerID: customer.CustomerID,
+      ReminderDate: "2026-12-26",
+      Notes: "Paid before delivery completion",
+      tyres: [{ TyreID: tyre.Id, Price: 28000, Discount: 0, Qty: 2 }],
+    })
+    const soPaidFirst = await backend.invoke("so:createWithAutoPO", {
+      Date: "2026-12-15",
+      Category: "tyre",
+      InquiryID: inqPaidFirst.InquiryID,
+      CustomerID: customer.CustomerID,
+      IsAdminApproved: 1,
+      IsCompleted: 0,
+      Lines: [
+        {
+          TyreID: tyre.Id,
+          Price: 28000,
+          MRP_WithVAT: 30680,
+          Discount: 0,
+          Allocations: [{ StorageManagerID: null, StorageManagerBatchID: null, Qty: 2 }],
+          NeedToOrderQty: 0,
+          IsAdminApproved: 0,
+        },
+      ],
+    })
+    // Settle full payment (2 x 28,000 = 56,000) before deliveries -> must NOT complete yet
+    await backend.invoke("so:makeAPayment", soPaidFirst.so.SoID, {
+      CashPayment: {
+        PaymentTypeCode: "csh",
+        AmountReceived: 56000,
+        BalanceToReturn: 0,
+      },
+    })
+    expect((await backend.invoke("so:getById", soPaidFirst.so.SoID)).IsPaymentCompleted).toBe(1)
+    expect((await backend.invoke("so:getById", soPaidFirst.so.SoID)).IsCompleted).toBe(0)
+    expect((await backend.invoke("inquiries:getById", inqPaidFirst.InquiryID)).IsCompleted).toBe(0)
+
+    const progPaid = await backend.invoke("so:getDeliveryProgress", soPaidFirst.so.SoID)
+    const delAll = await backend.invoke("so:recordDelivery", soPaidFirst.so.SoID, {
+      DeliveryDate: "2026-12-15",
+      Lines: [{ SoTyreStorageAllocationID: progPaid.Allocations[0].AllocationID, Qty: 2 }],
+    })
+    // Delivery recorded (IsCompleted = 0) -> still not completed until sales rep completes it
+    expect((await backend.invoke("so:getById", soPaidFirst.so.SoID)).IsCompleted).toBe(0)
+    expect((await backend.invoke("inquiries:getById", inqPaidFirst.InquiryID)).IsCompleted).toBe(0)
+
+    await backend.login("salesrep", "1234")
+    const paidAutoComplete = await backend.invoke("inquiries:completeDelivery", inqPaidFirst.InquiryID, delAll.ID)
+    expect(paidAutoComplete.autoCompleted).toBe(true)
+    expect(paidAutoComplete.inquiry.IsCompleted).toBe(1)
+    await backend.login()
+    expect((await backend.invoke("so:getById", soPaidFirst.so.SoID)).IsCompleted).toBe(1)
 
     // Standalone SO (no linked inquiry) still marks created deliveries completed immediately
     const standaloneSo = await backend.invoke("so:createWithAutoPO", {

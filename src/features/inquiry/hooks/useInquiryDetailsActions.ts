@@ -31,11 +31,13 @@ export function useInquiryDetailsActions({
 
       setCompletingDeliveryId(delivery.ID)
       try {
-        await inquiryService.completeDelivery(inquiry.InquiryID, delivery.ID)
+        const result = await inquiryService.completeDelivery(inquiry.InquiryID, delivery.ID)
         showToast({
           variant: "success",
-          title: "Delivery completed",
-          message: `Delivery #${delivery.ID} has been marked as completed.`,
+          title: result?.autoCompleted ? "Delivery & order completed" : "Delivery completed",
+          message: result?.autoCompleted
+            ? `Delivery #${delivery.ID} completed. All items are delivered and payment is settled — Inquiry and SO #${delivery.SoID} are now Completed.`
+            : `Delivery #${delivery.ID} has been marked as completed.`,
         })
         await refresh()
       } catch (err) {

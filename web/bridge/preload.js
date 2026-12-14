@@ -57,6 +57,7 @@ const invoke = ipcRenderer.invoke.bind(ipcRenderer)
 // with this prefix are expected failures (e.g. background polling) and must not
 // surface a global toast.
 const SILENT_PREFIX = "\u0000TM_SILENT\u0000"
+const SILENT_CHANNELS = new Set(["devTempLock:getStatus"])
 
 function toErrorMessage(error) {
   if (error instanceof Error) {
@@ -85,12 +86,13 @@ function invokeWithAuthGuard(channel, ...args) {
   return invoke(channel, ...args).catch((error) => {
     const raw = redactDatabaseSecrets(toErrorMessage(error), undefined, { stripAllUrls: true })
     const { silent, message } = parseSilent(raw)
+    const isSilent = silent || SILENT_CHANNELS.has(channel) || message === "The backend was restarted"
 
     if (message.includes("Unauthorized")) {
       notifyUnauthorized()
     }
 
-    if (!silent) {
+    if (!isSilent) {
       notifyError({
         channel,
         message,

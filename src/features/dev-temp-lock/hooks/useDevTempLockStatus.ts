@@ -8,7 +8,17 @@ export function useDevTempLockStatus() {
 
   const refresh = useCallback(async () => {
     try {
-      const nextStatus = await window.api.devTempLock.getStatus()
+      let nextStatus: DevTempLockStatus
+      try {
+        nextStatus = await window.api.devTempLock.getStatus()
+      } catch (firstErr) {
+        if (firstErr instanceof Error && firstErr.message === "The backend was restarted") {
+          await new Promise((resolve) => window.setTimeout(resolve, 150))
+          nextStatus = await window.api.devTempLock.getStatus()
+        } else {
+          throw firstErr
+        }
+      }
       setStatus(nextStatus)
       setError(null)
     } catch (err) {

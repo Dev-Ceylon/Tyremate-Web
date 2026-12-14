@@ -2317,7 +2317,7 @@ exports.createSOWithAutoPO = (payload, ctx) => {
   return createTransaction()
 }
 
-exports.recomputeSoPaymentStatus = (soId) => {
+exports.recomputeSoPaymentStatus = (soId, ctx) => {
   const normalizedSoId = normalizeSOId(soId)
   const existingSo = soRepo.getSOById(normalizedSoId)
   if (!existingSo) throw new Error("Sales Order not found")
@@ -2333,6 +2333,10 @@ exports.recomputeSoPaymentStatus = (soId) => {
       ...existingSo,
       IsPaymentCompleted: newIsPaymentCompleted,
     })
+  }
+
+  if (newIsPaymentCompleted === 1) {
+    exports.tryAutoCompleteLinkedInquirySo(normalizedSoId, ctx)
   }
 
   return exports.getSOById(normalizedSoId)
@@ -2405,7 +2409,11 @@ exports.makeAPaymentForSo = (soId, paymentPayload, ctx) => {
     return { success: true, soId: normalizedSoId, isPaymentCompleted: newIsPaymentCompleted };
   });
 
-  return makePaymentTransaction();
+  const result = makePaymentTransaction();
+  if (result.isPaymentCompleted === 1) {
+    exports.tryAutoCompleteLinkedInquirySo(result.soId, ctx);
+  }
+  return result;
 };
 
 /**
@@ -2510,7 +2518,47 @@ exports.completeChequePayment = (soId, paymentId, ctx) => {
     };
   });
 
-  return completePaymentTransaction();
+  const result = completePaymentTransaction();
+  if (result.isPaymentCompleted === 1) {
+    exports.tryAutoCompleteLinkedInquirySo(result.soId, ctx);
+  }
+  return result;
+};
+
+/**
+ * Automatically completes a linked-inquiry Sales Order (and its linked Inquiries)
+ * once BOTH conditions hold:
+ *   1. Every ordered line item has been delivered and completed by the sales rep.
+ *   2. Payment on the Sales Order is settled (`IsPaymentCompleted === 1`).
+ */
+exports.tryAutoCompleteLinkedInquirySo = (soId, ctx) => {
+  const normalizedSoId = normalizeSOId(soId);
+  const existingSo = soRepo.getSOById(normalizedSoId);
+
+  if (!existingSo || Number(existingSo.IsCompleted) === 1) {
+    return { autoCompleted: false };
+  }
+
+  if (!isSoLinkedToInquiry(normalizedSoId)) {
+    return { autoCompleted: false };
+  }
+
+  if (Number(existingSo.IsPaymentCompleted) !== 1) {
+    return { autoCompleted: false };
+  }
+
+  const soDetails = exports.getSOById(normalizedSoId);
+  if (soDetails?.PO && soDetails.PO.IsPOArrived === false) {
+    return { autoCompleted: false };
+  }
+
+  const progress = exports.getDeliveryProgress(normalizedSoId);
+  if (!progress || progress.Lines.length === 0 || !progress.IsFullyDelivered) {
+    return { autoCompleted: false };
+  }
+
+  exports.completeSO(normalizedSoId, ctx);
+  return { autoCompleted: true, soId: normalizedSoId };
 };
 
 /**

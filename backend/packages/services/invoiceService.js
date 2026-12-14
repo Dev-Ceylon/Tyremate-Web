@@ -1094,7 +1094,7 @@ exports.recordPaymentForInvoice = (invoiceId, payload = {}, ctx) => {
     settleInvoicePayment(normalizedId, { settledDelta: totalSettled })
 
     if (soId) {
-      soService.recomputeSoPaymentStatus(soId)
+      soService.recomputeSoPaymentStatus(soId, ctx)
       // Invoice payments settle the parent SO too, so they can release a
       // gate pass that was withheld when the delivery was recorded.
       soService.tryIssuePendingGatePasses(soId, ctx)

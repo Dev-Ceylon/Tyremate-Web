@@ -743,8 +743,11 @@ exports.completeDelivery = (inquiryId, deliveryId, ctx) => {
   });
 
   const delivery = completeTransaction();
+  const soService = require("./soService");
+  const autoCompleteResult = soService.tryAutoCompleteLinkedInquirySo(delivery.SoID, ctx);
   return {
     delivery,
     inquiry: exports.getInquiryById(normalizedInquiryId),
+    autoCompleted: Boolean(autoCompleteResult?.autoCompleted),
   };
 };
