@@ -11888,6 +11888,11 @@
   justify-content: center;
 }
 
+.srp-guard-icon--info {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
 .srp-guard-message {
   color: var(--text-muted, #64748b);
   max-width: 420px;

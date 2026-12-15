@@ -32,6 +32,12 @@ export function isAdminOrSuperAdminUser(user: AuthUserLike | null | undefined): 
   )
 }
 
+export function isSalesRepUser(user: AuthUserLike | null | undefined): boolean {
+  if (!user || isAdminOrSuperAdminUser(user)) return false
+  const roles = Array.isArray(user.roles) ? user.roles : []
+  return roles.some((r) => Number(r.roleId) === 4 || r.roleName === "SalesRep")
+}
+
 export function formatLocalIsoDate(d: Date): string {
   const year = d.getFullYear()
   const month = String(d.getMonth() + 1).padStart(2, "0")

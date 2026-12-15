@@ -1,6 +1,7 @@
 "use client"
 import React, { useState } from "react"
 import { Link } from "@/lib/router"
+import { useAuthorization } from "@/shared/hooks/auth/useAuthorization"
 import type { SalesRepDrilldownResult } from "../models/salesRepPerformance"
 import { formatLkr } from "../utils/performanceFormatters"
 
@@ -18,6 +19,11 @@ export function RepDrilldownTabs({
   error,
 }: RepDrilldownTabsProps) {
   const [activeTab, setActiveTab] = useState<DrilldownTab>("customers")
+  const { hasPermission } = useAuthorization()
+  const canViewCustomers = hasPermission("customers.view")
+  const canViewSo = hasPermission("so.view")
+  const canViewInquiries = hasPermission("inquiry.view")
+  const canViewViolations = hasPermission("violations.view")
 
   const customers = drilldown?.topCustomers ?? []
   const orders = drilldown?.recentOrders ?? []
@@ -86,7 +92,7 @@ export function RepDrilldownTabs({
                 {customers.map((c, idx) => (
                   <tr key={c.CustomerID ?? `walkin-${idx}`}>
                     <td>
-                      {c.CustomerID ? (
+                      {c.CustomerID && canViewCustomers ? (
                         <Link
                           to={`/master-data/customers/${c.CustomerID}/statement`}
                           className="srp-link"
@@ -137,9 +143,13 @@ export function RepDrilldownTabs({
                 {orders.map((o) => (
                   <tr key={o.SoID}>
                     <td>
-                      <Link to={`/sales-orders/${o.SoID}`} className="srp-link">
-                        SO #{o.SoID}
-                      </Link>
+                      {canViewSo ? (
+                        <Link to={`/sales-orders/${o.SoID}`} className="srp-link">
+                          SO #{o.SoID}
+                        </Link>
+                      ) : (
+                        <strong>SO #{o.SoID}</strong>
+                      )}
                     </td>
                     <td>{o.Date}</td>
                     <td className="srp-cap">{o.Category}</td>
@@ -193,9 +203,13 @@ export function RepDrilldownTabs({
                 {inquiries.map((inq) => (
                   <tr key={inq.InquiryID}>
                     <td>
-                      <Link to={`/inquiries/${inq.InquiryID}`} className="srp-link">
-                        Inquiry #{inq.InquiryID}
-                      </Link>
+                      {canViewInquiries ? (
+                        <Link to={`/inquiries/${inq.InquiryID}`} className="srp-link">
+                          Inquiry #{inq.InquiryID}
+                        </Link>
+                      ) : (
+                        <strong>Inquiry #{inq.InquiryID}</strong>
+                      )}
                     </td>
                     <td>{inq.Date}</td>
                     <td className="srp-cap">{inq.Category}</td>
@@ -206,9 +220,13 @@ export function RepDrilldownTabs({
                     </td>
                     <td>
                       {inq.ConvertedSOID ? (
-                        <Link to={`/sales-orders/${inq.ConvertedSOID}`} className="srp-link">
-                          SO #{inq.ConvertedSOID}
-                        </Link>
+                        canViewSo ? (
+                          <Link to={`/sales-orders/${inq.ConvertedSOID}`} className="srp-link">
+                            SO #{inq.ConvertedSOID}
+                          </Link>
+                        ) : (
+                          <span>SO #{inq.ConvertedSOID}</span>
+                        )
                       ) : (
                         <span className="status-badge status-pending">Open Pipeline</span>
                       )}
@@ -238,9 +256,13 @@ export function RepDrilldownTabs({
               {deviations.map((v) => (
                 <tr key={v.Id}>
                   <td>
-                    <Link to={`/deviations/${v.Id}`} className="srp-link">
-                      #{v.Id}
-                    </Link>
+                    {canViewViolations ? (
+                      <Link to={`/deviations/${v.Id}`} className="srp-link">
+                        #{v.Id}
+                      </Link>
+                    ) : (
+                      <strong>#{v.Id}</strong>
+                    )}
                   </td>
                   <td>{v.CreatedDateTime ? v.CreatedDateTime.slice(0, 10) : "—"}</td>
                   <td>
@@ -248,13 +270,21 @@ export function RepDrilldownTabs({
                   </td>
                   <td>
                     {v.SoID ? (
-                      <Link to={`/sales-orders/${v.SoID}`} className="srp-link">
-                        SO #{v.SoID}
-                      </Link>
+                      canViewSo ? (
+                        <Link to={`/sales-orders/${v.SoID}`} className="srp-link">
+                          SO #{v.SoID}
+                        </Link>
+                      ) : (
+                        <span>SO #{v.SoID}</span>
+                      )
                     ) : v.InquiryID ? (
-                      <Link to={`/inquiries/${v.InquiryID}`} className="srp-link">
-                        Inquiry #{v.InquiryID}
-                      </Link>
+                      canViewInquiries ? (
+                        <Link to={`/inquiries/${v.InquiryID}`} className="srp-link">
+                          Inquiry #{v.InquiryID}
+                        </Link>
+                      ) : (
+                        <span>Inquiry #{v.InquiryID}</span>
+                      )
                     ) : (
                       "—"
                     )}

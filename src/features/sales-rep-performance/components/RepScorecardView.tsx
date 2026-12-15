@@ -2,7 +2,7 @@
 import React from "react"
 import { LoadingState } from "@/shared/ui/progress"
 import type { PerformanceCategory } from "../models/salesRepPerformance"
-import { useSalesRepScorecard } from "../hooks/useSalesRepScorecard"
+import { type ScorecardMode, useSalesRepScorecard } from "../hooks/useSalesRepScorecard"
 import { RepScorecardHeader } from "./RepScorecardHeader"
 import { RepKpiGrid } from "./RepKpiGrid"
 import { RepScorePillarsCard } from "./RepScorePillarsCard"
@@ -11,15 +11,17 @@ import { RepPerformanceCalendar } from "./RepPerformanceCalendar"
 import { RepDrilldownTabs } from "./RepDrilldownTabs"
 
 interface RepScorecardViewProps {
-  repId: number
+  mode?: ScorecardMode
+  repId?: number
   enabled: boolean
   initialFromDate?: string
   initialToDate?: string
   initialCategory?: PerformanceCategory
-  onBack: () => void
+  onBack?: () => void
 }
 
 export function RepScorecardView({
+  mode = "admin",
   repId,
   enabled,
   initialFromDate,
@@ -28,6 +30,7 @@ export function RepScorecardView({
   onBack,
 }: RepScorecardViewProps) {
   const state = useSalesRepScorecard({
+    mode,
     repId,
     enabled,
     initialFromDate,
@@ -38,6 +41,7 @@ export function RepScorecardView({
   return (
     <main className="app-shell tm-admin">
       <RepScorecardHeader
+        mode={mode}
         repId={repId}
         scorecard={state.scorecard}
         preset={state.preset}

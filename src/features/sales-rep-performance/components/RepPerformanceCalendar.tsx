@@ -2,6 +2,7 @@
 import React, { useMemo } from "react"
 import { ChevronLeft, ChevronRight, Flame, Trophy, X } from "lucide-react"
 import { Link } from "@/lib/router"
+import { useAuthorization } from "@/shared/hooks/auth/useAuthorization"
 import type {
   SalesRepCalendarResult,
   SalesRepDayActivityResult,
@@ -57,6 +58,9 @@ export function RepPerformanceCalendar({
   onSelectDate,
   onClearSelectedDate,
 }: RepPerformanceCalendarProps) {
+  const { hasPermission } = useAuthorization()
+  const canViewSo = hasPermission("so.view")
+  const canViewInquiries = hasPermission("inquiry.view")
   const monthLabel = `${MONTH_NAMES[Math.max(0, Math.min(11, calMonth - 1))]} ${calYear}`
 
   const leadingBlanks = useMemo(() => {
@@ -281,9 +285,13 @@ export function RepPerformanceCalendar({
                     {dayActivity.orders.map((o) => (
                       <li key={o.SoID} className="srp-day-list-item">
                         <div>
-                          <Link to={`/sales-orders/${o.SoID}`} className="srp-link">
-                            SO #{o.SoID}
-                          </Link>{" "}
+                          {canViewSo ? (
+                            <Link to={`/sales-orders/${o.SoID}`} className="srp-link">
+                              SO #{o.SoID}
+                            </Link>
+                          ) : (
+                            <strong>SO #{o.SoID}</strong>
+                          )}{" "}
                           · {o.CustomerName}
                           <div className="srp-metric-secondary">
                             {o.Units} units · Settled {formatLkr(o.SettledAmount)}
@@ -308,9 +316,13 @@ export function RepPerformanceCalendar({
                     {dayActivity.inquiries.map((inq) => (
                       <li key={inq.InquiryID} className="srp-day-list-item">
                         <div>
-                          <Link to={`/inquiries/${inq.InquiryID}`} className="srp-link">
-                            Inquiry #{inq.InquiryID}
-                          </Link>{" "}
+                          {canViewInquiries ? (
+                            <Link to={`/inquiries/${inq.InquiryID}`} className="srp-link">
+                              Inquiry #{inq.InquiryID}
+                            </Link>
+                          ) : (
+                            <strong>Inquiry #{inq.InquiryID}</strong>
+                          )}{" "}
                           · {inq.CustomerName}
                           <div className="srp-metric-secondary">
                             {inq.Units} units ·{" "}
@@ -336,9 +348,13 @@ export function RepPerformanceCalendar({
                     {dayActivity.deliveries.map((del) => (
                       <li key={del.DeliveryID} className="srp-day-list-item">
                         <div>
-                          <Link to={`/sales-orders/${del.SoID}`} className="srp-link">
-                            {del.GatePassNo || `Delivery #${del.DeliveryID}`}
-                          </Link>{" "}
+                          {canViewSo ? (
+                            <Link to={`/sales-orders/${del.SoID}`} className="srp-link">
+                              {del.GatePassNo || `Delivery #${del.DeliveryID}`}
+                            </Link>
+                          ) : (
+                            <strong>{del.GatePassNo || `Delivery #${del.DeliveryID}`}</strong>
+                          )}{" "}
                           · {del.CustomerName}
                           <div className="srp-metric-secondary">
                             SO #{del.SoID} · {del.Units} units

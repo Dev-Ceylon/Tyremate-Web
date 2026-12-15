@@ -1,11 +1,13 @@
 "use client"
 import React from "react"
-import { ArrowLeft, Printer, RotateCw } from "lucide-react"
+import { ArrowLeft, Printer, RotateCw, Target } from "lucide-react"
+import { Link } from "@/lib/router"
 import type {
   PerformanceCategory,
   PerformanceInterval,
   SalesRepScorecardResult,
 } from "../models/salesRepPerformance"
+import type { ScorecardMode } from "../hooks/useSalesRepScorecard"
 import {
   type DateRangePreset,
   getScoreTierClass,
@@ -13,7 +15,8 @@ import {
 } from "../utils/performanceFormatters"
 
 interface RepScorecardHeaderProps {
-  repId: number
+  mode?: ScorecardMode
+  repId?: number
   scorecard: SalesRepScorecardResult | null
   preset: DateRangePreset
   fromDate: string
@@ -21,7 +24,7 @@ interface RepScorecardHeaderProps {
   category: PerformanceCategory
   interval: PerformanceInterval
   loading: boolean
-  onBack: () => void
+  onBack?: () => void
   onSelectPreset: (preset: DateRangePreset) => void
   onFromDateChange: (value: string) => void
   onToDateChange: (value: string) => void
@@ -40,6 +43,7 @@ const PRESETS: Array<{ value: DateRangePreset; label: string }> = [
 ]
 
 export function RepScorecardHeader({
+  mode = "admin",
   repId,
   scorecard,
   preset,
@@ -56,7 +60,8 @@ export function RepScorecardHeader({
   onIntervalChange,
   onRefresh,
 }: RepScorecardHeaderProps) {
-  const repName = scorecard?.rep.displayName || `Sales Representative #${repId}`
+  const isSelf = mode === "self"
+  const repName = scorecard?.rep.displayName || (repId ? `Sales Representative #${repId}` : "My Performance")
   const repUsername = scorecard?.rep.username
   const score = scorecard?.scoring.score ?? 0
   const verdict = scorecard?.scoring.verdict ?? "no_activity"
@@ -71,25 +76,29 @@ export function RepScorecardHeader({
     <section className="page-header panel srp-hero-panel srp-section-mb">
       <div className="srp-scorecard-top">
         <div className="srp-scorecard-identity">
-          <button type="button" className="secondary-button" onClick={onBack}>
-            <ArrowLeft size={15} /> Leaderboard
-          </button>
+          {!isSelf && onBack && (
+            <button type="button" className="secondary-button" onClick={onBack}>
+              <ArrowLeft size={15} /> Leaderboard
+            </button>
+          )}
 
           <div className="srp-rep-hero">
             <div className="srp-rep-avatar srp-rep-avatar-lg" aria-hidden="true">
               {repName.charAt(0).toUpperCase()}
             </div>
             <div>
-              <p className="eyebrow">Individual Performance Scorecard</p>
+              <p className="eyebrow">
+                {isSelf ? "My Personal Analytics" : "Individual Performance Scorecard"}
+              </p>
               <div className="srp-rep-title-row">
-                <h1 className="srp-rep-heading">{repName}</h1>
+                <h1 className="srp-rep-heading">{isSelf ? "My Performance" : repName}</h1>
                 {scorecard && (
                   <span className={getVerdictBadgeClass(verdict)}>{verdictLabel}</span>
                 )}
               </div>
               {repUsername && (
                 <p className="srp-stat-sub">
-                  @{repUsername} · Window {fromDate} to {toDate}
+                  {isSelf ? `${repName} (@${repUsername})` : `@${repUsername}`} · Window {fromDate} to {toDate}
                 </p>
               )}
             </div>
@@ -158,6 +167,11 @@ export function RepScorecardHeader({
           </div>
 
           <div className="srp-action-group srp-no-print">
+            {isSelf && (
+              <Link to="/my-targets" className="secondary-button">
+                <Target size={15} /> My Targets
+              </Link>
+            )}
             <button
               type="button"
               className="secondary-button"

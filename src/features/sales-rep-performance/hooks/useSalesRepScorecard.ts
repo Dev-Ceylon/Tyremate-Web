@@ -13,8 +13,11 @@ import {
   getPresetDateRange,
 } from "../utils/performanceFormatters"
 
+export type ScorecardMode = "admin" | "self"
+
 export interface UseSalesRepScorecardOptions {
-  repId: number
+  mode?: ScorecardMode
+  repId?: number
   enabled: boolean
   initialFromDate?: string
   initialToDate?: string
@@ -31,12 +34,14 @@ function parseInitialYearMonth(dateStr?: string): { year: number; month: number 
 }
 
 export function useSalesRepScorecard({
+  mode = "admin",
   repId,
   enabled,
   initialFromDate,
   initialToDate,
   initialCategory = "all",
 }: UseSalesRepScorecardOptions) {
+  const canQuery = enabled && (mode === "self" || Boolean(repId))
   const defaultRange = useMemo(() => getPresetDateRange("this_month"), [])
   const hasInitialRange = Boolean(initialFromDate && initialToDate)
 
@@ -96,7 +101,7 @@ export function useSalesRepScorecard({
   }, [])
 
   const fetchScorecard = useCallback(async () => {
-    if (!enabled || !repId) {
+    if (!canQuery) {
       setScorecardLoading(false)
       return
     }
@@ -109,12 +114,11 @@ export function useSalesRepScorecard({
     setScorecardLoading(true)
     setScorecardError(null)
     try {
-      const result = await salesRepPerformanceClient.getRepScorecard(repId, {
-        fromDate,
-        toDate,
-        category,
-        interval,
-      })
+      const filters = { fromDate, toDate, category, interval }
+      const result =
+        mode === "self"
+          ? await salesRepPerformanceClient.getMyScorecard(filters)
+          : await salesRepPerformanceClient.getRepScorecard(repId!, filters)
       setScorecard(result)
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Failed to load sales rep scorecard"
@@ -122,10 +126,10 @@ export function useSalesRepScorecard({
     } finally {
       setScorecardLoading(false)
     }
-  }, [enabled, repId, fromDate, toDate, category, interval])
+  }, [canQuery, mode, repId, fromDate, toDate, category, interval])
 
   const fetchCalendar = useCallback(async () => {
-    if (!enabled || !repId) {
+    if (!canQuery) {
       setCalendarLoading(false)
       return
     }
@@ -133,11 +137,11 @@ export function useSalesRepScorecard({
     setCalendarLoading(true)
     setCalendarError(null)
     try {
-      const result = await salesRepPerformanceClient.getRepCalendar(repId, {
-        year: calYear,
-        month: calMonth,
-        category,
-      })
+      const options = { year: calYear, month: calMonth, category }
+      const result =
+        mode === "self"
+          ? await salesRepPerformanceClient.getMyCalendar(options)
+          : await salesRepPerformanceClient.getRepCalendar(repId!, options)
       setCalendar(result)
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Failed to load performance calendar"
@@ -145,19 +149,20 @@ export function useSalesRepScorecard({
     } finally {
       setCalendarLoading(false)
     }
-  }, [enabled, repId, calYear, calMonth, category])
+  }, [canQuery, mode, repId, calYear, calMonth, category])
 
   const fetchDayActivity = useCallback(
     async (date: string) => {
-      if (!enabled || !repId) return
+      if (!canQuery) return
       setSelectedDate(date)
       setDayLoading(true)
       setDayError(null)
       try {
-        const result = await salesRepPerformanceClient.getRepDayActivity(repId, {
-          date,
-          category,
-        })
+        const options = { date, category }
+        const result =
+          mode === "self"
+            ? await salesRepPerformanceClient.getMyDayActivity(options)
+            : await salesRepPerformanceClient.getRepDayActivity(repId!, options)
         setDayActivity(result)
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : "Failed to load day activity"
@@ -166,11 +171,11 @@ export function useSalesRepScorecard({
         setDayLoading(false)
       }
     },
-    [enabled, repId, category]
+    [canQuery, mode, repId, category]
   )
 
   const fetchDrilldown = useCallback(async () => {
-    if (!enabled || !repId || !fromDate || !toDate || fromDate > toDate) {
+    if (!canQuery || !fromDate || !toDate || fromDate > toDate) {
       setDrilldownLoading(false)
       return
     }
@@ -178,11 +183,11 @@ export function useSalesRepScorecard({
     setDrilldownLoading(true)
     setDrilldownError(null)
     try {
-      const result = await salesRepPerformanceClient.getRepDrilldown(repId, {
-        fromDate,
-        toDate,
-        category,
-      })
+      const filters = { fromDate, toDate, category }
+      const result =
+        mode === "self"
+          ? await salesRepPerformanceClient.getMyDrilldown(filters)
+          : await salesRepPerformanceClient.getRepDrilldown(repId!, filters)
       setDrilldown(result)
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Failed to load drill-down records"
@@ -190,7 +195,7 @@ export function useSalesRepScorecard({
     } finally {
       setDrilldownLoading(false)
     }
-  }, [enabled, repId, fromDate, toDate, category])
+  }, [canQuery, mode, repId, fromDate, toDate, category])
 
   const clearSelectedDay = useCallback(() => {
     setSelectedDate(null)
