@@ -612,4 +612,86 @@ describe("Sales Rep Performance Analytics — Phase 1 (Backend Engine & Admin Gu
       backend.invoke("salesRepPerformance:getRepDrilldown", rep1.id, { fromDate: "2026-06-01", toDate: "2026-06-30" })
     ).rejects.toThrow(/Admin and Super Admin/i)
   })
+
+  it("enforces strict self-isolation for My Performance (getMyScorecard/Calendar/DayActivity/Drilldown) on sql.js and better-sqlite3", async () => {
+    const runCheck = async (driver: any) => {
+      resetBackendModules()
+      const backend = await bootBackend(driver)
+      const { rep1, rep2, so1Id } = await seedAnalyticsScenario(backend)
+      const service = loadPerformanceService()
+
+      // Unauthenticated -> Unauthorized
+      expect(() => service.assertEligibleSalesRepSelf(null)).toThrow(/Authentication required/i)
+
+      // Admin & Super Admin -> directed to team dashboard (Forbidden)
+      const adminLogin = await backend.login("admin", "1234")
+      expect(() => service.assertEligibleSalesRepSelf(getContextFromUser(adminLogin))).toThrow(
+        /Administrators should use the team Sales Rep Performance dashboard/i
+      )
+      const superLogin = await backend.login("superadmin", "1234")
+      expect(() => service.assertEligibleSalesRepSelf(getContextFromUser(superLogin))).toThrow(
+        /Administrators should use the team Sales Rep Performance dashboard/i
+      )
+
+      // Manager & Cashier -> Forbidden
+      const mgrLogin = await backend.login("mgr_user", "password123")
+      expect(() => service.getMyScorecard({ fromDate: "2026-06-01", toDate: "2026-06-30" }, getContextFromUser(mgrLogin))).toThrow(
+        /do not have permission/i
+      )
+      const cashierLogin = await backend.login("cashier_user", "password123")
+      expect(() => service.getMyCalendar({ year: 2026, month: 6 }, getContextFromUser(cashierLogin))).toThrow(
+        /do not have permission/i
+      )
+
+      // SalesRep 1 (salesrep) -> sees own full metrics; injected repId is strictly ignored
+      const rep1Login = await backend.login("salesrep", "1234")
+      const rep1Ctx = getContextFromUser(rep1Login)
+      const myScorecard = service.getMyScorecard(
+        { repId: rep2.id, fromDate: "2026-06-01", toDate: "2026-06-30", interval: "day" },
+        rep1Ctx
+      )
+      expect(myScorecard.rep.repId).toBe(rep1.id)
+      expect(myScorecard.kpis.approvedRevenue).toBe(204000)
+      expect(myScorecard.kpis.pendingInquiryAmount).toBe(90000)
+
+      const myCalendar = service.getMyCalendar({ year: 2026, month: 6 }, rep1Ctx)
+      expect(myCalendar.repId).toBe(rep1.id)
+      expect(myCalendar.summary.activeSellingDays).toBe(2)
+
+      const myDay = service.getMyDayActivity({ date: "2026-06-10" }, rep1Ctx)
+      expect(myDay.repId).toBe(rep1.id)
+      expect(myDay.orders.some((o: any) => o.SoID === so1Id)).toBe(true)
+
+      const myDrilldown = service.getMyDrilldown(
+        { fromDate: "2026-06-01", toDate: "2026-06-30" },
+        rep1Ctx
+      )
+      expect(myDrilldown.repId).toBe(rep1.id)
+      expect(myDrilldown.topCustomers[0].CustomerName).toBe("Apex Fleet Services")
+
+      // SalesRep 2 (rep_beta) -> strictly isolated (never sees rep1's Rs. 204,000 even if rep1.id is passed)
+      const rep2Login = await backend.login("rep_beta", "password123")
+      const rep2Ctx = getContextFromUser(rep2Login)
+      const rep2Scorecard = service.getMyScorecard(
+        { repId: rep1.id, fromDate: "2026-06-01", toDate: "2026-06-30" },
+        rep2Ctx
+      )
+      expect(rep2Scorecard.rep.repId).toBe(rep2.id)
+      expect(rep2Scorecard.kpis.approvedRevenue).toBe(0)
+      expect(rep2Scorecard.kpis.approvedOrders).toBe(0)
+      expect(rep2Scorecard.kpis.pendingInquiryAmount).toBe(0)
+    }
+
+    // 1. sql.js (Web Worker engine)
+    await runCheck(await createSqlJsDriver())
+
+    // 2. native better-sqlite3 (Electron desktop engine)
+    const Database = require("better-sqlite3")
+    const nativeDb = new Database(":memory:")
+    try {
+      await runCheck({ native: nativeDb })
+    } finally {
+      nativeDb.close()
+    }
+  })
 })

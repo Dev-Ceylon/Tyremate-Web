@@ -88,19 +88,11 @@ function normalizeRepId(repId) {
   return parsed
 }
 
-/**
- * Strictly restricts Sales Rep Performance Analytics to Admin (roleId 1) and
- * Super Admin (roleId 0). Managers, Cashiers, and SalesReps are denied.
- */
-function assertAdminOrSuperAdmin(ctx) {
-  const user = ctx?.user
-  if (!user) {
-    throw new UnauthorizedError("Authentication required")
-  }
-
+function isAdminOrSuperAdminUser(user) {
+  if (!user) return false
   const roles = Array.isArray(user.roles) ? user.roles : []
   const roleIds = Array.isArray(user.roleIds) ? user.roleIds : []
-  const isAdmin =
+  return (
     roles.some(
       (r) =>
         Number(r.roleId) === 0 ||
@@ -111,10 +103,58 @@ function assertAdminOrSuperAdmin(ctx) {
     roleIds.some((id) => Number(id) === 0 || Number(id) === 1) ||
     user.username === "admin" ||
     user.username === "superadmin"
+  )
+}
 
-  if (!isAdmin) {
+/**
+ * Strictly restricts Sales Rep Performance Analytics to Admin (roleId 1) and
+ * Super Admin (roleId 0). Managers, Cashiers, and SalesReps are denied.
+ */
+function assertAdminOrSuperAdmin(ctx) {
+  const user = ctx?.user
+  if (!user) {
+    throw new UnauthorizedError("Authentication required")
+  }
+
+  if (!isAdminOrSuperAdminUser(user)) {
     throw new ForbiddenError("Only Admin and Super Admin users can view sales representative performance")
   }
+}
+
+/**
+ * Strictly restricts self-service "My Performance" endpoints to eligible Sales
+ * Representatives (targets.view_own) and always derives repId from ctx.user.id.
+ * Admins/Super Admins are directed to the team dashboard; Managers/Cashiers are denied.
+ */
+function assertEligibleSalesRepSelf(ctx) {
+  const user = ctx?.user
+  if (!user) {
+    throw new UnauthorizedError("Authentication required")
+  }
+
+  if (isAdminOrSuperAdminUser(user)) {
+    throw new ForbiddenError("Administrators should use the team Sales Rep Performance dashboard")
+  }
+
+  const permissions = Array.isArray(user.permissions) ? user.permissions : []
+  const roles = Array.isArray(user.roles) ? user.roles : []
+  const roleIds = Array.isArray(user.roleIds) ? user.roleIds : []
+  const isSalesRep =
+    roles.some((r) => Number(r.roleId) === 4 || r.roleName === "SalesRep") ||
+    roleIds.some((id) => Number(id) === 4)
+
+  const repId = Number(user.id)
+  if (
+    !isSalesRep ||
+    !permissions.includes("targets.view_own") ||
+    !Number.isInteger(repId) ||
+    repId <= 0 ||
+    !salesTargetRepo.isEligibleSalesRep(repId)
+  ) {
+    throw new ForbiddenError("You do not have permission to view personal sales rep performance")
+  }
+
+  return repId
 }
 
 /**
@@ -379,13 +419,7 @@ exports.getLeaderboard = (filters = {}, ctx) => {
   }
 }
 
-/**
- * Full individual sales rep scorecard: KPIs, period-over-period growth,
- * 4-pillar score breakdown, revenue trend series, category/payment split, and quota history.
- */
-exports.getRepScorecard = (repId, filters = {}, ctx) => {
-  assertAdminOrSuperAdmin(ctx)
-  const normalizedRepId = normalizeRepId(repId)
+function buildRepScorecardInternal(normalizedRepId, filters = {}, ctx) {
   const rep = salesRepPerformanceRepo.getRepById(normalizedRepId)
   if (!rep) {
     throw new Error("Sales representative not found")
@@ -548,11 +582,24 @@ exports.getRepScorecard = (repId, filters = {}, ctx) => {
 }
 
 /**
- * Interactive monthly performance calendar heatmap and streak summary for a sales rep.
+ * Full individual sales rep scorecard (Admin & Super Admin only).
  */
-exports.getRepCalendar = (repId, options = {}, ctx) => {
+exports.getRepScorecard = (repId, filters = {}, ctx) => {
   assertAdminOrSuperAdmin(ctx)
   const normalizedRepId = normalizeRepId(repId)
+  return buildRepScorecardInternal(normalizedRepId, filters || {}, ctx)
+}
+
+/**
+ * Self-service individual scorecard for the logged-in sales representative.
+ * Always derives repId from ctx.user.id (ignores any client-supplied repId).
+ */
+exports.getMyScorecard = (filters = {}, ctx) => {
+  const repId = assertEligibleSalesRepSelf(ctx)
+  return buildRepScorecardInternal(repId, filters || {}, ctx)
+}
+
+function buildRepCalendarInternal(normalizedRepId, options = {}) {
   const rep = salesRepPerformanceRepo.getRepById(normalizedRepId)
   if (!rep) {
     throw new Error("Sales representative not found")
@@ -674,11 +721,23 @@ exports.getRepCalendar = (repId, options = {}, ctx) => {
 }
 
 /**
- * Single-day activity inspector for a clicked calendar cell.
+ * Interactive monthly performance calendar heatmap and streak summary (Admin & Super Admin only).
  */
-exports.getRepDayActivity = (repId, options = {}, ctx) => {
+exports.getRepCalendar = (repId, options = {}, ctx) => {
   assertAdminOrSuperAdmin(ctx)
   const normalizedRepId = normalizeRepId(repId)
+  return buildRepCalendarInternal(normalizedRepId, options || {})
+}
+
+/**
+ * Self-service monthly performance calendar for the logged-in sales representative.
+ */
+exports.getMyCalendar = (options = {}, ctx) => {
+  const repId = assertEligibleSalesRepSelf(ctx)
+  return buildRepCalendarInternal(repId, options || {})
+}
+
+function buildRepDayActivityInternal(normalizedRepId, options = {}) {
   const date = validateDateStr(options.date, "date")
   const category = normalizeCategory(options.category)
 
@@ -697,11 +756,23 @@ exports.getRepDayActivity = (repId, options = {}, ctx) => {
 }
 
 /**
- * Drill-down datasets (top customers, recent orders, recent inquiries, policy deviations).
+ * Single-day activity inspector for a clicked calendar cell (Admin & Super Admin only).
  */
-exports.getRepDrilldown = (repId, filters = {}, ctx) => {
+exports.getRepDayActivity = (repId, options = {}, ctx) => {
   assertAdminOrSuperAdmin(ctx)
   const normalizedRepId = normalizeRepId(repId)
+  return buildRepDayActivityInternal(normalizedRepId, options || {})
+}
+
+/**
+ * Self-service single-day activity inspector for the logged-in sales representative.
+ */
+exports.getMyDayActivity = (options = {}, ctx) => {
+  const repId = assertEligibleSalesRepSelf(ctx)
+  return buildRepDayActivityInternal(repId, options || {})
+}
+
+function buildRepDrilldownInternal(normalizedRepId, filters = {}) {
   const rep = salesRepPerformanceRepo.getRepById(normalizedRepId)
   if (!rep) {
     throw new Error("Sales representative not found")
@@ -738,6 +809,23 @@ exports.getRepDrilldown = (repId, filters = {}, ctx) => {
       toDate,
     }),
   }
+}
+
+/**
+ * Drill-down datasets (Admin & Super Admin only).
+ */
+exports.getRepDrilldown = (repId, filters = {}, ctx) => {
+  assertAdminOrSuperAdmin(ctx)
+  const normalizedRepId = normalizeRepId(repId)
+  return buildRepDrilldownInternal(normalizedRepId, filters || {})
+}
+
+/**
+ * Self-service drill-down datasets for the logged-in sales representative.
+ */
+exports.getMyDrilldown = (filters = {}, ctx) => {
+  const repId = assertEligibleSalesRepSelf(ctx)
+  return buildRepDrilldownInternal(repId, filters || {})
 }
 
 function escapeCsvCell(value) {
@@ -825,4 +913,5 @@ exports.exportLeaderboardToCsv = (filters = {}, ctx) => {
 }
 
 exports.assertAdminOrSuperAdmin = assertAdminOrSuperAdmin
+exports.assertEligibleSalesRepSelf = assertEligibleSalesRepSelf
 exports.computePerformanceScore = computePerformanceScore
