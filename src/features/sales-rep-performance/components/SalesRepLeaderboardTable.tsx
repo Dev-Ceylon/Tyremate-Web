@@ -60,11 +60,11 @@ export function SalesRepLeaderboardTable({
           <p>Try broadening your date range, tier filter, or search term.</p>
         </div>
       ) : (
-        <div className="table-scroll table-scroll-wide">
-          <table className="table">
+        <div className="table-scroll srp-table-scroll">
+          <table className="table srp-leaderboard-table">
             <thead>
               <tr>
-                <th>#</th>
+                <th className="srp-th-rank">#</th>
                 <th>Representative</th>
                 <th>
                   <button
@@ -72,7 +72,7 @@ export function SalesRepLeaderboardTable({
                     className="srp-sort-btn"
                     onClick={() => onToggleSort("score")}
                   >
-                    Score &amp; Verdict
+                    Score
                     <SortIcon column="score" activeKey={sortKey} dir={sortDir} />
                   </button>
                 </th>
@@ -82,7 +82,7 @@ export function SalesRepLeaderboardTable({
                     className="srp-sort-btn"
                     onClick={() => onToggleSort("approvedRevenue")}
                   >
-                    Approved Revenue vs Quota
+                    Revenue vs Quota
                     <SortIcon column="approvedRevenue" activeKey={sortKey} dir={sortDir} />
                   </button>
                 </th>
@@ -92,7 +92,7 @@ export function SalesRepLeaderboardTable({
                     className="srp-sort-btn"
                     onClick={() => onToggleSort("pendingInquiryAmount")}
                   >
-                    Open Pipeline
+                    Pipeline
                     <SortIcon column="pendingInquiryAmount" activeKey={sortKey} dir={sortDir} />
                   </button>
                 </th>
@@ -122,11 +122,11 @@ export function SalesRepLeaderboardTable({
                     className="srp-sort-btn"
                     onClick={() => onToggleSort("discountViolations")}
                   >
-                    Discount / Deviations
+                    Discounts
                     <SortIcon column="discountViolations" activeKey={sortKey} dir={sortDir} />
                   </button>
                 </th>
-                <th className="srp-cell-right">Scorecard</th>
+                <th className="srp-cell-right">Action</th>
               </tr>
             </thead>
             <tbody>
@@ -195,12 +195,16 @@ export function SalesRepLeaderboardTable({
                               aria-label={`${rep.displayName} quota attainment`}
                             />
                             <span className="srp-rev-meta">
-                              Target {formatLkr(rep.targetAmount)} · {rep.approvedOrders} orders · {rep.unitsSold} units
+                              Target {formatLkr(rep.targetAmount)} · {rep.approvedOrders}{" "}
+                              {rep.approvedOrders === 1 ? "order" : "orders"} · {rep.unitsSold}{" "}
+                              {rep.unitsSold === 1 ? "unit" : "units"}
                             </span>
                           </>
                         ) : (
                           <span className="srp-rev-meta">
-                            No target · {rep.approvedOrders} orders · {rep.unitsSold} units
+                            No target · {rep.approvedOrders}{" "}
+                            {rep.approvedOrders === 1 ? "order" : "orders"} · {rep.unitsSold}{" "}
+                            {rep.unitsSold === 1 ? "unit" : "units"}
                           </span>
                         )}
                       </div>
@@ -251,7 +255,7 @@ export function SalesRepLeaderboardTable({
                     <td className="srp-cell-right">
                       <button
                         type="button"
-                        className="secondary-button"
+                        className="srp-view-btn"
                         onClick={(e) => {
                           e.stopPropagation()
                           onSelectRep(rep.repId)
