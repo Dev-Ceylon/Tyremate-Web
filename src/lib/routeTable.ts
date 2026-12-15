@@ -138,6 +138,7 @@ export const STATIC_PAGES = new Set<string>([
   "/sales-targets",
   "/sales-rep-performance",
   "/my-targets",
+  "/my-performance",
 ])
 
 interface ParsedTo {

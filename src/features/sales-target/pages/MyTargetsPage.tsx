@@ -1,8 +1,9 @@
 "use client"
 import React, { useEffect, useState } from "react"
-import { LayoutGrid, LayoutList } from "lucide-react"
+import { BarChart3, LayoutGrid, LayoutList } from "lucide-react"
 import { useAuthContext } from "../../auth/hooks/AuthProvider"
-import { Navigate } from "@/lib/router"
+import { Link, Navigate } from "@/lib/router"
+import { isSalesRepUser } from "@/features/sales-rep-performance/utils/performanceFormatters"
 import { useMyTargets } from "../hooks/useMyTargets"
 import { MyActiveTargetCard } from "../components/MyActiveTargetCard"
 import { MyTargetHistoryTable } from "../components/MyTargetHistoryTable"
@@ -81,13 +82,22 @@ export default function MyTargetsPage() {
     <main className="app-shell tm-admin">
       {/* Page Header */}
       <section className="page-header panel target-section-mb">
-        <div>
-          <p className="eyebrow">Personal Performance Dashboard</p>
-          <h1>My Sales Targets</h1>
-          <p className="hero-text">
-            Track your assigned monthly and annual sales goals along with your equally divided weekly and daily quotas in real time.
-            Progress updates dynamically with each approved sales order.
-          </p>
+        <div className="srp-header-row">
+          <div>
+            <p className="eyebrow">Personal Performance Dashboard</p>
+            <h1>My Sales Targets</h1>
+            <p className="hero-text">
+              Track your assigned monthly and annual sales goals along with your equally divided weekly and daily quotas in real time.
+              Progress updates dynamically with each approved sales order.
+            </p>
+          </div>
+          {isSalesRepUser(user) && (
+            <div className="srp-header-meta">
+              <Link to="/my-performance" className="secondary-button">
+                <BarChart3 size={15} /> View My Performance
+              </Link>
+            </div>
+          )}
         </div>
       </section>
 

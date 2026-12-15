@@ -20,6 +20,10 @@ export default function AppLayout() {
       (r) => Number(r.roleId) === 0 || Number(r.roleId) === 1 || r.roleName === "Admin" || r.roleName === "Super Admin"
     )
   )
+  const isSalesRep = Boolean(
+    !isAdminOrSuperAdmin &&
+      user?.roles?.some((r) => Number(r.roleId) === 4 || r.roleName === "SalesRep")
+  )
   const { hasPermission, hasAnyPermission } = useAuthorization()
   const { pendingCount, loading } = useReminderContext()
   const {
@@ -104,6 +108,7 @@ export default function AppLayout() {
                 hasPermission("targets.manage") && { label: "Sales Targets", to: "/sales-targets" },
                 isAdminOrSuperAdmin && { label: "Sales Rep Performance", to: "/sales-rep-performance" },
                 !isAdminOrSuperAdmin && hasPermission("targets.view_own") && { label: "My Targets", to: "/my-targets" },
+                isSalesRep && hasPermission("targets.view_own") && { label: "My Performance", to: "/my-performance" },
               ].filter(Boolean) as any[]}
             />
           )}

@@ -1,6 +1,6 @@
 import React, { useState } from "react"
 import { Link } from "@/lib/router"
-import { ArrowRight, RotateCw, Target } from "lucide-react"
+import { ArrowRight, BarChart3, RotateCw, Target } from "lucide-react"
 import { useMyTargets } from "../hooks/useMyTargets"
 import { MyActiveTargetCard } from "./MyActiveTargetCard"
 import { LoadingState } from "../../../shared/ui/progress"
@@ -79,6 +79,10 @@ export function SalesRepHomeTargets() {
             <RotateCw size={14} className={loading ? "target-spin-icon" : ""} />
             <span>Refresh</span>
           </button>
+          <Link className="secondary-action sales-rep-all-link-btn" to="/my-performance">
+            <BarChart3 size={14} />
+            <span>My Performance</span>
+          </Link>
           <Link className="secondary-action sales-rep-all-link-btn" to="/my-targets">
             <span>Full Breakdown</span>
             <ArrowRight size={14} />
