@@ -936,6 +936,18 @@ declare global {
         saveLeaderboardCsv: (
           filters?: SalesRepPerformanceFilter
         ) => Promise<SaveCsvResult>
+        getMyScorecard: (
+          filters?: SalesRepScorecardFilter
+        ) => Promise<SalesRepScorecardResult>
+        getMyCalendar: (
+          options?: SalesRepCalendarOptions
+        ) => Promise<SalesRepCalendarResult>
+        getMyDayActivity: (
+          options: SalesRepDayActivityOptions
+        ) => Promise<SalesRepDayActivityResult>
+        getMyDrilldown: (
+          filters?: SalesRepPerformanceFilter
+        ) => Promise<SalesRepDrilldownResult>
       }
 
       customerCredit: {

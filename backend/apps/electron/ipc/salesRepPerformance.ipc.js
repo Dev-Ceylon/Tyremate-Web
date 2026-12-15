@@ -67,3 +67,35 @@ registerIpcHandler(
     )
   }
 )
+
+registerIpcHandler(
+  "salesRepPerformance:getMyScorecard",
+  { auth: true, permission: "targets.view_own" },
+  (_event, filters = {}) => {
+    return salesRepPerformanceService.getMyScorecard(filters || {}, ctx())
+  }
+)
+
+registerIpcHandler(
+  "salesRepPerformance:getMyCalendar",
+  { auth: true, permission: "targets.view_own" },
+  (_event, options = {}) => {
+    return salesRepPerformanceService.getMyCalendar(options || {}, ctx())
+  }
+)
+
+registerIpcHandler(
+  "salesRepPerformance:getMyDayActivity",
+  { auth: true, permission: "targets.view_own" },
+  (_event, options = {}) => {
+    return salesRepPerformanceService.getMyDayActivity(options || {}, ctx())
+  }
+)
+
+registerIpcHandler(
+  "salesRepPerformance:getMyDrilldown",
+  { auth: true, permission: "targets.view_own" },
+  (_event, filters = {}) => {
+    return salesRepPerformanceService.getMyDrilldown(filters || {}, ctx())
+  }
+)

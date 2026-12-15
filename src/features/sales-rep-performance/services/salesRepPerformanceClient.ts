@@ -50,4 +50,20 @@ export const salesRepPerformanceClient = {
   saveLeaderboardCsv(filters?: SalesRepPerformanceFilter) {
     return window.api.salesRepPerformance.saveLeaderboardCsv(filters)
   },
+
+  getMyScorecard(filters?: SalesRepScorecardFilter): Promise<SalesRepScorecardResult> {
+    return window.api.salesRepPerformance.getMyScorecard(filters)
+  },
+
+  getMyCalendar(options?: SalesRepCalendarOptions): Promise<SalesRepCalendarResult> {
+    return window.api.salesRepPerformance.getMyCalendar(options)
+  },
+
+  getMyDayActivity(options: SalesRepDayActivityOptions): Promise<SalesRepDayActivityResult> {
+    return window.api.salesRepPerformance.getMyDayActivity(options)
+  },
+
+  getMyDrilldown(filters?: SalesRepPerformanceFilter): Promise<SalesRepDrilldownResult> {
+    return window.api.salesRepPerformance.getMyDrilldown(filters)
+  },
 }

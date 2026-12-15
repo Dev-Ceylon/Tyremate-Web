@@ -694,4 +694,68 @@ describe("Sales Rep Performance Analytics — Phase 1 (Backend Engine & Admin Gu
       nativeDb.close()
     }
   })
+
+  it("exposes all 4 My Performance IPC channels with strict SalesRep self-isolation", async () => {
+    const driver = await createSqlJsDriver()
+    const backend = await bootBackend(driver)
+    const { rep1, rep2, so1Id } = await seedAnalyticsScenario(backend)
+
+    // SalesRep 1 invokes all 4 channels (including 0-arg getMyScorecard and filtered calls)
+    await backend.login("salesrep", "1234")
+    const defaultSc = await backend.invoke("salesRepPerformance:getMyScorecard")
+    expect(defaultSc.rep.repId).toBe(rep1.id)
+
+    const juneSc = await backend.invoke("salesRepPerformance:getMyScorecard", {
+      repId: rep2.id,
+      fromDate: "2026-06-01",
+      toDate: "2026-06-30",
+      interval: "day",
+    })
+    expect(juneSc.rep.repId).toBe(rep1.id)
+    expect(juneSc.kpis.approvedRevenue).toBe(204000)
+
+    const juneCal = await backend.invoke("salesRepPerformance:getMyCalendar", {
+      year: 2026,
+      month: 6,
+    })
+    expect(juneCal.repId).toBe(rep1.id)
+    expect(juneCal.summary.activeSellingDays).toBe(2)
+
+    const dayAct = await backend.invoke("salesRepPerformance:getMyDayActivity", {
+      date: "2026-06-10",
+    })
+    expect(dayAct.orders.some((o: any) => o.SoID === so1Id)).toBe(true)
+
+    const drill = await backend.invoke("salesRepPerformance:getMyDrilldown", {
+      fromDate: "2026-06-01",
+      toDate: "2026-06-30",
+    })
+    expect(drill.topCustomers[0].CustomerName).toBe("Apex Fleet Services")
+
+    // SalesRep 2 is strictly isolated
+    await backend.login("rep_beta", "password123")
+    const rep2Sc = await backend.invoke("salesRepPerformance:getMyScorecard", {
+      repId: rep1.id,
+      fromDate: "2026-06-01",
+      toDate: "2026-06-30",
+    })
+    expect(rep2Sc.rep.repId).toBe(rep2.id)
+    expect(rep2Sc.kpis.approvedRevenue).toBe(0)
+
+    // Admin, Manager, and Cashier are rejected over IPC
+    await backend.login("admin", "1234")
+    await expect(backend.invoke("salesRepPerformance:getMyScorecard")).rejects.toThrow(
+      /team Sales Rep Performance dashboard/i
+    )
+
+    await backend.login("mgr_user", "password123")
+    await expect(backend.invoke("salesRepPerformance:getMyScorecard")).rejects.toThrow(
+      /do not have permission/i
+    )
+
+    await backend.login("cashier_user", "password123")
+    await expect(backend.invoke("salesRepPerformance:getMyCalendar")).rejects.toThrow(
+      /do not have permission/i
+    )
+  })
 })

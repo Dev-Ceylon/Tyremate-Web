@@ -802,6 +802,14 @@ const api = {
       ipcRenderer.invoke("salesRepPerformance:exportLeaderboardCsv", filters),
     saveLeaderboardCsv: (filters) =>
       ipcRenderer.invoke("salesRepPerformance:saveLeaderboardCsv", filters),
+    getMyScorecard: (filters) =>
+      ipcRenderer.invoke("salesRepPerformance:getMyScorecard", filters),
+    getMyCalendar: (options) =>
+      ipcRenderer.invoke("salesRepPerformance:getMyCalendar", options),
+    getMyDayActivity: (options) =>
+      ipcRenderer.invoke("salesRepPerformance:getMyDayActivity", options),
+    getMyDrilldown: (filters) =>
+      ipcRenderer.invoke("salesRepPerformance:getMyDrilldown", filters),
   },
 
   customerCredit: {
