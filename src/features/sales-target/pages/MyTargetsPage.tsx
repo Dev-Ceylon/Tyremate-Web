@@ -1,12 +1,28 @@
 "use client"
-import React from "react"
+import React, { useEffect, useState } from "react"
+import { LayoutGrid, LayoutList } from "lucide-react"
 import { useAuthContext } from "../../auth/hooks/AuthProvider"
 import { Navigate } from "@/lib/router"
 import { useMyTargets } from "../hooks/useMyTargets"
 import { MyActiveTargetCard } from "../components/MyActiveTargetCard"
 import { MyTargetHistoryTable } from "../components/MyTargetHistoryTable"
 import { LoadingState } from "../../../shared/ui/progress"
-import type { AssignablePeriodType } from "../models/salesTarget"
+import type { AssignablePeriodType, PeriodType } from "../models/salesTarget"
+
+type TargetCardViewMode = "compact" | "detailed"
+
+const VIEW_MODE_STORAGE_KEY = "tyremate:my-targets-card-view"
+
+const CADENCE_CARDS: Array<{
+  cadence: PeriodType
+  simpleTitle: string
+  detailedTitle: string
+}> = [
+  { cadence: "daily", simpleTitle: "Daily", detailedTitle: "Today's Target" },
+  { cadence: "weekly", simpleTitle: "Weekly", detailedTitle: "This Week's Target" },
+  { cadence: "monthly", simpleTitle: "Monthly", detailedTitle: "This Month's Target" },
+  { cadence: "annually", simpleTitle: "Annual", detailedTitle: "Annual Target" },
+]
 
 const TABS: Array<{ id: AssignablePeriodType | "all"; label: string }> = [
   { id: "all", label: "All Quotas" },
@@ -33,6 +49,28 @@ export default function MyTargetsPage() {
     setSelectedCadence,
     refresh,
   } = useMyTargets()
+
+  const [cardView, setCardView] = useState<TargetCardViewMode>("detailed")
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(VIEW_MODE_STORAGE_KEY)
+      if (saved === "compact" || saved === "detailed") {
+        setCardView(saved)
+      }
+    } catch {
+      // Ignore storage access failures in restricted environments
+    }
+  }, [])
+
+  const handleChangeCardView = (mode: TargetCardViewMode) => {
+    setCardView(mode)
+    try {
+      window.localStorage.setItem(VIEW_MODE_STORAGE_KEY, mode)
+    } catch {
+      // Ignore storage write failures
+    }
+  }
 
   // Administrators only assign targets and do not receive them; redirect to Admin management
   if (isAdminOrSuperAdmin) {
@@ -98,6 +136,26 @@ export default function MyTargetsPage() {
             <h2>Current Target Cadences</h2>
           </div>
           <div className="header-actions">
+            <div className="target-view-switch" role="group" aria-label="Target card view mode">
+              <button
+                type="button"
+                className={`target-view-switch-btn${cardView === "compact" ? " is-active" : ""}`}
+                aria-pressed={cardView === "compact"}
+                onClick={() => handleChangeCardView("compact")}
+              >
+                <LayoutGrid size={13} aria-hidden="true" />
+                <span>Simple</span>
+              </button>
+              <button
+                type="button"
+                className={`target-view-switch-btn${cardView === "detailed" ? " is-active" : ""}`}
+                aria-pressed={cardView === "detailed"}
+                onClick={() => handleChangeCardView("detailed")}
+              >
+                <LayoutList size={13} aria-hidden="true" />
+                <span>Detailed</span>
+              </button>
+            </div>
             <button
               type="button"
               className="secondary-action"
@@ -117,27 +175,16 @@ export default function MyTargetsPage() {
             <p className="target-error-card-desc">{error}</p>
           </div>
         ) : (
-          <div className="my-targets-grid">
-            <MyActiveTargetCard
-              cadence="daily"
-              title="Today's Target"
-              target={activeTargets.daily}
-            />
-            <MyActiveTargetCard
-              cadence="weekly"
-              title="This Week's Target"
-              target={activeTargets.weekly}
-            />
-            <MyActiveTargetCard
-              cadence="monthly"
-              title="This Month's Target"
-              target={activeTargets.monthly}
-            />
-            <MyActiveTargetCard
-              cadence="annually"
-              title="Annual Target"
-              target={activeTargets.annually}
-            />
+          <div className={`my-targets-grid${cardView === "compact" ? " my-targets-grid--compact" : ""}`}>
+            {CADENCE_CARDS.map(({ cadence, simpleTitle, detailedTitle }) => (
+              <MyActiveTargetCard
+                key={cadence}
+                cadence={cadence}
+                title={cardView === "compact" ? simpleTitle : detailedTitle}
+                target={activeTargets[cadence]}
+                variant={cardView}
+              />
+            ))}
           </div>
         )}
       </section>

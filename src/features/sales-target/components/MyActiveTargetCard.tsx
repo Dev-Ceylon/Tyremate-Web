@@ -74,7 +74,9 @@ export function MyActiveTargetCard({
         ? `Automatically divided once a monthly or annual target is assigned.`
         : `No active ${cadence} target assigned for this period.`
     return (
-      <div className="my-target-card panel panel-strong">
+      <div
+        className={`my-target-card panel panel-strong${variant === "compact" ? " my-target-card--compact" : ""}`}
+      >
         <div className="my-target-empty-card">
           <p className="my-target-empty-cadence-title">{title}</p>
           <p className="my-target-empty-desc">
