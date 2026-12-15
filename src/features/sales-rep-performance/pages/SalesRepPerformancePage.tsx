@@ -1,6 +1,6 @@
 "use client"
 import React, { useCallback, useMemo } from "react"
-import { ArrowLeft, CalendarRange } from "lucide-react"
+import { CalendarRange } from "lucide-react"
 import { useLocation, useNavigate } from "@/lib/router"
 import { useAuthContext } from "@/features/auth/hooks/AuthProvider"
 import { LoadingState } from "@/shared/ui/progress"
@@ -9,6 +9,7 @@ import { AdminOnlyGuard } from "../components/AdminOnlyGuard"
 import { PerformanceSummaryCards } from "../components/PerformanceSummaryCards"
 import { PerformanceFiltersBar } from "../components/PerformanceFiltersBar"
 import { SalesRepLeaderboardTable } from "../components/SalesRepLeaderboardTable"
+import { RepScorecardView } from "../components/RepScorecardView"
 import { useSalesRepLeaderboard } from "../hooks/useSalesRepLeaderboard"
 import { isAdminOrSuperAdminUser } from "../utils/performanceFormatters"
 
@@ -62,36 +63,14 @@ function SalesRepPerformanceContent() {
 
   if (selectedRepId !== null) {
     return (
-      <main className="app-shell tm-admin">
-        <section className="page-header panel srp-section-mb">
-          <div className="srp-header-row">
-            <div>
-              <p className="eyebrow">Sales Rep Performance · Individual Scorecard</p>
-              <h1>Sales Representative #{selectedRepId}</h1>
-              <p className="hero-text">
-                Detailed performance charts, interactive activity calendar, and customer drill-downs will be connected here in Phase 4.
-              </p>
-            </div>
-            <div className="srp-header-meta">
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={handleBackToLeaderboard}
-              >
-                <ArrowLeft size={15} /> Back to Leaderboard
-              </button>
-            </div>
-          </div>
-        </section>
-
-        <section className="panel srp-detail-placeholder">
-          <p className="srp-stat-sub">
-            Selected window: <strong>{initialFrom || leaderboard.fromDate}</strong> to{" "}
-            <strong>{initialTo || leaderboard.toDate}</strong> · Scope:{" "}
-            <strong>{initialCategory}</strong>
-          </p>
-        </section>
-      </main>
+      <RepScorecardView
+        repId={selectedRepId}
+        enabled={isAdmin}
+        initialFromDate={initialFrom}
+        initialToDate={initialTo}
+        initialCategory={initialCategory}
+        onBack={handleBackToLeaderboard}
+      />
     )
   }
 
