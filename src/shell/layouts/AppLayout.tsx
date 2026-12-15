@@ -102,6 +102,7 @@ export default function AppLayout() {
                 hasPermission("so.view") && { label: "Used Tyre Sales", to: "/used-tyres" },
                 hasPermission("reports.view") && { label: "Sales Reports", to: "/reports/sales" },
                 hasPermission("targets.manage") && { label: "Sales Targets", to: "/sales-targets" },
+                isAdminOrSuperAdmin && { label: "Sales Rep Performance", to: "/sales-rep-performance" },
                 !isAdminOrSuperAdmin && hasPermission("targets.view_own") && { label: "My Targets", to: "/my-targets" },
               ].filter(Boolean) as any[]}
             />
