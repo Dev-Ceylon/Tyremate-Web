@@ -1,6 +1,6 @@
 "use client"
 import React from "react"
-import { ArrowLeft, RotateCw } from "lucide-react"
+import { ArrowLeft, Printer, RotateCw } from "lucide-react"
 import type {
   PerformanceCategory,
   PerformanceInterval,
@@ -157,14 +157,23 @@ export function RepScorecardHeader({
             ))}
           </div>
 
-          <button
-            type="button"
-            className="secondary-button"
-            onClick={onRefresh}
-            disabled={loading}
-          >
-            <RotateCw size={15} /> {loading ? "Refreshing…" : "Refresh"}
-          </button>
+          <div className="srp-action-group srp-no-print">
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => window.print()}
+            >
+              <Printer size={15} /> Print / PDF
+            </button>
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={onRefresh}
+              disabled={loading}
+            >
+              <RotateCw size={15} /> {loading ? "Refreshing…" : "Refresh"}
+            </button>
+          </div>
         </div>
 
         <div className="srp-controls-row">

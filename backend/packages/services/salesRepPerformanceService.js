@@ -740,5 +740,89 @@ exports.getRepDrilldown = (repId, filters = {}, ctx) => {
   }
 }
 
+function escapeCsvCell(value) {
+  if (value === null || value === undefined) return ""
+  const str = String(value)
+  if (/[",\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`
+  }
+  return str
+}
+
+/**
+ * Generates CSV content and filename for the Sales Rep Performance Leaderboard
+ * (strictly Admin & Super Admin only).
+ */
+exports.exportLeaderboardToCsv = (filters = {}, ctx) => {
+  const board = exports.getLeaderboard(filters, ctx)
+  const headers = [
+    "Rank",
+    "Representative",
+    "Username",
+    "Score",
+    "Verdict",
+    "Approved Revenue (LKR)",
+    "Target Quota (LKR)",
+    "Attainment %",
+    "Open Inquiry Pipeline (LKR)",
+    "Projected Revenue (LKR)",
+    "Approved Orders",
+    "Units Sold",
+    "Avg Order Value (LKR)",
+    "Total Inquiries",
+    "Converted Inquiries",
+    "Conversion %",
+    "Settled Collections (LKR)",
+    "Outstanding Receivables (LKR)",
+    "Collection %",
+    "Avg Discount %",
+    "Discount Violations",
+    "Completed Deliveries",
+    "Pending Deliveries",
+  ]
+
+  const lines = [headers.map(escapeCsvCell).join(",")]
+  board.reps.forEach((rep, idx) => {
+    lines.push(
+      [
+        idx + 1,
+        rep.displayName,
+        rep.username,
+        rep.score,
+        rep.verdictLabel,
+        rep.approvedRevenue.toFixed(2),
+        rep.targetAmount.toFixed(2),
+        rep.attainmentPct,
+        rep.pendingInquiryAmount.toFixed(2),
+        rep.predictedRevenue.toFixed(2),
+        rep.approvedOrders,
+        rep.unitsSold,
+        rep.avgOrderValue.toFixed(2),
+        rep.totalInquiries,
+        rep.convertedInquiries,
+        rep.conversionRate,
+        rep.settledCollections.toFixed(2),
+        rep.outstandingReceivables.toFixed(2),
+        rep.collectionRate,
+        rep.avgDiscountPct,
+        rep.discountViolations,
+        rep.completedDeliveries,
+        rep.pendingDeliveries,
+      ]
+        .map(escapeCsvCell)
+        .join(",")
+    )
+  })
+
+  const scopeSuffix = board.category !== "all" ? `-${board.category}` : ""
+  const filename = `sales-rep-performance-${board.dateRange.fromDate}-to-${board.dateRange.toDate}${scopeSuffix}.csv`
+
+  return {
+    csvContent: lines.join("\r\n"),
+    filename,
+    rowCount: board.reps.length,
+  }
+}
+
 exports.assertAdminOrSuperAdmin = assertAdminOrSuperAdmin
 exports.computePerformanceScore = computePerformanceScore

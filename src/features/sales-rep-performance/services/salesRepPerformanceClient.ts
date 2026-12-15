@@ -42,4 +42,12 @@ export const salesRepPerformanceClient = {
   ): Promise<SalesRepDrilldownResult> {
     return window.api.salesRepPerformance.getRepDrilldown(repId, filters)
   },
+
+  exportLeaderboardCsv(filters?: SalesRepPerformanceFilter) {
+    return window.api.salesRepPerformance.exportLeaderboardCsv(filters)
+  },
+
+  saveLeaderboardCsv(filters?: SalesRepPerformanceFilter) {
+    return window.api.salesRepPerformance.saveLeaderboardCsv(filters)
+  },
 }

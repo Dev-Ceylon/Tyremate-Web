@@ -1,6 +1,6 @@
 "use client"
 import React from "react"
-import { RotateCw } from "lucide-react"
+import { Download, RotateCw } from "lucide-react"
 import type {
   PerformanceCategory,
   PerformanceVerdict,
@@ -15,6 +15,7 @@ interface PerformanceFiltersBarProps {
   verdictFilter: PerformanceVerdict | "all"
   searchQuery: string
   loading: boolean
+  exporting?: boolean
   onSelectPreset: (preset: DateRangePreset) => void
   onFromDateChange: (value: string) => void
   onToDateChange: (value: string) => void
@@ -22,6 +23,7 @@ interface PerformanceFiltersBarProps {
   onVerdictFilterChange: (value: PerformanceVerdict | "all") => void
   onSearchQueryChange: (value: string) => void
   onRefresh: () => void
+  onExportCsv?: () => void
 }
 
 const PRESETS: Array<{ value: DateRangePreset; label: string }> = [
@@ -41,6 +43,7 @@ export function PerformanceFiltersBar({
   verdictFilter,
   searchQuery,
   loading,
+  exporting = false,
   onSelectPreset,
   onFromDateChange,
   onToDateChange,
@@ -48,6 +51,7 @@ export function PerformanceFiltersBar({
   onVerdictFilterChange,
   onSearchQueryChange,
   onRefresh,
+  onExportCsv,
 }: PerformanceFiltersBarProps) {
   return (
     <section className="panel srp-filters-panel" aria-label="Performance filters">
@@ -65,14 +69,26 @@ export function PerformanceFiltersBar({
           ))}
         </div>
 
-        <button
-          type="button"
-          className="secondary-button"
-          onClick={onRefresh}
-          disabled={loading}
-        >
-          <RotateCw size={15} /> {loading ? "Refreshing…" : "Refresh"}
-        </button>
+        <div className="srp-action-group">
+          {onExportCsv && (
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={onExportCsv}
+              disabled={loading || exporting}
+            >
+              <Download size={15} /> {exporting ? "Exporting…" : "Export CSV"}
+            </button>
+          )}
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={onRefresh}
+            disabled={loading}
+          >
+            <RotateCw size={15} /> {loading ? "Refreshing…" : "Refresh"}
+          </button>
+        </div>
       </div>
 
       <div className="srp-controls-row">

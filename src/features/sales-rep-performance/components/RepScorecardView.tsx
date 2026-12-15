@@ -8,6 +8,7 @@ import { RepKpiGrid } from "./RepKpiGrid"
 import { RepScorePillarsCard } from "./RepScorePillarsCard"
 import { RepPerformanceCharts } from "./RepPerformanceCharts"
 import { RepPerformanceCalendar } from "./RepPerformanceCalendar"
+import { RepDrilldownTabs } from "./RepDrilldownTabs"
 
 interface RepScorecardViewProps {
   repId: number
@@ -110,6 +111,14 @@ export function RepScorecardView({
           onGoToCurrentMonth={state.goToCurrentMonth}
           onSelectDate={state.selectDay}
           onClearSelectedDate={state.clearSelectedDay}
+        />
+      </div>
+
+      <div className="srp-section-mb">
+        <RepDrilldownTabs
+          drilldown={state.drilldown}
+          loading={state.drilldownLoading}
+          error={state.drilldownError}
         />
       </div>
     </main>

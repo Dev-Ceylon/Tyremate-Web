@@ -798,6 +798,10 @@ const api = {
       ipcRenderer.invoke("salesRepPerformance:getRepDayActivity", repId, options),
     getRepDrilldown: (repId, filters) =>
       ipcRenderer.invoke("salesRepPerformance:getRepDrilldown", repId, filters),
+    exportLeaderboardCsv: (filters) =>
+      ipcRenderer.invoke("salesRepPerformance:exportLeaderboardCsv", filters),
+    saveLeaderboardCsv: (filters) =>
+      ipcRenderer.invoke("salesRepPerformance:saveLeaderboardCsv", filters),
   },
 
   customerCredit: {

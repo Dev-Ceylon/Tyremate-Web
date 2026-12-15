@@ -5,6 +5,7 @@ import type {
   PerformanceInterval,
   SalesRepCalendarResult,
   SalesRepDayActivityResult,
+  SalesRepDrilldownResult,
   SalesRepScorecardResult,
 } from "../models/salesRepPerformance"
 import {
@@ -63,6 +64,10 @@ export function useSalesRepScorecard({
   const [dayActivity, setDayActivity] = useState<SalesRepDayActivityResult | null>(null)
   const [dayLoading, setDayLoading] = useState<boolean>(false)
   const [dayError, setDayError] = useState<string | null>(null)
+
+  const [drilldown, setDrilldown] = useState<SalesRepDrilldownResult | null>(null)
+  const [drilldownLoading, setDrilldownLoading] = useState<boolean>(enabled)
+  const [drilldownError, setDrilldownError] = useState<string | null>(null)
 
   const applyPreset = useCallback((nextPreset: DateRangePreset) => {
     setPreset(nextPreset)
@@ -164,6 +169,29 @@ export function useSalesRepScorecard({
     [enabled, repId, category]
   )
 
+  const fetchDrilldown = useCallback(async () => {
+    if (!enabled || !repId || !fromDate || !toDate || fromDate > toDate) {
+      setDrilldownLoading(false)
+      return
+    }
+
+    setDrilldownLoading(true)
+    setDrilldownError(null)
+    try {
+      const result = await salesRepPerformanceClient.getRepDrilldown(repId, {
+        fromDate,
+        toDate,
+        category,
+      })
+      setDrilldown(result)
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Failed to load drill-down records"
+      setDrilldownError(message)
+    } finally {
+      setDrilldownLoading(false)
+    }
+  }, [enabled, repId, fromDate, toDate, category])
+
   const clearSelectedDay = useCallback(() => {
     setSelectedDate(null)
     setDayActivity(null)
@@ -211,6 +239,10 @@ export function useSalesRepScorecard({
   }, [fetchCalendar])
 
   useEffect(() => {
+    void fetchDrilldown()
+  }, [fetchDrilldown])
+
+  useEffect(() => {
     if (selectedDate) {
       void fetchDayActivity(selectedDate)
     }
@@ -220,9 +252,10 @@ export function useSalesRepScorecard({
     await Promise.all([
       fetchScorecard(),
       fetchCalendar(),
+      fetchDrilldown(),
       selectedDate ? fetchDayActivity(selectedDate) : Promise.resolve(),
     ])
-  }, [fetchScorecard, fetchCalendar, selectedDate, fetchDayActivity])
+  }, [fetchScorecard, fetchCalendar, fetchDrilldown, selectedDate, fetchDayActivity])
 
   return {
     preset,
@@ -252,6 +285,9 @@ export function useSalesRepScorecard({
     dayError,
     selectDay: fetchDayActivity,
     clearSelectedDay,
+    drilldown,
+    drilldownLoading,
+    drilldownError,
     refreshAll,
   }
 }

@@ -930,6 +930,12 @@ declare global {
           repId: number,
           filters?: SalesRepPerformanceFilter
         ) => Promise<SalesRepDrilldownResult>
+        exportLeaderboardCsv: (
+          filters?: SalesRepPerformanceFilter
+        ) => Promise<ReportExportResult>
+        saveLeaderboardCsv: (
+          filters?: SalesRepPerformanceFilter
+        ) => Promise<SaveCsvResult>
       }
 
       customerCredit: {

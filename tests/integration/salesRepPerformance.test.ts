@@ -562,6 +562,23 @@ describe("Sales Rep Performance Analytics — Phase 1 (Backend Engine & Admin Gu
     })
     expect(drilldown.topCustomers[0].CustomerName).toBe("Apex Fleet Services")
 
+    const exportedCsv = await backend.invoke("salesRepPerformance:exportLeaderboardCsv", {
+      fromDate: "2026-06-01",
+      toDate: "2026-06-30",
+      category: "all",
+    })
+    expect(exportedCsv.filename).toBe("sales-rep-performance-2026-06-01-to-2026-06-30.csv")
+    expect(exportedCsv.csvContent).toContain("Approved Revenue (LKR)")
+    expect(exportedCsv.csvContent).toContain("204000.00")
+
+    const savedCsv = await backend.invoke("salesRepPerformance:saveLeaderboardCsv", {
+      fromDate: "2026-06-01",
+      toDate: "2026-06-30",
+      category: "all",
+    })
+    expect(savedCsv.success).toBe(true)
+    expect(savedCsv.filename).toBe("sales-rep-performance-2026-06-01-to-2026-06-30.csv")
+
     // Super Admin also allowed via IPC
     await backend.login("superadmin", "1234")
     const superBoard = await backend.invoke("salesRepPerformance:getLeaderboard", {
@@ -574,6 +591,9 @@ describe("Sales Rep Performance Analytics — Phase 1 (Backend Engine & Admin Gu
     await backend.login("mgr_user", "password123")
     await expect(
       backend.invoke("salesRepPerformance:getLeaderboard", { fromDate: "2026-06-01", toDate: "2026-06-30" })
+    ).rejects.toThrow(/Admin and Super Admin/i)
+    await expect(
+      backend.invoke("salesRepPerformance:exportLeaderboardCsv", { fromDate: "2026-06-01", toDate: "2026-06-30" })
     ).rejects.toThrow(/Admin and Super Admin/i)
 
     await backend.login("cashier_user", "password123")

@@ -1,4 +1,6 @@
 import React from "react"
+import { BarChart3 } from "lucide-react"
+import { Link } from "@/lib/router"
 import type { SalesTargetRecord } from "../models/salesTarget"
 import { Icons } from "../../../shared/ui/icons/icon"
 
@@ -6,6 +8,7 @@ interface AdminTargetsTableProps {
   targets: SalesTargetRecord[]
   onEdit: (target: SalesTargetRecord) => void
   onDelete: (target: SalesTargetRecord) => void
+  canViewPerformance?: boolean
 }
 
 function formatCurrency(amount: number): string {
@@ -59,7 +62,12 @@ function getCategoryLabel(category: string) {
   }
 }
 
-export function AdminTargetsTable({ targets, onEdit, onDelete }: AdminTargetsTableProps) {
+export function AdminTargetsTable({
+  targets,
+  onEdit,
+  onDelete,
+  canViewPerformance = false,
+}: AdminTargetsTableProps) {
   if (targets.length === 0) {
     return (
       <div className="target-empty-state">
@@ -213,6 +221,16 @@ export function AdminTargetsTable({ targets, onEdit, onDelete }: AdminTargetsTab
                 {/* Action buttons */}
                 <td className="target-cell-right">
                   <div className="target-row-actions">
+                    {canViewPerformance && (
+                      <Link
+                        to={`/sales-rep-performance?repId=${t.SalesRepID}`}
+                        className="secondary-action icon-button"
+                        title="View rep performance scorecard"
+                        aria-label={`View performance for ${t.SalesRepName || t.SalesRepUsername}`}
+                      >
+                        <BarChart3 size={15} />
+                      </Link>
+                    )}
                     <button
                       type="button"
                       className="secondary-action icon-button"

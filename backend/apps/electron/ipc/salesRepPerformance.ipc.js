@@ -1,4 +1,5 @@
 const salesRepPerformanceService = require("../../../packages/services/salesRepPerformanceService")
+const reportExportService = require("../services/ReportExportService")
 const { sessionStore } = require("../auth/sessionStore")
 const { registerIpcHandler } = require("./errorMiddleware")
 
@@ -44,5 +45,25 @@ registerIpcHandler(
   { auth: true },
   (_event, repId, filters = {}) => {
     return salesRepPerformanceService.getRepDrilldown(repId, filters || {}, ctx())
+  }
+)
+
+registerIpcHandler(
+  "salesRepPerformance:exportLeaderboardCsv",
+  { auth: true },
+  (_event, filters = {}) => {
+    return reportExportService.exportSalesRepLeaderboardToCsv(filters || {}, ctx())
+  }
+)
+
+registerIpcHandler(
+  "salesRepPerformance:saveLeaderboardCsv",
+  { auth: true },
+  async (event, filters = {}) => {
+    return reportExportService.saveSalesRepLeaderboardCsvDialog(
+      filters || {},
+      ctx(),
+      event?.sender
+    )
   }
 )

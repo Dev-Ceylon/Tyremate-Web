@@ -13110,6 +13110,80 @@
   text-decoration: underline;
 }
 
+/* Phase 5 — Action Group, Drill-Down Tabs & Print Layout */
+.srp-action-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.srp-tab-list {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.srp-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #334155;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.srp-tab-btn:hover {
+  background: #f8fafc;
+  border-color: #94a3b8;
+}
+
+.srp-tab-btn.is-active {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+  color: #ffffff;
+}
+
+.srp-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: rgba(15, 23, 42, 0.08);
+  color: inherit;
+}
+
+.srp-tab-btn.is-active .srp-tab-count {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+@media print {
+  .top-nav,
+  .srp-scorecard-filters,
+  .srp-filters-panel,
+  .srp-no-print,
+  .srp-cal-nav {
+    display: none !important;
+  }
+
+  .panel {
+    box-shadow: none !important;
+    break-inside: avoid;
+  }
+}
+
 
 
 

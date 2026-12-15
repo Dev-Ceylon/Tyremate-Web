@@ -1,65 +1,27 @@
 "use client"
-import React, { useCallback, useMemo } from "react"
+import React from "react"
 import { CalendarRange } from "lucide-react"
-import { useLocation, useNavigate } from "@/lib/router"
-import { useAuthContext } from "@/features/auth/hooks/AuthProvider"
 import { LoadingState } from "@/shared/ui/progress"
-import type { PerformanceCategory } from "../models/salesRepPerformance"
 import { AdminOnlyGuard } from "../components/AdminOnlyGuard"
 import { PerformanceSummaryCards } from "../components/PerformanceSummaryCards"
 import { PerformanceFiltersBar } from "../components/PerformanceFiltersBar"
 import { SalesRepLeaderboardTable } from "../components/SalesRepLeaderboardTable"
 import { RepScorecardView } from "../components/RepScorecardView"
-import { useSalesRepLeaderboard } from "../hooks/useSalesRepLeaderboard"
-import { isAdminOrSuperAdminUser } from "../utils/performanceFormatters"
-
-function parseCategory(raw: string | null): PerformanceCategory {
-  if (raw === "tyre" || raw === "battery") return raw
-  return "all"
-}
+import { useSalesRepPerformancePage } from "../hooks/useSalesRepPerformancePage"
 
 function SalesRepPerformanceContent() {
-  const { user } = useAuthContext()
-  const isAdmin = isAdminOrSuperAdminUser(user)
-  const location = useLocation()
-  const navigate = useNavigate()
-
-  const queryParams = useMemo(() => new URLSearchParams(location.search), [location.search])
-  const selectedRepIdParam = queryParams.get("repId")
-  const selectedRepId =
-    selectedRepIdParam && /^\d+$/.test(selectedRepIdParam) ? Number(selectedRepIdParam) : null
-
-  const initialFrom = queryParams.get("from") || undefined
-  const initialTo = queryParams.get("to") || undefined
-  const initialCategory = parseCategory(queryParams.get("category"))
-
-  const leaderboard = useSalesRepLeaderboard({
-    enabled: isAdmin && selectedRepId === null,
-    initialFromDate: initialFrom,
-    initialToDate: initialTo,
+  const {
+    isAdmin,
+    selectedRepId,
+    initialFrom,
+    initialTo,
     initialCategory,
-  })
-
-  const handleSelectRep = useCallback(
-    (repId: number) => {
-      const next = new URLSearchParams()
-      next.set("repId", String(repId))
-      if (leaderboard.fromDate) next.set("from", leaderboard.fromDate)
-      if (leaderboard.toDate) next.set("to", leaderboard.toDate)
-      if (leaderboard.category !== "all") next.set("category", leaderboard.category)
-      navigate(`/sales-rep-performance?${next.toString()}`)
-    },
-    [leaderboard.fromDate, leaderboard.toDate, leaderboard.category, navigate]
-  )
-
-  const handleBackToLeaderboard = useCallback(() => {
-    const next = new URLSearchParams()
-    if (initialFrom) next.set("from", initialFrom)
-    if (initialTo) next.set("to", initialTo)
-    if (initialCategory !== "all") next.set("category", initialCategory)
-    const qs = next.toString()
-    navigate(qs ? `/sales-rep-performance?${qs}` : "/sales-rep-performance")
-  }, [initialFrom, initialTo, initialCategory, navigate])
+    leaderboard,
+    exportingCsv,
+    handleSelectRep,
+    handleBackToLeaderboard,
+    handleExportCsv,
+  } = useSalesRepPerformancePage()
 
   if (selectedRepId !== null) {
     return (
@@ -106,6 +68,7 @@ function SalesRepPerformanceContent() {
           verdictFilter={leaderboard.verdictFilter}
           searchQuery={leaderboard.searchQuery}
           loading={leaderboard.loading}
+          exporting={exportingCsv}
           onSelectPreset={leaderboard.applyPreset}
           onFromDateChange={leaderboard.setFromDate}
           onToDateChange={leaderboard.setToDate}
@@ -113,6 +76,7 @@ function SalesRepPerformanceContent() {
           onVerdictFilterChange={leaderboard.setVerdictFilter}
           onSearchQueryChange={leaderboard.setSearchQuery}
           onRefresh={leaderboard.refresh}
+          onExportCsv={handleExportCsv}
         />
       </div>
 
