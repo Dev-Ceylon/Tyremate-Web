@@ -792,4 +792,104 @@ describe("Sales Targets & Performance Calculation Engine", () => {
     expect(jan1Active.daily.TargetAmount).toBe(10000)
     expect(jan1Active.weekly.TargetAmount).toBe(70000)
   })
+
+  it("projects pending inquiry pipeline onto active targets and transitions cleanly to actuals without double-counting once SO is approved", async () => {
+    const driver = await createSqlJsDriver()
+    const backend = await bootBackend(driver)
+    await backend.login("admin", "1234")
+
+    const today = formatLocalDate(new Date())
+    const reps = await backend.invoke("salesTarget:getSalesReps")
+    const rep = reps[0]
+
+    await backend.invoke("salesTarget:create", {
+      SalesRepID: rep.id,
+      PeriodType: "monthly",
+      TargetAmount: 100000,
+      TargetQty: 4,
+      Category: "all",
+    })
+
+    const customer = await backend.invoke("customers:create", {
+      CustomerCode: "CUST-PRED-01",
+      Name: "Forecast Test Customer",
+    })
+    const tyre = await backend.invoke("tyres:create", {
+      Brand: "Michelin",
+      Size: "205/55R16",
+      Pattern: "Primacy 4",
+      PurchasedPrice: 20000,
+      DiscountOffered: 10,
+      MRP_WithoutVAT: 25000,
+      MRP_WithVAT: 29500,
+      ActualSellingPrice: 25000,
+    })
+
+    // 1. SalesRep logs an open inquiry (2 x 25,000 = 50,000) -> counted in forecast, not actuals
+    await backend.login("salesrep", "1234")
+    const inq = await backend.invoke("inquiries:create", {
+      Date: today,
+      Category: "tyre",
+      CustomerID: customer.CustomerID,
+      ReminderDate: today,
+      Notes: "Forecast pipeline inquiry",
+      tyres: [{ TyreID: tyre.Id, Price: 25000, Discount: 0, Qty: 2 }],
+    })
+
+    const beforeApproval = await backend.invoke("salesTarget:getMyActiveTargets", today)
+    expect(beforeApproval.monthly.ActualAmount).toBe(0)
+    expect(beforeApproval.monthly.AmountPercentage).toBe(0)
+    expect(beforeApproval.monthly.PendingInquiryCount).toBe(1)
+    expect(beforeApproval.monthly.PendingInquiryAmount).toBe(50000)
+    expect(beforeApproval.monthly.PendingInquiryQty).toBe(2)
+    expect(beforeApproval.monthly.PredictedAmount).toBe(50000)
+    expect(beforeApproval.monthly.PredictedPercentage).toBe(50)
+    expect(beforeApproval.daily.PendingInquiryAmount).toBe(50000)
+    expect(beforeApproval.weekly.PendingInquiryAmount).toBe(50000)
+
+    // 2. Admin links inquiry to a DRAFT SO (IsAdminApproved = 0) -> still stays in forecast
+    await backend.login("admin", "1234")
+    const draftSo = await backend.invoke("so:create", {
+      Date: today,
+      Category: "tyre",
+      CustomerID: customer.CustomerID,
+      SalesRepID: rep.id,
+      InquiryID: inq.InquiryID,
+      IsAdminApproved: 0,
+      IsCompleted: 0,
+    })
+    await backend.invoke("soTyres:create", {
+      SoID: draftSo.SoID,
+      TyreID: tyre.Id,
+      Price: 25000,
+      Discount: 0,
+      Qty: 2,
+      NeedToOrderQty: 0,
+      IsAdminApproved: 0,
+    })
+
+    await backend.login("salesrep", "1234")
+    const whileDraft = await backend.invoke("salesTarget:getMyActiveTargets", today)
+    expect(whileDraft.monthly.ActualAmount).toBe(0)
+    expect(whileDraft.monthly.PendingInquiryAmount).toBe(50000)
+    expect(whileDraft.monthly.PredictedAmount).toBe(50000)
+
+    // 3. Admin approves the SO -> moves into ActualAmount and leaves PendingInquiryAmount (no double counting!)
+    await backend.login("admin", "1234")
+    await backend.invoke("so:update", draftSo.SoID, {
+      Date: today,
+      IsAdminApproved: 1,
+      IsCompleted: 0,
+      IsPaymentCompleted: 0,
+    })
+
+    await backend.login("salesrep", "1234")
+    const afterApproval = await backend.invoke("salesTarget:getMyActiveTargets", today)
+    expect(afterApproval.monthly.ActualAmount).toBe(50000)
+    expect(afterApproval.monthly.AmountPercentage).toBe(50)
+    expect(afterApproval.monthly.PendingInquiryCount).toBe(0)
+    expect(afterApproval.monthly.PendingInquiryAmount).toBe(0)
+    expect(afterApproval.monthly.PredictedAmount).toBe(50000)
+    expect(afterApproval.monthly.PredictedPercentage).toBe(50)
+  })
 })

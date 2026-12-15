@@ -1,5 +1,5 @@
 import React from "react"
-import { CheckCircle2 } from "lucide-react"
+import { CheckCircle2, TrendingUp } from "lucide-react"
 import type { PeriodType, SalesTargetRecord } from "../models/salesTarget"
 import { Icons } from "../../../shared/ui/icons/icon"
 
@@ -74,7 +74,9 @@ export function MyActiveTargetCard({
         ? `Automatically divided once a monthly or annual target is assigned.`
         : `No active ${cadence} target assigned for this period.`
     return (
-      <div className="my-target-card panel panel-strong">
+      <div
+        className={`my-target-card panel panel-strong${variant === "compact" ? " my-target-card--compact" : ""}`}
+      >
         <div className="my-target-empty-card">
           <p className="my-target-empty-cadence-title">{title}</p>
           <p className="my-target-empty-desc">
@@ -93,6 +95,14 @@ export function MyActiveTargetCard({
   const carryForwardQty = Number(target.CarryForwardQty) || 0
   const hasCarryForward = carryForwardAmount > 0 || carryForwardQty > 0
   const baseAmount = target.BaseTargetAmount ?? target.TargetAmount
+
+  const pendingInquiryCount = Number(target.PendingInquiryCount) || 0
+  const pendingInquiryAmount = Number(target.PendingInquiryAmount) || 0
+  const predictedAmount = Number(target.PredictedAmount ?? target.ActualAmount) || 0
+  const predictedPercentage = Number(target.PredictedPercentage ?? target.AmountPercentage) || 0
+  const cappedPredictedPercentage = Math.min(Math.max(predictedPercentage, cappedPercentage), 100)
+  const hasPendingForecast = pendingInquiryCount > 0 && pendingInquiryAmount > 0
+  const wouldHitTarget = !isAchieved && target.TargetAmount > 0 && predictedAmount >= target.TargetAmount
 
   if (variant === "compact") {
     const compactCategoryLabel = getCompactCategoryLabel(target.Category)
@@ -149,12 +159,39 @@ export function MyActiveTargetCard({
           </span>
         </div>
 
-        <progress
-          className={`target-stat-progress-bar my-target-compact-progress${isAchieved ? " is-achieved" : ""}`}
-          value={cappedPercentage}
-          max={100}
-          aria-label={`${title} revenue progress`}
-        />
+        <div className="my-target-progress-stack">
+          {hasPendingForecast && (
+            <progress
+              className="target-stat-progress-bar my-target-compact-progress my-target-progress-predicted"
+              value={cappedPredictedPercentage}
+              max={100}
+              aria-label={`${title} projected progress including open inquiries`}
+            />
+          )}
+          <progress
+            className={`target-stat-progress-bar my-target-compact-progress${hasPendingForecast ? " my-target-progress-actual" : ""}${isAchieved ? " is-achieved" : ""}`}
+            value={cappedPercentage}
+            max={100}
+            aria-label={`${title} revenue progress`}
+          />
+        </div>
+
+        {hasPendingForecast && (
+          <div
+            className="my-target-compact-forecast"
+            title={`Includes +${formatCurrency(pendingInquiryAmount)} from ${pendingInquiryCount} open ${pendingInquiryCount === 1 ? "inquiry" : "inquiries"} not yet approved as Sales Orders`}
+          >
+            <span className="my-target-compact-forecast-left">
+              <TrendingUp size={12} aria-hidden="true" />
+              <span>
+                Est. {formatCompactCurrency(predictedAmount)} ({predictedPercentage}%)
+              </span>
+            </span>
+            <span className="my-target-compact-forecast-meta">
+              {pendingInquiryCount} open {pendingInquiryCount === 1 ? "inq." : "inqs."}
+            </span>
+          </div>
+        )}
 
         <div className="my-target-compact-footer">
           <span className={`my-target-compact-remaining${isAchieved ? " is-achieved" : ""}`}>
@@ -249,13 +286,23 @@ export function MyActiveTargetCard({
           </div>
         )}
 
-        {/* Visual Progress Bar */}
-        <progress
-          className={`target-stat-progress-bar${isAchieved ? " is-achieved" : ""}`}
-          value={cappedPercentage}
-          max={100}
-          aria-label={`${title} revenue progress`}
-        />
+        {/* Visual Progress Bar (Actual + Pending Inquiry Forecast) */}
+        <div className="my-target-progress-stack">
+          {hasPendingForecast && (
+            <progress
+              className="target-stat-progress-bar my-target-progress-predicted"
+              value={cappedPredictedPercentage}
+              max={100}
+              aria-label={`${title} projected progress including open inquiries`}
+            />
+          )}
+          <progress
+            className={`target-stat-progress-bar${hasPendingForecast ? " my-target-progress-actual" : ""}${isAchieved ? " is-achieved" : ""}`}
+            value={cappedPercentage}
+            max={100}
+            aria-label={`${title} revenue progress`}
+          />
+        </div>
 
         {/* Remaining amount banner */}
         <div className={`my-target-remaining-box${isAchieved ? " is-achieved" : ""}`}>
@@ -271,6 +318,26 @@ export function MyActiveTargetCard({
             </span>
           )}
         </div>
+
+        {/* Pending Inquiry Pipeline Prediction */}
+        {hasPendingForecast && (
+          <div className="my-target-forecast-box">
+            <div className="my-target-forecast-top">
+              <span className="my-target-forecast-title">
+                <TrendingUp size={13} aria-hidden="true" />
+                <span>Projected with Open Inquiries</span>
+              </span>
+              <span className={`my-target-forecast-pct${wouldHitTarget ? " is-hitting" : ""}`}>
+                {wouldHitTarget ? `${predictedPercentage}% · Hits Target` : `${predictedPercentage}%`}
+              </span>
+            </div>
+            <span className="my-target-forecast-detail">
+              +{formatCurrency(pendingInquiryAmount)} from {pendingInquiryCount} open{" "}
+              {pendingInquiryCount === 1 ? "inquiry" : "inquiries"} &rarr; Est.{" "}
+              <strong>{formatCurrency(predictedAmount)}</strong>
+            </span>
+          </div>
+        )}
 
         {/* Target Meta Indicators */}
         <div className="my-target-meta-row">

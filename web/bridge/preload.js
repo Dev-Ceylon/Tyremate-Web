@@ -788,6 +788,30 @@ const api = {
     getSalesReps: () => ipcRenderer.invoke("salesTarget:getSalesReps"),
   },
 
+  salesRepPerformance: {
+    getLeaderboard: (filters) => ipcRenderer.invoke("salesRepPerformance:getLeaderboard", filters),
+    getRepScorecard: (repId, filters) =>
+      ipcRenderer.invoke("salesRepPerformance:getRepScorecard", repId, filters),
+    getRepCalendar: (repId, options) =>
+      ipcRenderer.invoke("salesRepPerformance:getRepCalendar", repId, options),
+    getRepDayActivity: (repId, options) =>
+      ipcRenderer.invoke("salesRepPerformance:getRepDayActivity", repId, options),
+    getRepDrilldown: (repId, filters) =>
+      ipcRenderer.invoke("salesRepPerformance:getRepDrilldown", repId, filters),
+    exportLeaderboardCsv: (filters) =>
+      ipcRenderer.invoke("salesRepPerformance:exportLeaderboardCsv", filters),
+    saveLeaderboardCsv: (filters) =>
+      ipcRenderer.invoke("salesRepPerformance:saveLeaderboardCsv", filters),
+    getMyScorecard: (filters) =>
+      ipcRenderer.invoke("salesRepPerformance:getMyScorecard", filters),
+    getMyCalendar: (options) =>
+      ipcRenderer.invoke("salesRepPerformance:getMyCalendar", options),
+    getMyDayActivity: (options) =>
+      ipcRenderer.invoke("salesRepPerformance:getMyDayActivity", options),
+    getMyDrilldown: (filters) =>
+      ipcRenderer.invoke("salesRepPerformance:getMyDrilldown", filters),
+  },
+
   customerCredit: {
     getSnapshot: (customerId, asOfDate) =>
       ipcRenderer.invoke("customerCredit:getSnapshot", customerId, asOfDate),

@@ -7,6 +7,17 @@ import type {
   SalesTargetRecord,
   SalesTargetUpdatePayload,
 } from "../features/sales-target/models/salesTarget"
+import type {
+  SalesRepCalendarOptions,
+  SalesRepCalendarResult,
+  SalesRepDayActivityOptions,
+  SalesRepDayActivityResult,
+  SalesRepDrilldownResult,
+  SalesRepLeaderboardResult,
+  SalesRepPerformanceFilter,
+  SalesRepScorecardFilter,
+  SalesRepScorecardResult,
+} from "../features/sales-rep-performance/models/salesRepPerformance"
 import type { ContractorPayload, ContractorRecord } from "../features/master-data/contractors/models/contractor"
 import type { CustomerPayload, CustomerRecord } from "../features/master-data/customers/models/customer"
 import type {
@@ -898,6 +909,45 @@ declare global {
         update: (id: number, payload: SalesTargetUpdatePayload) => Promise<SalesTargetRecord>
         delete: (id: number) => Promise<{ success: boolean; message?: string }>
         getSalesReps: () => Promise<SalesRepUser[]>
+      }
+
+      // Sales Rep Performance Analytics (salesRepPerformance.ipc.js — Admin & Super Admin only)
+      salesRepPerformance: {
+        getLeaderboard: (filters?: SalesRepPerformanceFilter) => Promise<SalesRepLeaderboardResult>
+        getRepScorecard: (
+          repId: number,
+          filters?: SalesRepScorecardFilter
+        ) => Promise<SalesRepScorecardResult>
+        getRepCalendar: (
+          repId: number,
+          options?: SalesRepCalendarOptions
+        ) => Promise<SalesRepCalendarResult>
+        getRepDayActivity: (
+          repId: number,
+          options: SalesRepDayActivityOptions
+        ) => Promise<SalesRepDayActivityResult>
+        getRepDrilldown: (
+          repId: number,
+          filters?: SalesRepPerformanceFilter
+        ) => Promise<SalesRepDrilldownResult>
+        exportLeaderboardCsv: (
+          filters?: SalesRepPerformanceFilter
+        ) => Promise<ReportExportResult>
+        saveLeaderboardCsv: (
+          filters?: SalesRepPerformanceFilter
+        ) => Promise<SaveCsvResult>
+        getMyScorecard: (
+          filters?: SalesRepScorecardFilter
+        ) => Promise<SalesRepScorecardResult>
+        getMyCalendar: (
+          options?: SalesRepCalendarOptions
+        ) => Promise<SalesRepCalendarResult>
+        getMyDayActivity: (
+          options: SalesRepDayActivityOptions
+        ) => Promise<SalesRepDayActivityResult>
+        getMyDrilldown: (
+          filters?: SalesRepPerformanceFilter
+        ) => Promise<SalesRepDrilldownResult>
       }
 
       customerCredit: {

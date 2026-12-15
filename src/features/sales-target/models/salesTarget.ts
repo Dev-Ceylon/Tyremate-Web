@@ -34,6 +34,14 @@ export interface SalesTargetRecord {
   AmountPercentage: number
   QtyPercentage: number | null
   OrderCount: number
+  // Pending inquiry pipeline forecast (not yet counted in ActualAmount)
+  PendingInquiryCount?: number
+  PendingInquiryAmount?: number
+  PendingInquiryQty?: number
+  PredictedAmount?: number
+  PredictedQty?: number
+  PredictedPercentage?: number
+  PredictedRemainingAmount?: number
   DaysRemaining: number
   Status: TargetStatus
   IsAchieved: number

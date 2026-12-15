@@ -11,6 +11,7 @@ const supplierBillService = require("../../../packages/services/supplierBillServ
 const supplierPaymentService = require("../../../packages/services/supplierPaymentService")
 const apAgingService = require("../../../packages/services/apAgingService")
 const supplierStatementService = require("../../../packages/services/supplierStatementService")
+const salesRepPerformanceService = require("../../../packages/services/salesRepPerformanceService")
 
 class ReportExportService {
   /**
@@ -219,6 +220,21 @@ class ReportExportService {
    */
   async exportSupplierStatementToCsv(params = {}) {
     return supplierStatementService.exportSupplierStatementToCsv(params)
+  }
+
+  /**
+   * Exports Sales Rep Performance Leaderboard to CSV and triggers download / save dialog.
+   */
+  async saveSalesRepLeaderboardCsvDialog(filters = {}, ctx = {}, senderWebContents = null) {
+    const result = salesRepPerformanceService.exportLeaderboardToCsv(filters, ctx)
+    return this._saveCsv(result, "Export Sales Rep Performance to CSV", senderWebContents)
+  }
+
+  /**
+   * Generates Sales Rep Performance Leaderboard CSV content and filename.
+   */
+  async exportSalesRepLeaderboardToCsv(filters = {}, ctx = {}) {
+    return salesRepPerformanceService.exportLeaderboardToCsv(filters, ctx)
   }
 
   /**

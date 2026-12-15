@@ -1,5 +1,9 @@
 "use client"
 import React, { useState } from "react"
+import { BarChart3 } from "lucide-react"
+import { Link } from "@/lib/router"
+import { useAuthContext } from "@/features/auth/hooks/AuthProvider"
+import { isAdminOrSuperAdminUser } from "@/features/sales-rep-performance/utils/performanceFormatters"
 import { useSalesTargets } from "../hooks/useSalesTargets"
 import { AdminTargetStats } from "../components/AdminTargetStats"
 import { AdminTargetFilters } from "../components/AdminTargetFilters"
@@ -15,6 +19,8 @@ import type {
 } from "../models/salesTarget"
 
 export default function AdminSalesTargetsPage() {
+  const { user } = useAuthContext()
+  const isAdminOrSuperAdmin = isAdminOrSuperAdminUser(user)
   const { showToast } = useToast()
   const confirm = useConfirm()
 
@@ -102,13 +108,22 @@ export default function AdminSalesTargetsPage() {
     <main className="app-shell tm-admin">
       {/* Page Header */}
       <section className="page-header panel target-section-mb">
-        <div>
-          <p className="eyebrow">Sales Performance & Targets</p>
-          <h1>Sales Targets Management</h1>
-          <p className="hero-text">
-            Assign, monitor, and manage monthly and annual sales quotas for representatives.
-            Weekly and daily targets are automatically divided equally, and progress reflects real-time approved orders.
-          </p>
+        <div className="srp-header-row">
+          <div>
+            <p className="eyebrow">Sales Performance & Targets</p>
+            <h1>Sales Targets Management</h1>
+            <p className="hero-text">
+              Assign, monitor, and manage monthly and annual sales quotas for representatives.
+              Weekly and daily targets are automatically divided equally, and progress reflects real-time approved orders.
+            </p>
+          </div>
+          {isAdminOrSuperAdmin && (
+            <div className="srp-header-meta">
+              <Link to="/sales-rep-performance" className="secondary-button">
+                <BarChart3 size={15} /> View Rep Performance
+              </Link>
+            </div>
+          )}
         </div>
       </section>
 
@@ -151,6 +166,7 @@ export default function AdminSalesTargetsPage() {
             targets={targets}
             onEdit={handleOpenEdit}
             onDelete={(t) => void handleDeleteTarget(t)}
+            canViewPerformance={isAdminOrSuperAdmin}
           />
         )}
       </section>
