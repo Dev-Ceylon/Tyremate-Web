@@ -520,4 +520,76 @@ describe("Sales Rep Performance Analytics — Phase 1 (Backend Engine & Admin Gu
       nativeDb.close()
     }
   })
+
+  it("exposes all 5 IPC channels with strict Admin & Super Admin enforcement and optional filter defaults", async () => {
+    const driver = await createSqlJsDriver()
+    const backend = await bootBackend(driver)
+    const { rep1, so1Id } = await seedAnalyticsScenario(backend)
+
+    // Admin invokes all 5 IPC channels (including 0-arg getLeaderboard)
+    await backend.login("admin", "1234")
+    const defaultBoard = await backend.invoke("salesRepPerformance:getLeaderboard")
+    expect(defaultBoard.reps.length).toBeGreaterThanOrEqual(2)
+
+    const juneBoard = await backend.invoke("salesRepPerformance:getLeaderboard", {
+      fromDate: "2026-06-01",
+      toDate: "2026-06-30",
+      category: "all",
+    })
+    expect(juneBoard.summary.teamRevenue).toBe(204000)
+
+    const scorecard = await backend.invoke("salesRepPerformance:getRepScorecard", rep1.id, {
+      fromDate: "2026-06-01",
+      toDate: "2026-06-30",
+      interval: "day",
+    })
+    expect(scorecard.kpis.approvedRevenue).toBe(204000)
+
+    const calendar = await backend.invoke("salesRepPerformance:getRepCalendar", rep1.id, {
+      year: 2026,
+      month: 6,
+    })
+    expect(calendar.days).toHaveLength(30)
+
+    const dayActivity = await backend.invoke("salesRepPerformance:getRepDayActivity", rep1.id, {
+      date: "2026-06-10",
+    })
+    expect(dayActivity.orders.some((o: any) => o.SoID === so1Id)).toBe(true)
+
+    const drilldown = await backend.invoke("salesRepPerformance:getRepDrilldown", rep1.id, {
+      fromDate: "2026-06-01",
+      toDate: "2026-06-30",
+    })
+    expect(drilldown.topCustomers[0].CustomerName).toBe("Apex Fleet Services")
+
+    // Super Admin also allowed via IPC
+    await backend.login("superadmin", "1234")
+    const superBoard = await backend.invoke("salesRepPerformance:getLeaderboard", {
+      fromDate: "2026-06-01",
+      toDate: "2026-06-30",
+    })
+    expect(superBoard.summary.teamRevenue).toBe(204000)
+
+    // Manager, Cashier, and SalesRep are strictly rejected over IPC
+    await backend.login("mgr_user", "password123")
+    await expect(
+      backend.invoke("salesRepPerformance:getLeaderboard", { fromDate: "2026-06-01", toDate: "2026-06-30" })
+    ).rejects.toThrow(/Admin and Super Admin/i)
+
+    await backend.login("cashier_user", "password123")
+    await expect(
+      backend.invoke("salesRepPerformance:getRepScorecard", rep1.id, { fromDate: "2026-06-01", toDate: "2026-06-30" })
+    ).rejects.toThrow(/Admin and Super Admin/i)
+
+    await backend.login("salesrep", "1234")
+    await expect(
+      backend.invoke("salesRepPerformance:getRepCalendar", rep1.id, { year: 2026, month: 6 })
+    ).rejects.toThrow(/Admin and Super Admin/i)
+    await expect(
+      backend.invoke("salesRepPerformance:getRepDayActivity", rep1.id, { date: "2026-06-10" })
+    ).rejects.toThrow(/Admin and Super Admin/i)
+    await expect(
+      backend.invoke("salesRepPerformance:getRepDrilldown", rep1.id, { fromDate: "2026-06-01", toDate: "2026-06-30" })
+    ).rejects.toThrow(/Admin and Super Admin/i)
+  })
 })

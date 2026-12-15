@@ -788,6 +788,18 @@ const api = {
     getSalesReps: () => ipcRenderer.invoke("salesTarget:getSalesReps"),
   },
 
+  salesRepPerformance: {
+    getLeaderboard: (filters) => ipcRenderer.invoke("salesRepPerformance:getLeaderboard", filters),
+    getRepScorecard: (repId, filters) =>
+      ipcRenderer.invoke("salesRepPerformance:getRepScorecard", repId, filters),
+    getRepCalendar: (repId, options) =>
+      ipcRenderer.invoke("salesRepPerformance:getRepCalendar", repId, options),
+    getRepDayActivity: (repId, options) =>
+      ipcRenderer.invoke("salesRepPerformance:getRepDayActivity", repId, options),
+    getRepDrilldown: (repId, filters) =>
+      ipcRenderer.invoke("salesRepPerformance:getRepDrilldown", repId, filters),
+  },
+
   customerCredit: {
     getSnapshot: (customerId, asOfDate) =>
       ipcRenderer.invoke("customerCredit:getSnapshot", customerId, asOfDate),
