@@ -13184,6 +13184,275 @@
   }
 }
 
+/* Sales Rep Performance — Executive UI/UX Polish */
+.srp-hero-panel {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #ffffff 0%, #f8faff 58%, #eff6ff 100%);
+  border: 1px solid #dbeafe;
+  box-shadow: 0 8px 24px -12px rgba(30, 64, 175, 0.14);
+}
+
+.srp-hero-panel::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #2563eb 0%, #4f46e5 50%, #10b981 100%);
+}
+
+.srp-date-pill {
+  background: #ffffff;
+  border: 1px solid #dbeafe;
+  color: #1e40af;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  font-variant-numeric: tabular-nums;
+}
+
+.srp-stat-card {
+  position: relative;
+  border-top: 3px solid #cbd5e1;
+  background: linear-gradient(180deg, #ffffff 0%, #fcfdff 100%);
+  box-shadow: 0 4px 14px -6px rgba(15, 23, 42, 0.08);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.srp-stat-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 24px -10px rgba(15, 23, 42, 0.14);
+}
+
+.srp-stat-card--revenue {
+  border-top-color: #2563eb;
+}
+
+.srp-stat-card--pipeline {
+  border-top-color: #f59e0b;
+}
+
+.srp-stat-card--health {
+  border-top-color: #4f46e5;
+}
+
+.srp-stat-card--top {
+  border-top-color: #10b981;
+}
+
+.srp-stat-label-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.srp-stat-label-row .hero-card-label {
+  margin: 0;
+}
+
+.srp-stat-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.srp-stat-icon--blue {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.srp-stat-icon--amber {
+  background: #fffbeb;
+  color: #d97706;
+}
+
+.srp-stat-icon--indigo {
+  background: #eef2ff;
+  color: #4338ca;
+}
+
+.srp-stat-icon--emerald {
+  background: #ecfdf5;
+  color: #059669;
+}
+
+.srp-stat-value,
+.srp-rev-amount,
+.srp-rev-pct,
+.srp-metric-primary,
+.srp-pillar-score,
+.srp-cal-cell-rev,
+.srp-cal-chip-value,
+.srp-score-pill,
+.srp-growth-chip {
+  font-variant-numeric: tabular-nums;
+}
+
+.srp-stat-card .srp-stat-value {
+  font-size: clamp(1.18rem, 1.8vw, 1.45rem);
+  overflow-wrap: break-word;
+}
+
+.srp-stat-card strong,
+.srp-stat-card .srp-inline-amount {
+  font-size: inherit;
+  line-height: inherit;
+  font-weight: 700;
+  color: var(--text-heading, #0f172a);
+  white-space: nowrap;
+  display: inline;
+  font-variant-numeric: tabular-nums;
+}
+
+.srp-preset-pills,
+.srp-tab-list {
+  padding: 4px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  gap: 4px;
+}
+
+.srp-preset-pill,
+.srp-tab-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: #475569;
+}
+
+.srp-preset-pill:hover,
+.srp-tab-btn:hover {
+  background: rgba(255, 255, 255, 0.7);
+  border-color: transparent;
+  color: #0f172a;
+}
+
+.srp-preset-pill.is-active,
+.srp-tab-btn.is-active {
+  background: #ffffff;
+  border-color: #dbeafe;
+  color: #1d4ed8;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+}
+
+.srp-tab-btn.is-active .srp-tab-count {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.srp-filters-panel {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 4px 12px -6px rgba(15, 23, 42, 0.06);
+}
+
+.srp-rep-avatar {
+  background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
+}
+
+.srp-rank-badge.is-top-1 {
+  background: linear-gradient(135deg, #fde68a 0%, #f59e0b 100%);
+  color: #78350f;
+  box-shadow: 0 2px 6px rgba(245, 158, 11, 0.28);
+}
+
+.srp-rank-badge.is-top-2 {
+  background: linear-gradient(135deg, #f1f5f9 0%, #cbd5e1 100%);
+  color: #1e293b;
+}
+
+.srp-rank-badge.is-top-3 {
+  background: linear-gradient(135deg, #fed7aa 0%, #fb923c 100%);
+  color: #7c2d12;
+}
+
+.srp-score-ring-box {
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 6px 16px -8px rgba(15, 23, 42, 0.14);
+}
+
+.srp-pillar-item {
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  border: 1px solid #e2e8f0;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.srp-pillar-item:hover {
+  border-color: #bfdbfe;
+  box-shadow: 0 4px 12px -6px rgba(37, 99, 235, 0.16);
+}
+
+.srp-chart-readout {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  font-variant-numeric: tabular-nums;
+}
+
+.srp-chart-gridline {
+  stroke: #e2e8f0;
+  stroke-dasharray: 3 3;
+}
+
+.srp-bar-tyre {
+  fill: url(#srpGradTyre);
+}
+
+.srp-bar-battery {
+  fill: url(#srpGradBattery);
+}
+
+.srp-bar-pipeline {
+  fill: url(#srpGradPipeline);
+  opacity: 1;
+}
+
+.srp-cal-summary-chip {
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.srp-cal-cell.is-quota-met {
+  background: linear-gradient(180deg, #ecfdf5 0%, #d1fae5 100%);
+  border-color: #34d399;
+}
+
+.srp-cal-cell.is-sales {
+  background: linear-gradient(180deg, #eff6ff 0%, #dbeafe 100%);
+  border-color: #60a5fa;
+}
+
+.srp-cal-cell.is-inquiries {
+  background: linear-gradient(180deg, #fffbeb 0%, #fef3c7 100%);
+  border-color: #fbbf24;
+}
+
+.srp-day-inspector {
+  background: linear-gradient(180deg, #f8faff 0%, #f8fafc 100%);
+  border: 1px solid #bfdbfe;
+  box-shadow: 0 6px 18px -10px rgba(37, 99, 235, 0.16);
+}
+
+.srp-day-block--orders {
+  border-top: 3px solid #2563eb;
+}
+
+.srp-day-block--inquiries {
+  border-top: 3px solid #f59e0b;
+}
+
+.srp-day-block--deliveries {
+  border-top: 3px solid #10b981;
+}
+
 
 
 

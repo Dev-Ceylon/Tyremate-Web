@@ -91,7 +91,7 @@ export function getPresetDateRange(preset: Exclude<DateRangePreset, "custom">, n
 
 export function formatLkr(amount: number): string {
   return (
-    "Rs. " +
+    "Rs.\u00A0" +
     Number(amount || 0).toLocaleString("en-US", {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
@@ -102,10 +102,10 @@ export function formatLkr(amount: number): string {
 export function formatCompactLkr(amount: number): string {
   const value = Number(amount || 0)
   if (Math.abs(value) >= 1_000_000) {
-    return `Rs. ${(value / 1_000_000).toFixed(2)}M`
+    return `Rs.\u00A0${(value / 1_000_000).toFixed(2)}M`
   }
   if (Math.abs(value) >= 100_000) {
-    return `Rs. ${(value / 1_000).toFixed(1)}K`
+    return `Rs.\u00A0${(value / 1_000).toFixed(1)}K`
   }
   return formatLkr(value)
 }

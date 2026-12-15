@@ -205,6 +205,21 @@ export function RepPerformanceCharts({
               role="img"
               aria-label="Sales revenue versus target pace chart"
             >
+              <defs>
+                <linearGradient id="srpGradTyre" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#3b82f6" />
+                  <stop offset="100%" stopColor="#1d4ed8" />
+                </linearGradient>
+                <linearGradient id="srpGradBattery" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#34d399" />
+                  <stop offset="100%" stopColor="#059669" />
+                </linearGradient>
+                <linearGradient id="srpGradPipeline" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#fbbf24" stopOpacity="0.85" />
+                  <stop offset="100%" stopColor="#d97706" stopOpacity="0.6" />
+                </linearGradient>
+              </defs>
+
               {/* Horizontal Grid Lines & Y-Axis Labels */}
               {chartModel.ticks.map((tick) => (
                 <g key={tick.value}>

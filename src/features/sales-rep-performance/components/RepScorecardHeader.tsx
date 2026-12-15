@@ -68,7 +68,7 @@ export function RepScorecardHeader({
   const dashOffset = circumference * (1 - Math.max(0, Math.min(100, score)) / 100)
 
   return (
-    <section className="page-header panel srp-section-mb">
+    <section className="page-header panel srp-hero-panel srp-section-mb">
       <div className="srp-scorecard-top">
         <div className="srp-scorecard-identity">
           <button type="button" className="secondary-button" onClick={onBack}>

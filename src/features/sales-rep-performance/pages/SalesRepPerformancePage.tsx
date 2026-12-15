@@ -39,7 +39,7 @@ function SalesRepPerformanceContent() {
   return (
     <main className="app-shell tm-admin">
       {/* Page Header */}
-      <section className="page-header panel srp-section-mb">
+      <section className="page-header panel srp-hero-panel srp-section-mb">
         <div className="srp-header-row">
           <div>
             <p className="eyebrow">Admin Analytics · Sales Force Intelligence</p>

@@ -270,7 +270,7 @@ export function RepPerformanceCalendar({
           ) : dayActivity ? (
             <div className="srp-day-inspector-grid">
               {/* Orders */}
-              <div className="srp-day-block">
+              <div className="srp-day-block srp-day-block--orders">
                 <h4 className="srp-day-block-title">
                   Sales Orders ({dayActivity.orders.length})
                 </h4>
@@ -297,7 +297,7 @@ export function RepPerformanceCalendar({
               </div>
 
               {/* Inquiries */}
-              <div className="srp-day-block">
+              <div className="srp-day-block srp-day-block--inquiries">
                 <h4 className="srp-day-block-title">
                   Inquiries ({dayActivity.inquiries.length})
                 </h4>
@@ -325,7 +325,7 @@ export function RepPerformanceCalendar({
               </div>
 
               {/* Deliveries */}
-              <div className="srp-day-block">
+              <div className="srp-day-block srp-day-block--deliveries">
                 <h4 className="srp-day-block-title">
                   Deliveries ({dayActivity.deliveries.length})
                 </h4>
