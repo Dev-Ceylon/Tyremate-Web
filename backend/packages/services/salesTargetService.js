@@ -194,9 +194,22 @@ function getActualsCached(cache, repId, startDate, endDate, category = "all") {
   return result
 }
 
+function getPipelineCached(cache, repId, startDate, endDate, category = "all") {
+  const key = `${repId}|${startDate}|${endDate}|${category}`
+  if (cache && cache.pipeline && cache.pipeline.has(key)) {
+    return cache.pipeline.get(key)
+  }
+  const result = salesTargetRepo.getPendingInquiryPipelineForRep({ repId, startDate, endDate, category })
+  if (cache && cache.pipeline) {
+    cache.pipeline.set(key, result)
+  }
+  return result
+}
+
 function createHydrationCache() {
   return {
     actuals: new Map(),
+    pipeline: new Map(),
     carryByTargetId: new Map(),
   }
 }
@@ -298,9 +311,26 @@ function hydrateTargetProgress(target, referenceDate = null, cache = null) {
     target.EndDate,
     target.Category || "all"
   )
+  const pipeline = getPipelineCached(
+    cache,
+    target.SalesRepID,
+    target.StartDate,
+    target.EndDate,
+    target.Category || "all"
+  )
 
   const achievedAmount = round2(actuals.actualAmount)
   const achievedQty = Number(actuals.actualQty) || 0
+
+  const pendingInquiryCount = Number(pipeline.pendingInquiryCount) || 0
+  const pendingInquiryAmount = round2(pipeline.pendingInquiryAmount)
+  const pendingInquiryQty = Number(pipeline.pendingInquiryQty) || 0
+  const predictedAmount = round2(achievedAmount + pendingInquiryAmount)
+  const predictedQty = achievedQty + pendingInquiryQty
+  const predictedPercentage = targetAmount > 0
+    ? Math.min(100, Math.round((predictedAmount / targetAmount) * 1000) / 10)
+    : 100
+  const predictedRemainingAmount = Math.max(0, round2(targetAmount - predictedAmount))
 
   const remainingAmount = Math.max(0, round2(targetAmount - achievedAmount))
   const remainingQty = Math.max(0, round2(targetQty - achievedQty))
@@ -354,6 +384,13 @@ function hydrateTargetProgress(target, referenceDate = null, cache = null) {
     OrderCount: actuals.orderCount,
     AmountPercentage: amountPercentage,
     QtyPercentage: qtyPercentage,
+    PendingInquiryCount: pendingInquiryCount,
+    PendingInquiryAmount: pendingInquiryAmount,
+    PendingInquiryQty: pendingInquiryQty,
+    PredictedAmount: predictedAmount,
+    PredictedQty: predictedQty,
+    PredictedPercentage: predictedPercentage,
+    PredictedRemainingAmount: predictedRemainingAmount,
     IsAchieved: isAchieved ? 1 : 0,
     Status: status,
     DaysRemaining: daysRemaining,

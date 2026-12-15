@@ -280,6 +280,63 @@ exports.getActualSalesForRep = ({ repId, startDate, endDate, category = "all" })
 }
 
 /**
+ * Computes pending inquiry pipeline (open inquiries not yet counted as approved SOs)
+ * for a sales rep within a target period so target cards can display a live forecast
+ * without double-counting inquiries once their SO is approved.
+ */
+exports.getPendingInquiryPipelineForRep = ({ repId, startDate, endDate, category = "all" }) => {
+  const categoryFilter = category && category !== "all"
+    ? "AND LOWER(COALESCE(i.Category, 'tyre')) = ?"
+    : ""
+  const params = [repId, startDate, endDate]
+  if (categoryFilter) {
+    params.push(String(category).toLowerCase())
+  }
+
+  const query = `
+    SELECT
+      COUNT(DISTINCT i.InquiryID) AS pendingInquiryCount,
+      COALESCE(SUM(
+        CASE
+          WHEN LOWER(COALESCE(i.Category, 'tyre')) = 'battery' THEN
+            (SELECT COALESCE(SUM(ib.Price * ib.Qty * (1 - COALESCE(ib.Discount, 0) / 100.0)), 0) FROM InquiryBatteries ib WHERE ib.InquiryID = i.InquiryID)
+          ELSE
+            (SELECT COALESCE(SUM(it.Price * it.Qty * (1 - COALESCE(it.Discount, 0) / 100.0)), 0) FROM InquiryTyres it WHERE it.InquiryID = i.InquiryID)
+        END
+      ), 0) AS pendingInquiryAmount,
+      COALESCE(SUM(
+        CASE
+          WHEN LOWER(COALESCE(i.Category, 'tyre')) = 'battery' THEN
+            (SELECT COALESCE(SUM(ib.Qty), 0) FROM InquiryBatteries ib WHERE ib.InquiryID = i.InquiryID)
+          ELSE
+            (SELECT COALESCE(SUM(it.Qty), 0) FROM InquiryTyres it WHERE it.InquiryID = i.InquiryID)
+        END
+      ), 0) AS pendingInquiryQty
+    FROM Inquiry i
+    WHERE i.SalesRepID = ?
+      AND COALESCE(i.IsCompleted, 0) = 0
+      AND substr(i.Date, 1, 10) BETWEEN ? AND ?
+      AND NOT EXISTS (
+        SELECT 1
+        FROM SO s
+        WHERE (
+          s.SoID = i.ConvertedSOID
+          OR EXISTS (SELECT 1 FROM InquirySO iso WHERE iso.InquiryID = i.InquiryID AND iso.SOID = s.SoID)
+        )
+        AND s.IsAdminApproved = 1
+      )
+      ${categoryFilter}
+  `
+
+  const result = db.prepare(query).get(...params)
+  return {
+    pendingInquiryCount: result ? Number(result.pendingInquiryCount) || 0 : 0,
+    pendingInquiryAmount: result ? Number(result.pendingInquiryAmount) || 0 : 0,
+    pendingInquiryQty: result ? Number(result.pendingInquiryQty) || 0 : 0,
+  }
+}
+
+/**
  * Returns all active users eligible to receive sales targets (SalesRep role or view_own permission).
  * Excludes Administrators (Role 1) and Super Administrators (Role 0), as admins only assign targets and do not receive them.
  */

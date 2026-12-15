@@ -11755,6 +11755,113 @@
   box-shadow: 0 0 0 2px rgba(var(--color-primary-rgb), 0.25);
 }
 
+/* Sales Target Pipeline Prediction / Forecast Overlay */
+.my-target-progress-stack {
+  position: relative;
+  width: 100%;
+  height: 8px;
+}
+
+.my-target-progress-predicted {
+  position: absolute;
+  inset: 0;
+}
+
+.my-target-progress-predicted::-webkit-progress-value {
+  background-color: rgba(99, 102, 241, 0.34);
+}
+
+.my-target-progress-predicted::-moz-progress-bar {
+  background-color: rgba(99, 102, 241, 0.34);
+}
+
+.my-target-progress-actual {
+  position: absolute;
+  inset: 0;
+  background-color: transparent;
+}
+
+.my-target-progress-actual::-webkit-progress-bar {
+  background-color: transparent;
+}
+
+.my-target-compact-forecast {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  padding: 0.35rem 0.6rem;
+  border-radius: var(--radius-md);
+  background: rgba(99, 102, 241, 0.08);
+  border: 1px dashed rgba(99, 102, 241, 0.32);
+  font-size: 0.74rem;
+  color: #4338ca;
+  font-variant-numeric: tabular-nums;
+}
+
+.my-target-compact-forecast-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-weight: 600;
+}
+
+.my-target-compact-forecast-meta {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.my-target-forecast-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  padding: 0.55rem 0.75rem;
+  margin-top: 0.45rem;
+  border-radius: var(--radius-md);
+  background: rgba(99, 102, 241, 0.07);
+  border: 1px dashed rgba(99, 102, 241, 0.32);
+  font-size: var(--text-xs);
+  color: #3730a3;
+}
+
+.my-target-forecast-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.my-target-forecast-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 700;
+}
+
+.my-target-forecast-pct {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  padding: 0.08rem 0.45rem;
+  border-radius: var(--radius-pill, 999px);
+  background: rgba(99, 102, 241, 0.14);
+  color: #3730a3;
+}
+
+.my-target-forecast-pct.is-hitting {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.my-target-forecast-detail {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.my-target-forecast-detail strong {
+  color: var(--text-heading);
+}
+
 
 
 
