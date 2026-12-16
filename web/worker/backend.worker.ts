@@ -119,7 +119,17 @@ function persistLocal(): Promise<void> {
 }
 
 async function afterCall(): Promise<void> {
-  if (db && db.takeDirty() && localDriver) await persistLocal()
+  if (!db) return
+  const wasDirty = db.takeDirty()
+  if (wasDirty && localDriver) await persistLocal()
+  if (wasDirty && bootstrap) {
+    try {
+      const realtimeSyncService = require("../../backend/packages/services/realtimeSyncService")
+      realtimeSyncService.pollNow()
+    } catch {
+      // ignore background watermark sync errors
+    }
+  }
 }
 
 interface SessionUserShape {

@@ -1022,6 +1022,26 @@ declare global {
         saveStatementCsv: (params: SupplierStatementQueryParams) => Promise<SaveCsvResult>
       }
 
+      realtime: {
+        getSyncState: () => Promise<{
+          inquiry: { version: number; lastEntityId: number | null; lastAction: string | null; updatedAt: string | null }
+          so: { version: number; lastEntityId: number | null; lastAction: string | null; updatedAt: string | null }
+          po: { version: number; lastEntityId: number | null; lastAction: string | null; updatedAt: string | null }
+        }>
+        setVisibility: (visible: boolean) => Promise<{ visible: boolean }>
+        onEntitiesChanged: (
+          callback: (payload: {
+            changed: Array<"inquiry" | "so" | "po">
+            state: {
+              inquiry: { version: number; lastEntityId: number | null; lastAction: string | null; updatedAt: string | null }
+              so: { version: number; lastEntityId: number | null; lastAction: string | null; updatedAt: string | null }
+              po: { version: number; lastEntityId: number | null; lastAction: string | null; updatedAt: string | null }
+            }
+            timestamp: string
+          }) => void,
+        ) => () => void
+      }
+
       onError: (callback: (info: IpcErrorInfo) => void) => () => void
 
       violations: {

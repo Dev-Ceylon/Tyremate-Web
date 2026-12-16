@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react"
 import type { LinkedSoRecord } from "../models/inquirySo"
 import { inquirySoService } from "../services/inquirySoService"
+import { useRealtimeRefresh } from "../../../shared/realtime/useRealtimeRefresh"
 
 export function useInquiryLinkedSos(inquiryId: number | null) {
   const [linkedSos, setLinkedSos] = useState<LinkedSoRecord[]>([])
@@ -8,24 +9,37 @@ export function useInquiryLinkedSos(inquiryId: number | null) {
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (fetchOptions?: { silent?: boolean }) => {
     if (!inquiryId) return
 
-    setLoading(true)
+    const silent = Boolean(fetchOptions?.silent)
+    if (!silent) {
+      setLoading(true)
+    }
     try {
       const links = await inquirySoService.getLinkedSosByInquiryId(inquiryId)
       setLinkedSos(links)
       setError(null)
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load linked sales orders")
+      if (!silent) {
+        setError(err instanceof Error ? err.message : "Failed to load linked sales orders")
+      }
     } finally {
-      setLoading(false)
+      if (!silent) {
+        setLoading(false)
+      }
     }
   }, [inquiryId])
 
   useEffect(() => {
     void refresh()
   }, [refresh])
+
+  useRealtimeRefresh(
+    ["inquiry", "so"],
+    useCallback(() => refresh({ silent: true }), [refresh]),
+    { enabled: Boolean(inquiryId) },
+  )
 
   const linkSo = useCallback(
     async (soId: number) => {

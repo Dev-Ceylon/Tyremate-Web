@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react"
 import { purchaseOrderService } from "../services/purchaseOrderService"
 import type { PoDetailedRecord } from "../models/purchaseOrder"
+import { useRealtimeRefresh } from "../../../shared/realtime/useRealtimeRefresh"
 
 type UsePurchaseOrderListOptions = {
   onDeleteSuccess?: (po: PoDetailedRecord) => void
@@ -13,22 +14,34 @@ export function usePurchaseOrderList(options?: UsePurchaseOrderListOptions) {
   const [error, setError] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<number | null>(null)
 
-  const fetchPurchaseOrders = useCallback(async () => {
+  const fetchPurchaseOrders = useCallback(async (fetchOptions?: { silent?: boolean }) => {
+    const silent = Boolean(fetchOptions?.silent)
     try {
-      setLoading(true)
+      if (!silent) {
+        setLoading(true)
+      }
       const data = await purchaseOrderService.getPurchaseOrders()
       setPurchaseOrders(data)
       setError(null)
     } catch (err: any) {
-      setError(err.message || "Failed to load purchase orders")
+      if (!silent) {
+        setError(err.message || "Failed to load purchase orders")
+      }
     } finally {
-      setLoading(false)
+      if (!silent) {
+        setLoading(false)
+      }
     }
   }, [])
 
   useEffect(() => {
     fetchPurchaseOrders()
   }, [fetchPurchaseOrders])
+
+  useRealtimeRefresh(
+    ["po", "so"],
+    useCallback(() => fetchPurchaseOrders({ silent: true }), [fetchPurchaseOrders]),
+  )
 
   const handleDelete = async (id: number) => {
     const po = purchaseOrders.find((item) => item.ID === id)

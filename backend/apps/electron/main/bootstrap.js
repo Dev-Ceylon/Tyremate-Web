@@ -59,6 +59,7 @@ require("../ipc/customerCredit.ipc")
 require("../ipc/stockTransfer.ipc")
 require("../ipc/stockAdjustment.ipc")
 require("../ipc/supplierPayables.ipc")
+require("../ipc/realtime.ipc")
 require("../../../packages/listeners/reminderLogger")
 require("../../../packages/listeners/notificationLogger")
 const { registerAuthHandlers } = require("../ipc/authHandlers.ipc")
@@ -70,9 +71,11 @@ const appSettingsRepository = require("../../../packages/repositories/appSetting
 const { SCHEMA_HASH } = require("../../../platform/migrations.generated")
 require("../listeners/reminderIpcListener")
 require("../listeners/notificationIpcListener")
+require("../listeners/realtimeIpcListener")
 const notificationMonitor = require("../../../packages/services/notifications/notificationMonitorService")
 const tyreExpiryMonitor = require("../../../packages/services/notifications/tyreExpiryMonitorService")
 const batteryReminderMonitor = require("../../../packages/services/notifications/batteryReminderMonitorService")
+const realtimeSyncService = require("../../../packages/services/realtimeSyncService")
 const { logError } = require("../../../packages/errors/errorLogger")
 
 const SEED_MARKER_KEY = "seed.coreVersion"
@@ -166,6 +169,7 @@ async function start({ startMonitors = true } = {}) {
     notificationMonitor.start()
     tyreExpiryMonitor.start()
     batteryReminderMonitor.start()
+    realtimeSyncService.start()
   }
   return { locked: isLocked, seed: seedResult }
 }
@@ -175,6 +179,7 @@ function stop() {
     notificationMonitor.stop()
     tyreExpiryMonitor.stop()
     batteryReminderMonitor.stop()
+    realtimeSyncService.stop()
     monitorsStarted = false
   }
 }

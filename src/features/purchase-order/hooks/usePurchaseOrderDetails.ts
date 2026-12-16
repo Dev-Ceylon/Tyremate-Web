@@ -5,6 +5,7 @@ import { goodsReceiptService } from "../../goods-receipt/services/goodsReceiptSe
 import { useToast } from "../../../shared/ui/toast/ToastProvider"
 import type { GoodsReceiptLineRecord, GoodsReceiptPayload } from "../../goods-receipt/models/goodsReceipt"
 import type { PoDetailedRecord, PoTyreRecord, PoTyreSupplierRecord } from "../models/purchaseOrder"
+import { useRealtimeRefresh } from "../../../shared/realtime/useRealtimeRefresh"
 
 export interface PurchaseOrderDisplayRow extends PoTyreRecord {
   displaySupplier: PoTyreSupplierRecord | null;
@@ -51,21 +52,29 @@ export function usePurchaseOrderDetails() {
   const [isPostingGoodsReceipt, setIsPostingGoodsReceipt] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const fetchOrderDetails = useCallback(async () => {
+  const fetchOrderDetails = useCallback(async (fetchOptions?: { silent?: boolean }) => {
+    const silent = Boolean(fetchOptions?.silent)
     async function loadDetails() {
       if (!poId) return
       try {
-        setLoading(true)
+        if (!silent) {
+          setLoading(true)
+        }
         const [data, receipts] = await Promise.all([
           purchaseOrderService.getPurchaseOrderById(Number(poId)),
           goodsReceiptService.getGoodsReceiptsByPoId(Number(poId)),
         ])
         setOrder(data)
         setGoodsReceipts(receipts)
+        setError(null)
       } catch (err: any) {
-        setError(err.message || "Failed to load purchase order details")
+        if (!silent) {
+          setError(err.message || "Failed to load purchase order details")
+        }
       } finally {
-        setLoading(false)
+        if (!silent) {
+          setLoading(false)
+        }
       }
     }
 
@@ -245,6 +254,12 @@ export function usePurchaseOrderDetails() {
   useEffect(() => {
     fetchOrderDetails()
   }, [fetchOrderDetails])
+
+  useRealtimeRefresh(
+    ["po"],
+    useCallback(() => fetchOrderDetails({ silent: true }), [fetchOrderDetails]),
+    { enabled: Boolean(poId) },
+  )
 
   return { 
     order, 

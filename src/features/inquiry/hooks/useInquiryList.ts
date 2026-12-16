@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react"
 import type { InquiryRecord } from "../models/inquiry"
 import { inquiryService } from "../services/inquiryService"
+import { useRealtimeRefresh } from "../../../shared/realtime/useRealtimeRefresh"
 
 export function useInquiryList() {
   const [inquiries, setInquiries] = useState<InquiryRecord[]>([])
@@ -8,22 +9,34 @@ export function useInquiryList() {
   const [error, setError] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<number | null>(null)
 
-  const fetchInquiries = useCallback(async () => {
-    setLoading(true)
+  const fetchInquiries = useCallback(async (fetchOptions?: { silent?: boolean }) => {
+    const silent = Boolean(fetchOptions?.silent)
+    if (!silent) {
+      setLoading(true)
+    }
     try {
       const data = await inquiryService.getInquiries()
       setInquiries(data)
       setError(null)
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to fetch inquiries")
+      if (!silent) {
+        setError(err instanceof Error ? err.message : "Failed to fetch inquiries")
+      }
     } finally {
-      setLoading(false)
+      if (!silent) {
+        setLoading(false)
+      }
     }
   }, [])
 
   useEffect(() => {
     void fetchInquiries()
   }, [fetchInquiries])
+
+  useRealtimeRefresh(
+    ["inquiry", "so"],
+    useCallback(() => fetchInquiries({ silent: true }), [fetchInquiries]),
+  )
 
   const handleDelete = useCallback(async (inquiryId: number) => {
     if (!window.confirm("Are you sure you want to delete this inquiry?")) return

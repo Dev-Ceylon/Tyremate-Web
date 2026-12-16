@@ -5,6 +5,7 @@ import type {
   SoDeliveryRecord,
 } from "../models/delivery"
 import { salesOrderService } from "../services/salesOrderService"
+import { useRealtimeRefresh } from "../../../shared/realtime/useRealtimeRefresh"
 
 /**
  * Loads the collection picture for a sales order: what has already been handed
@@ -17,10 +18,13 @@ export function useSalesOrderDeliveries(soId: number | null) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (fetchOptions?: { silent?: boolean }) => {
     if (!soId) return
 
-    setLoading(true)
+    const silent = Boolean(fetchOptions?.silent)
+    if (!silent) {
+      setLoading(true)
+    }
     try {
       const [nextProgress, nextDeliveries] = await Promise.all([
         salesOrderService.getDeliveryProgress(soId),
@@ -30,15 +34,25 @@ export function useSalesOrderDeliveries(soId: number | null) {
       setDeliveries(nextDeliveries)
       setError(null)
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load deliveries")
+      if (!silent) {
+        setError(err instanceof Error ? err.message : "Failed to load deliveries")
+      }
     } finally {
-      setLoading(false)
+      if (!silent) {
+        setLoading(false)
+      }
     }
   }, [soId])
 
   useEffect(() => {
     void refresh()
   }, [refresh])
+
+  useRealtimeRefresh(
+    ["so"],
+    useCallback(() => refresh({ silent: true }), [refresh]),
+    { enabled: Boolean(soId) },
+  )
 
   const recordDelivery = useCallback(
     async (payload: RecordSoDeliveryPayload): Promise<SoDeliveryRecord> => {
