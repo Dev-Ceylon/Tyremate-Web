@@ -6,6 +6,7 @@ import { getInquiryDeliveryReadiness } from "../utils/inquiryDeliveryStatus"
 import { violationService } from "../../violations/services/violationService"
 import type { ViolationGroup } from "../../violations/models/violation"
 import { useAuthorization } from "../../../shared/hooks/auth/useAuthorization"
+import { useRealtimeRefresh } from "../../../shared/realtime/useRealtimeRefresh"
 
 export function useInquiryDetails() {
   const { inquiryId } = useParams<{ inquiryId: string }>()
@@ -16,10 +17,13 @@ export function useInquiryDetails() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  const fetchInquiryDetails = useCallback(async () => {
+  const fetchInquiryDetails = useCallback(async (fetchOptions?: { silent?: boolean }) => {
     if (!inquiryId) return
 
-    setLoading(true)
+    const silent = Boolean(fetchOptions?.silent)
+    if (!silent) {
+      setLoading(true)
+    }
     try {
       const idNum = Number(inquiryId)
       const [data, inquiryViolations] = await Promise.all([
@@ -32,15 +36,25 @@ export function useInquiryDetails() {
       setViolations(Array.isArray(inquiryViolations) ? inquiryViolations : [])
       setError(null)
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load inquiry details")
+      if (!silent) {
+        setError(err instanceof Error ? err.message : "Failed to load inquiry details")
+      }
     } finally {
-      setLoading(false)
+      if (!silent) {
+        setLoading(false)
+      }
     }
   }, [inquiryId, canViewViolations])
 
   useEffect(() => {
     void fetchInquiryDetails()
   }, [fetchInquiryDetails])
+
+  useRealtimeRefresh(
+    ["inquiry", "so", "po"],
+    useCallback(() => fetchInquiryDetails({ silent: true }), [fetchInquiryDetails]),
+    { enabled: Boolean(inquiryId) },
+  )
 
   const summary = useMemo(() => {
     if (!inquiry) return null

@@ -3,6 +3,7 @@ import { useParams } from "@/lib/router"
 import type { SalesOrderPaymentPayload } from "../models/payment"
 import type { SoDetailedRecord, SoReturnTyresPayload } from "../models/salesOrder"
 import { salesOrderService } from "../services/salesOrderService"
+import { useRealtimeRefresh } from "../../../shared/realtime/useRealtimeRefresh"
 
 type UseSalesOrderDetailsOptions = {
   onSuccess?: () => void
@@ -51,6 +52,10 @@ export function useSalesOrderDetails(options?: UseSalesOrderDetailsOptions) {
   useEffect(() => {
     void fetchOrderDetails()
   }, [fetchOrderDetails])
+
+  useRealtimeRefresh(["so", "inquiry", "po"], fetchOrderDetails, {
+    enabled: Boolean(soId),
+  })
 
   const makePayment = useCallback(
     async (payment: SalesOrderPaymentPayload): Promise<boolean> => {

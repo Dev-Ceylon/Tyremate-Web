@@ -57,7 +57,7 @@ const invoke = ipcRenderer.invoke.bind(ipcRenderer)
 // with this prefix are expected failures (e.g. background polling) and must not
 // surface a global toast.
 const SILENT_PREFIX = "\u0000TM_SILENT\u0000"
-const SILENT_CHANNELS = new Set(["devTempLock:getStatus"])
+const SILENT_CHANNELS = new Set(["devTempLock:getStatus", "realtime:getSyncState", "realtime:setVisibility"])
 
 function toErrorMessage(error) {
   if (error instanceof Error) {
@@ -889,6 +889,23 @@ const api = {
     getTableCounts: () => ipcRenderer.invoke("admin:getTableCounts"),
     seedSampleData: (options) => ipcRenderer.invoke("admin:seedSampleData", options ?? {}),
     wipeAllData: () => ipcRenderer.invoke("admin:wipeAllData"),
+  },
+
+  realtime: {
+    getSyncState: () => ipcRenderer.invoke("realtime:getSyncState"),
+    setVisibility: (visible) =>
+      ipcRenderer.invoke("realtime:setVisibility", { visible: Boolean(visible) }),
+    onEntitiesChanged: (callback) => {
+      const listener = (_, payload) => {
+        callback(payload);
+      };
+
+      ipcRenderer.on("realtime:entities-changed", listener);
+
+      return () => {
+        ipcRenderer.removeListener("realtime:entities-changed", listener);
+      };
+    },
   },
 
   onError: registerErrorListener
