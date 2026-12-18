@@ -3,11 +3,11 @@ const notificationEvents = require("../../events/notificationEvents");
 const notificationService = require("../notificationService");
 const { enrichReminder, batchEnrichReminders } = require("./reminderEnrichmentService");
 const { buildNotificationPayload } = require("./reminderNotificationPayloadService");
+const { createMonitorScheduler } = require("./monitorScheduler");
 
 const POLL_INTERVAL_MS = 60000;
 //const POLL_INTERVAL_MS = 2000;
 
-let intervalId = null;
 let lastSnapshotKey = null;
 
 const syncPendingReminderNotifications = () => {
@@ -78,33 +78,38 @@ const syncPendingReminderNotifications = () => {
   };
 };
 
-function start() {
-  if (intervalId) {
-    return;
-  }
-
+const scheduler = createMonitorScheduler(() => {
   try {
     syncPendingReminderNotifications();
   } catch (error) {
     console.error("Notification monitor error", error);
   }
+});
 
-  intervalId = setInterval(() => {
-    try {
-      syncPendingReminderNotifications();
-    } catch (error) {
-      console.error("Notification monitor error", error);
-    }
-  }, POLL_INTERVAL_MS);
-}
-
-function stop() {
-  if (!intervalId) {
+function start(options = {}) {
+  if (scheduler.isRunning()) {
     return;
   }
 
-  clearInterval(intervalId);
-  intervalId = null;
+  const intervalMs =
+    typeof options.intervalMs === "number" && options.intervalMs > 0
+      ? Math.floor(options.intervalMs)
+      : POLL_INTERVAL_MS;
+
+  scheduler.start({
+    intervalMs,
+    initialDelayMs: options.initialDelayMs || 0,
+    requireAuth: Boolean(options.requireAuth),
+    pauseWhenHidden: Boolean(options.pauseWhenHidden),
+  });
+}
+
+function stop() {
+  if (!scheduler.isRunning()) {
+    return;
+  }
+
+  scheduler.stop();
   lastSnapshotKey = null;
 }
 
