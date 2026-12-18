@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { bootBackend, createSqlJsDriver, resetBackendModules } from "../helpers/backend"
 
 describe("devTempLock mechanism", () => {
@@ -111,5 +111,79 @@ describe("devTempLock mechanism", () => {
     const disabled = await backend.invoke("devTempLock:configure", { enabled: false })
     expect(disabled.enabled).toBe(false)
     expect(disabled.locked).toBe(false)
+  })
+
+  it("caches getStatus for 60s, invalidates on configure, and enforces expiry immediately", async () => {
+    const backend = await bootBackend(await createSqlJsDriver())
+    const service = require("../../backend/packages/services/devTempLockService")
+
+    // 1. Warm the cache, then verify subsequent calls make 0 DB queries
+    const first = service.getStatus()
+    expect(first.enabled).toBe(false)
+
+    const prepareSpy = vi.spyOn(backend.db, "prepare")
+    try {
+      const s1 = service.getStatus()
+      const s2 = service.getStatus()
+      const s3 = service.getStatus()
+      expect(s1).toEqual(first)
+      expect(s2).toEqual(first)
+      expect(s3).toEqual(first)
+      expect(prepareSpy).toHaveBeenCalledTimes(0)
+
+      // Shallow-copy protection: mutating returned object does not corrupt cache
+      s1.locked = true
+      expect(service.getStatus().locked).toBe(false)
+
+      // 2. configure() invalidates cache immediately
+      await backend.login("superadmin", "1234")
+      await backend.invoke("devTempLock:configure", {
+        enabled: true,
+        durationDays: 10,
+        restartPeriod: true,
+      })
+      prepareSpy.mockClear()
+
+      const afterConfigure = service.getStatus()
+      expect(afterConfigure.enabled).toBe(true)
+      expect(afterConfigure.durationDays).toBe(10)
+      expect(afterConfigure.locked).toBe(false)
+      expect(prepareSpy).toHaveBeenCalledTimes(0)
+
+      // 3. TTL expiration triggers a fresh DB read
+      const baseNow = Date.now()
+      vi.useFakeTimers()
+      try {
+        vi.setSystemTime(baseNow + service.STATUS_CACHE_TTL_MS + 1000)
+        prepareSpy.mockClear()
+        const afterTtl = service.getStatus()
+        expect(afterTtl.enabled).toBe(true)
+        expect(prepareSpy.mock.calls.length).toBeGreaterThan(0)
+      } finally {
+        vi.useRealTimers()
+      }
+
+      // 4. Mid-TTL expiry enforcement: if expiresAtUtc passes, cache is bypassed immediately
+      const baseExpiryTest = Date.now()
+      const shortExpiry = new Date(baseExpiryTest + 5000).toISOString()
+      await backend.invoke("devTempLock:configure", {
+        enabled: true,
+        expiresAtUtc: shortExpiry,
+      })
+      expect(service.getStatus().locked).toBe(false)
+
+      vi.useFakeTimers()
+      try {
+        vi.setSystemTime(baseExpiryTest + 6000)
+        prepareSpy.mockClear()
+        const afterExpiry = service.getStatus()
+        expect(afterExpiry.locked).toBe(true)
+        expect(prepareSpy.mock.calls.length).toBeGreaterThan(0)
+      } finally {
+        vi.useRealTimers()
+      }
+    } finally {
+      prepareSpy.mockRestore()
+    }
   })
 })
