@@ -6,6 +6,7 @@ const soBatteryAllocationRepo = require("../../../packages/repositories/soBatter
 const { registerIpcHandler, registerServiceHandler } = require("./errorMiddleware")
 
 registerIpcHandler("so:getAll", { permission: "so.view" }, (_event, category) => soService.getSOs(category))
+registerIpcHandler("so:getPaged", { permission: "so.view" }, (_event, params) => soService.getSOsPaged(params))
 registerIpcHandler("so:getAllocationsBySoTyreId", { permission: "so.view" }, (_event, soTyreId) => soAllocationRepo.getAllocationsBySoTyreId(soTyreId))
 registerIpcHandler("so:getAllocationsBySoBatteryId", { permission: "so.view" }, (_event, soBatteryId) => soBatteryAllocationRepo.getAllocationsBySoBatteryId(soBatteryId))
 

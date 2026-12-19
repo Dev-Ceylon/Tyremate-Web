@@ -517,6 +517,10 @@ exports.getSOs = (category) => {
   return soRepo.getAllSOs(category)
 }
 
+exports.getSOsPaged = (params = {}) => {
+  return soRepo.getSOsPaged(params)
+}
+
 exports.getTodaySalesSummary = (date) => {
   const normalizedDate = normalizeDate(date, "Date")
   return soRepo.getTodaySalesSummary(normalizedDate)

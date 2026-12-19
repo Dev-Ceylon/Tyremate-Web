@@ -11,6 +11,8 @@ import type {
   CreateSalesOrderWithAutoPOResult,
   CompleteSalesOrderResult,
   SoDetailedRecord,
+  SoPagedParams,
+  SoPagedResult,
   SoRecord,
   SoReturnTyresPayload,
   SoTodaySalesSummary,
@@ -38,6 +40,10 @@ export const salesOrderService = {
 
   getSOs(category?: string): Promise<SoDetailedRecord[]> {
     return salesOrderClient.getSOs(category)
+  },
+
+  getSOsPaged(params?: SoPagedParams): Promise<SoPagedResult> {
+    return salesOrderClient.getSOsPaged(params)
   },
 
   getTodaySalesSummary(date: string): Promise<SoTodaySalesSummary> {

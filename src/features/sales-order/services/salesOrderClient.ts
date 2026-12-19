@@ -11,6 +11,8 @@ import type {
   SoCustomerRecord,
   SoPayload,
   SoDetailedRecord,
+  SoPagedParams,
+  SoPagedResult,
   SoRecord,
   SoReturnTyresPayload,
   SoTodaySalesSummary,
@@ -41,6 +43,10 @@ export const salesOrderClient = {
 
   getSOs(category?: string): Promise<SoDetailedRecord[]> {
     return window.api.so.getSOs(category)
+  },
+
+  getSOsPaged(params?: SoPagedParams): Promise<SoPagedResult> {
+    return window.api.so.getSOsPaged(params)
   },
 
   getTodaySalesSummary(date: string): Promise<SoTodaySalesSummary> {

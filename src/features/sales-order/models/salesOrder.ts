@@ -116,6 +116,30 @@ export type SoDetailedRecord = SoRecord & {
   Violations?: any[]
 }
 
+export type SoCategoryCounts = {
+  all: number
+  tyre: number
+  battery: number
+}
+
+export type SoPagedParams = {
+  category?: "all" | SOCategory
+  page?: number
+  limit?: number
+  sortBy?: string
+  sortOrder?: "ASC" | "DESC"
+}
+
+export type SoPagedResult = {
+  items: SoDetailedRecord[]
+  totalCount: number
+  categoryCounts: SoCategoryCounts
+  page: number
+  limit: number
+  offset: number
+  totalPages: number
+}
+
 export type SoCustomerPayload = {
   SoID: number
   CustomerID: number

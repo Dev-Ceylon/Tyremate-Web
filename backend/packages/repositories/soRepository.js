@@ -40,6 +40,98 @@ exports.getAllSOs = (category) => {
     .all()
 }
 
+const SO_PAGED_SORT_COLUMNS = {
+  SoID: "s.SoID",
+  Date: "s.Date",
+  CustomerName: "CustomerName",
+  TotalSale: "TotalSale",
+}
+
+exports.getSOsPaged = ({
+  category = "all",
+  page = 1,
+  limit = 25,
+  sortBy = "SoID",
+  sortOrder = "DESC",
+} = {}) => {
+  const safeCategory = ["all", "tyre", "battery"].includes(category) ? category : "all"
+  const safeLimit = Math.max(1, Math.min(Number(limit) || 25, 500))
+  const safePage = Math.max(1, Math.floor(Number(page) || 1))
+  const safeOffset = (safePage - 1) * safeLimit
+  const safeSortOrder = String(sortOrder).toUpperCase() === "ASC" ? "ASC" : "DESC"
+  const safeSortCol = Object.prototype.hasOwnProperty.call(SO_PAGED_SORT_COLUMNS, sortBy)
+    ? SO_PAGED_SORT_COLUMNS[sortBy]
+    : "s.SoID"
+
+  const joins = `
+    FROM SO s
+    LEFT JOIN SoCustomer sc ON sc.SoID = s.SoID
+    LEFT JOIN CustomerM c ON c.CustomerID = sc.CustomerID
+    LEFT JOIN SoWalkinCustomer swc ON swc.SoID = s.SoID
+  `
+  const whereClause = safeCategory !== "all" ? "WHERE COALESCE(s.Category, 'tyre') = ?" : ""
+  const filterParams = safeCategory !== "all" ? [safeCategory] : []
+  const orderBy =
+    safeSortCol === "s.SoID"
+      ? `ORDER BY s.SoID ${safeSortOrder}`
+      : `ORDER BY ${safeSortCol} ${safeSortOrder}, s.SoID DESC`
+
+  const rowsSql = `
+    SELECT
+      s.SoID,
+      s.Date,
+      s.CreatedDateTime,
+      s.IsAdminApproved,
+      s.IsCompleted,
+      s.IsPaymentCompleted,
+      s.SalesRepID,
+      COALESCE(s.Category, 'tyre') AS Category,
+      COALESCE(c.Name, swc.CustomerName) AS CustomerName,
+      c.CustomerCode,
+      CASE
+        WHEN COALESCE(s.Category, 'tyre') = 'battery' THEN
+          COALESCE((SELECT SUM(sb.Price * sb.Qty * (1 - COALESCE(sb.Discount, 0) / 100.0)) FROM SoBatteries sb WHERE sb.SoID = s.SoID), 0)
+        ELSE
+          COALESCE((SELECT SUM(st.Price * st.Qty * (1 - COALESCE(st.Discount, 0) / 100.0)) FROM SoTyres st WHERE st.SoID = s.SoID), 0)
+      END AS TotalSale,
+      CASE
+        WHEN COALESCE(s.Category, 'tyre') = 'battery' THEN
+          COALESCE((SELECT SUM(sb.Price * sb.Qty * (COALESCE(sb.Discount, 0) / 100.0)) FROM SoBatteries sb WHERE sb.SoID = s.SoID), 0)
+        ELSE
+          COALESCE((SELECT SUM(st.Price * st.Qty * (COALESCE(st.Discount, 0) / 100.0)) FROM SoTyres st WHERE st.SoID = s.SoID), 0)
+      END AS TotalDiscount
+    ${joins}
+    ${whereClause}
+    GROUP BY s.SoID
+    ${orderBy}
+    LIMIT ? OFFSET ?
+  `
+
+  const items = db.prepare(rowsSql).all(...filterParams, safeLimit, safeOffset)
+
+  const countByCategory = (cat) =>
+    db
+      .prepare(`SELECT COUNT(DISTINCT s.SoID) AS cnt ${joins} WHERE COALESCE(s.Category, 'tyre') = ?`)
+      .get(cat)?.cnt ?? 0
+
+  const allCount = db.prepare(`SELECT COUNT(DISTINCT s.SoID) AS cnt ${joins}`).get()?.cnt ?? 0
+  const tyreCount = countByCategory("tyre")
+  const batteryCount = countByCategory("battery")
+  const categoryCounts = { all: allCount, tyre: tyreCount, battery: batteryCount }
+  const totalCount =
+    safeCategory === "all" ? allCount : safeCategory === "tyre" ? tyreCount : batteryCount
+
+  return {
+    items,
+    totalCount,
+    categoryCounts,
+    page: safePage,
+    limit: safeLimit,
+    offset: safeOffset,
+    totalPages: Math.max(1, Math.ceil(totalCount / safeLimit)),
+  }
+}
+
 exports.getSOById = (soId) => {
   return db
     .prepare(`

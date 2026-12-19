@@ -164,6 +164,8 @@ import type {
   SoRecord,
   PoTyreAllocationPayload,
   SoDetailedRecord,
+  SoPagedParams,
+  SoPagedResult,
   SoReturnTyresPayload,
   SoTodaySalesSummary,
   SoTyrePayload,
@@ -605,6 +607,7 @@ declare global {
 
       so: {
         getSOs: (category?: string) => Promise<SoDetailedRecord[]>
+        getSOsPaged: (params?: SoPagedParams) => Promise<SoPagedResult>
         getTodaySalesSummary: (date: string) => Promise<SoTodaySalesSummary>
         getSalesTrendSummary: (fromDate: string, toDate: string) => Promise<SalesTrendPoint[]>
         getSOById: (soId: number) => Promise<SoDetailedRecord>

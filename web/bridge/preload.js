@@ -372,6 +372,7 @@ const api = {
 
   so: {
     getSOs: (category) => ipcRenderer.invoke("so:getAll", category),
+    getSOsPaged: (params) => ipcRenderer.invoke("so:getPaged", params),
     getTodaySalesSummary: (date) => ipcRenderer.invoke("so:getTodaySalesSummary", date),
     getSalesTrendSummary: (fromDate, toDate) => ipcRenderer.invoke("so:getSalesTrendSummary", fromDate, toDate),
     getSOById: (soId) => ipcRenderer.invoke("so:getById", soId),
