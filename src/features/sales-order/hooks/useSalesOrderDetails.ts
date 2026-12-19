@@ -70,7 +70,11 @@ export function useSalesOrderDetails(options?: UseSalesOrderDetailsOptions) {
         const result = await salesOrderService.makeAPaymentForSo(Number(soId), payment)
 
         if (result.success) {
-          await fetchOrderDetails()
+          if (result.order) {
+            setOrder((prev) => ({ ...result.order!, Violations: prev?.Violations ?? [] }))
+          } else {
+            await fetchOrderDetails()
+          }
           onSuccess?.()
           return true
         } else {
@@ -104,7 +108,11 @@ export function useSalesOrderDetails(options?: UseSalesOrderDetailsOptions) {
         const result = await salesOrderService.completeChequePayment(Number(soId), paymentId)
 
         if (result.success) {
-          await fetchOrderDetails()
+          if (result.order) {
+            setOrder((prev) => ({ ...result.order!, Violations: prev?.Violations ?? [] }))
+          } else {
+            await fetchOrderDetails()
+          }
           onSuccess?.()
           return true
         } else {

@@ -4,6 +4,7 @@ import {
 } from "../../../shared/payment/constants/paymentTypeConstants"
 
 import type { CashPaymentData, ChequePaymentData, BankTransferPaymentData } from "../../../shared/payment/models/payment"
+import type { SoDetailedRecord } from "./salesOrder"
 export type { CashPaymentData, ChequePaymentData, BankTransferPaymentData }
 
 // This type represents the full payment state in the UI forms
@@ -59,6 +60,7 @@ export type SalesOrderPaymentResult = {
   success: boolean
   soId: number
   isPaymentCompleted: number
+  order?: SoDetailedRecord
 }
 
 export type CompleteChequePaymentResult = {
@@ -67,4 +69,5 @@ export type CompleteChequePaymentResult = {
   paymentId: number
   isPaymentCompleted: number
   remainingAmount: number
+  order?: SoDetailedRecord
 }

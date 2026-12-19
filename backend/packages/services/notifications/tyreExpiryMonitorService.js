@@ -1,11 +1,11 @@
 const tyreExpiryReminderService = require("../tyreExpiryReminderService")
 const { logError } = require("../../errors/errorLogger")
+const { createMonitorScheduler } = require("./monitorScheduler")
 
 const DEFAULT_POLL_INTERVAL_MS = 30000
 
 const ENV_POLL_INTERVAL_MS = "TYRE_EXPIRY_MONITOR_INTERVAL_MS"
 
-let intervalId = null
 let currentIntervalMs = DEFAULT_POLL_INTERVAL_MS
 
 const parseIntervalMs = (value, fallback) => {
@@ -44,39 +44,32 @@ const runSync = () => {
   }
 }
 
+const scheduler = createMonitorScheduler(runSync)
+
 function start(options = {}) {
-  if (intervalId) {
+  if (scheduler.isRunning()) {
     return { started: false, intervalMs: currentIntervalMs }
   }
 
   currentIntervalMs = resolveIntervalMs(options)
-
-  // Run immediately on startup instead of waiting for the first interval tick.
-  runSync()
-
-  intervalId = setInterval(runSync, currentIntervalMs)
+  scheduler.start({
+    intervalMs: currentIntervalMs,
+    initialDelayMs: options.initialDelayMs || 0,
+    requireAuth: Boolean(options.requireAuth),
+    pauseWhenHidden: Boolean(options.pauseWhenHidden),
+  })
 
   return { started: true, intervalMs: currentIntervalMs }
 }
 
 function stop() {
-  if (!intervalId) {
-    return
-  }
-
-  clearInterval(intervalId)
-  intervalId = null
+  scheduler.stop()
 }
 
 function setIntervalMs(intervalMs) {
   const nextMs = parseIntervalMs(intervalMs, currentIntervalMs)
   currentIntervalMs = nextMs
-
-  if (intervalId) {
-    clearInterval(intervalId)
-    intervalId = setInterval(runSync, currentIntervalMs)
-  }
-
+  scheduler.setIntervalMs(currentIntervalMs)
   return currentIntervalMs
 }
 

@@ -4,6 +4,31 @@ const config = require("../config/devTempLockConfig")
 
 const SETTING_ENABLED = "dev_temp_lock_enabled"
 const SETTING_DURATION_DAYS = "dev_temp_lock_duration_days"
+const STATUS_CACHE_TTL_MS = 60 * 1000
+
+let statusCache = null
+
+const invalidateCache = () => {
+  statusCache = null
+}
+
+const isCacheValid = (entry, nowMs) => {
+  if (!entry) return false
+  if (nowMs - entry.cachedAtMs >= STATUS_CACHE_TTL_MS) return false
+  if (entry.configEnabled !== Boolean(config.DEV_TEMP_LOCK_ENABLED)) return false
+  if (entry.configDurationDays !== config.DEV_TEMP_LOCK_DURATION_DAYS) return false
+
+  // If the lock is enabled and currently unlocked, never serve a cached
+  // unlocked status once its expiry timestamp has been reached.
+  if (entry.status.enabled && !entry.status.locked && entry.status.expiresAtUtc) {
+    const expiryMs = Date.parse(entry.status.expiresAtUtc)
+    if (!Number.isFinite(expiryMs) || nowMs >= expiryMs) {
+      return false
+    }
+  }
+
+  return true
+}
 
 const isEnabled = () => {
   try {
@@ -42,13 +67,15 @@ const initialize = () => {
     firstStartedAt.getTime() + durationDays * 24 * 60 * 60 * 1000,
   )
 
-  return repository.initialize({
+  const created = repository.initialize({
     firstStartedAtUtc: firstStartedAt.toISOString(),
     expiresAtUtc: expiresAt.toISOString(),
   })
+  invalidateCache()
+  return created
 }
 
-const getStatus = () => {
+const readStatusFromDb = () => {
   const enabled = isEnabled()
   const durationDays = getDurationDays()
 
@@ -86,7 +113,27 @@ const getStatus = () => {
   }
 }
 
+const getStatus = (options = {}) => {
+  const forceRefresh = Boolean(options && options.forceRefresh)
+  const nowMs = Date.now()
+
+  if (!forceRefresh && isCacheValid(statusCache, nowMs)) {
+    return { ...statusCache.status }
+  }
+
+  const fresh = readStatusFromDb()
+  statusCache = {
+    status: { ...fresh },
+    cachedAtMs: nowMs,
+    configEnabled: Boolean(config.DEV_TEMP_LOCK_ENABLED),
+    configDurationDays: config.DEV_TEMP_LOCK_DURATION_DAYS,
+  }
+  return { ...fresh }
+}
+
 const configure = (payload = {}, user = null) => {
+  invalidateCache()
+  try {
   const username = user && user.username ? user.username : "superadmin"
 
   if (typeof payload.enabled === "boolean") {
@@ -137,11 +184,18 @@ const configure = (payload = {}, user = null) => {
     }
   }
 
-  return getStatus()
+    invalidateCache()
+    return getStatus({ forceRefresh: true })
+  } catch (error) {
+    invalidateCache()
+    throw error
+  }
 }
 
 module.exports = {
   initialize,
   getStatus,
   configure,
+  invalidateCache,
+  STATUS_CACHE_TTL_MS,
 }

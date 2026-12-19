@@ -4,6 +4,7 @@ const { MIGRATIONS } = require("../../platform/migrations.generated")
 const { getMigrationReport } = require("../../platform/runtime")
 const { runMasterDataSeed, runDevMasterDataFeed } = require("../database/masterDataSeeder")
 const { runSeed, initializeLookupIds } = require("../database/seed")
+const devTempLockService = require("./devTempLockService")
 
 function isSuperAdmin(user) {
   if (!user) return false
@@ -85,6 +86,7 @@ exports.wipeAllData = async (user, options = {}) => {
 
     await runSeed()
     initializeLookupIds()
+    devTempLockService.invalidateCache()
 
     return {
       success: true,

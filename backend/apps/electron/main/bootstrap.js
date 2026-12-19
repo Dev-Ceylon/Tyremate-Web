@@ -77,8 +77,11 @@ const tyreExpiryMonitor = require("../../../packages/services/notifications/tyre
 const batteryReminderMonitor = require("../../../packages/services/notifications/batteryReminderMonitorService")
 const realtimeSyncService = require("../../../packages/services/realtimeSyncService")
 const { logError } = require("../../../packages/errors/errorLogger")
+const db = require("../../../packages/database/connection")
 
 const SEED_MARKER_KEY = "seed.coreVersion"
+const REMOTE_EXPIRY_MONITOR_INTERVAL_MS = 30 * 60 * 1000
+const REMOTE_NOTIFICATION_MONITOR_INTERVAL_MS = 10 * 60 * 1000
 
 function hashText(text) {
   let h = 2166136261
@@ -166,9 +169,31 @@ async function start({ startMonitors = true } = {}) {
   registerPrinterIpc()
   if (!isLocked && startMonitors && !monitorsStarted) {
     monitorsStarted = true
-    notificationMonitor.start()
-    tyreExpiryMonitor.start()
-    batteryReminderMonitor.start()
+    const isRemote = db.name === "libsql"
+    if (isRemote) {
+      tyreExpiryMonitor.start({
+        intervalMs: REMOTE_EXPIRY_MONITOR_INTERVAL_MS,
+        initialDelayMs: 10000,
+        requireAuth: true,
+        pauseWhenHidden: true,
+      })
+      batteryReminderMonitor.start({
+        intervalMs: REMOTE_EXPIRY_MONITOR_INTERVAL_MS,
+        initialDelayMs: 20000,
+        requireAuth: true,
+        pauseWhenHidden: true,
+      })
+      notificationMonitor.start({
+        intervalMs: REMOTE_NOTIFICATION_MONITOR_INTERVAL_MS,
+        initialDelayMs: 30000,
+        requireAuth: true,
+        pauseWhenHidden: true,
+      })
+    } else {
+      notificationMonitor.start()
+      tyreExpiryMonitor.start()
+      batteryReminderMonitor.start()
+    }
     realtimeSyncService.start()
   }
   return { locked: isLocked, seed: seedResult }

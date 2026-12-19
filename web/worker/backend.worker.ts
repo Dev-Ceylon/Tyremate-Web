@@ -11,6 +11,7 @@ import { SqlJsDriver } from "../db/sqljsDriver"
 import { LibsqlDriver, xhrTransport } from "../db/libsqlDriver"
 import { cloneDatabase, dumpSql, isSqliteFile, listTables } from "../db/clone"
 import { idbDelete, idbGet, idbPut, LOCAL_DB_KEY } from "./idb"
+import { createPostWriteSyncScheduler } from "./postWriteSync"
 import { redactDatabaseSecrets, type KnownDatabaseSecrets } from "../shared/redact"
 import type { BackendInitInfo, DatabaseConfig, DbAdminOp, FromWorker, ToWorker } from "../shared/protocol"
 
@@ -118,18 +119,33 @@ function persistLocal(): Promise<void> {
   return saveChain
 }
 
-async function afterCall(): Promise<void> {
-  if (!db) return
+const REALTIME_INTERNAL_CHANNELS = new Set(["realtime:getSyncState", "realtime:setVisibility"])
+
+function withRealtimeActivity(fn: (svc: { beginActivity: () => void; endActivity: () => void }) => void) {
+  if (!bootstrap) return
+  try {
+    const realtimeSyncService = require("../../backend/packages/services/realtimeSyncService")
+    fn(realtimeSyncService)
+  } catch {
+    // ignore if not loaded yet
+  }
+}
+
+const postWriteSync = createPostWriteSyncScheduler((emitIfChanged) => {
+  if (frozen || !bootstrap || !db) return
+  try {
+    const realtimeSyncService = require("../../backend/packages/services/realtimeSyncService")
+    realtimeSyncService.pollNow({ emitIfChanged })
+  } catch {
+    // ignore background watermark sync errors
+  }
+})
+
+async function afterCall(): Promise<boolean> {
+  if (!db) return false
   const wasDirty = db.takeDirty()
   if (wasDirty && localDriver) await persistLocal()
-  if (wasDirty && bootstrap) {
-    try {
-      const realtimeSyncService = require("../../backend/packages/services/realtimeSyncService")
-      realtimeSyncService.pollNow()
-    } catch {
-      // ignore background watermark sync errors
-    }
-  }
+  return wasDirty
 }
 
 interface SessionUserShape {
@@ -257,6 +273,7 @@ async function dbAdmin(request: DbAdminOp): Promise<unknown> {
       // Allow unauthenticated recovery only when the local database failed to open.
       if (db) assertSuperAdmin()
       frozen = true
+      postWriteSync.cancel()
       await saveChain
       await idbDelete(LOCAL_DB_KEY)
       return { restartRequired: true }
@@ -306,11 +323,13 @@ async function dbAdmin(request: DbAdminOp): Promise<unknown> {
         }
         if (localDriver) {
           frozen = true
+          postWriteSync.cancel()
           await saveChain
           await idbPut(LOCAL_DB_KEY, bytes)
         } else {
           cloneDatabase(incoming, db, { overwrite: true })
           frozen = true
+          postWriteSync.cancel()
         }
         return { restartRequired: true, tables: tables.length }
       } finally {
@@ -344,7 +363,8 @@ async function dbAdmin(request: DbAdminOp): Promise<unknown> {
       assertSuperAdmin()
       if (!bootstrap) throw new Error("Backend is not running")
       const result = await bootstrap.seedDatabase({ force: true })
-      await afterCall()
+      const wasDirty = await afterCall()
+      if (wasDirty) postWriteSync.schedule(Boolean(localDriver))
       return result
     }
 
@@ -378,13 +398,19 @@ self.onmessage = async (event: MessageEvent<ToWorker>) => {
         post({ type: "result", id: message.id, ok: false, error: "The database is not connected" })
         return
       }
+      const trackActivity = !REALTIME_INTERNAL_CHANNELS.has(message.channel)
+      if (trackActivity) withRealtimeActivity((svc) => svc.beginActivity())
       try {
         const result = await electron.invokeHandler(message.channel, message.args)
-        await afterCall()
+        const wasDirty = await afterCall()
         post({ type: "result", id: message.id, ok: true, result })
+        if (wasDirty) postWriteSync.schedule(Boolean(localDriver))
       } catch (error) {
-        await afterCall()
+        const wasDirty = await afterCall()
         post({ type: "result", id: message.id, ok: false, error: sanitizeWorkerError(error) })
+        if (wasDirty) postWriteSync.schedule(Boolean(localDriver))
+      } finally {
+        if (trackActivity) withRealtimeActivity((svc) => svc.endActivity())
       }
       return
     }
@@ -403,6 +429,7 @@ self.onmessage = async (event: MessageEvent<ToWorker>) => {
     }
 
     case "dbAdmin": {
+      withRealtimeActivity((svc) => svc.beginActivity())
       try {
         const result = await dbAdmin(message.request)
         const transfer = result instanceof Uint8Array ? [result.buffer] : []
@@ -415,6 +442,8 @@ self.onmessage = async (event: MessageEvent<ToWorker>) => {
               ? message.request.target
               : undefined
         post({ type: "result", id: message.id, ok: false, error: sanitizeWorkerError(error, opConfig) })
+      } finally {
+        withRealtimeActivity((svc) => svc.endActivity())
       }
       return
     }
