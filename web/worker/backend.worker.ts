@@ -119,6 +119,18 @@ function persistLocal(): Promise<void> {
   return saveChain
 }
 
+const REALTIME_INTERNAL_CHANNELS = new Set(["realtime:getSyncState", "realtime:setVisibility"])
+
+function withRealtimeActivity(fn: (svc: { beginActivity: () => void; endActivity: () => void }) => void) {
+  if (!bootstrap) return
+  try {
+    const realtimeSyncService = require("../../backend/packages/services/realtimeSyncService")
+    fn(realtimeSyncService)
+  } catch {
+    // ignore if not loaded yet
+  }
+}
+
 const postWriteSync = createPostWriteSyncScheduler((emitIfChanged) => {
   if (frozen || !bootstrap || !db) return
   try {
@@ -386,6 +398,8 @@ self.onmessage = async (event: MessageEvent<ToWorker>) => {
         post({ type: "result", id: message.id, ok: false, error: "The database is not connected" })
         return
       }
+      const trackActivity = !REALTIME_INTERNAL_CHANNELS.has(message.channel)
+      if (trackActivity) withRealtimeActivity((svc) => svc.beginActivity())
       try {
         const result = await electron.invokeHandler(message.channel, message.args)
         const wasDirty = await afterCall()
@@ -395,6 +409,8 @@ self.onmessage = async (event: MessageEvent<ToWorker>) => {
         const wasDirty = await afterCall()
         post({ type: "result", id: message.id, ok: false, error: sanitizeWorkerError(error) })
         if (wasDirty) postWriteSync.schedule(Boolean(localDriver))
+      } finally {
+        if (trackActivity) withRealtimeActivity((svc) => svc.endActivity())
       }
       return
     }
@@ -413,6 +429,7 @@ self.onmessage = async (event: MessageEvent<ToWorker>) => {
     }
 
     case "dbAdmin": {
+      withRealtimeActivity((svc) => svc.beginActivity())
       try {
         const result = await dbAdmin(message.request)
         const transfer = result instanceof Uint8Array ? [result.buffer] : []
@@ -425,6 +442,8 @@ self.onmessage = async (event: MessageEvent<ToWorker>) => {
               ? message.request.target
               : undefined
         post({ type: "result", id: message.id, ok: false, error: sanitizeWorkerError(error, opConfig) })
+      } finally {
+        withRealtimeActivity((svc) => svc.endActivity())
       }
       return
     }

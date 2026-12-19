@@ -6,6 +6,8 @@ const { sessionStore } = require("../../apps/electron/auth/sessionStore");
 const DEFAULT_POLL_INTERVAL_MS = 4000;
 const BACKOFF_MAX_MS = 30000;
 const ENTITY_KEYS = ["inquiry", "so", "po"];
+const ACTIVITY_DEFER_MS = 1500;
+const MAX_DEFER_MS = 15000;
 
 let timerId = null;
 let isRunning = false;
@@ -13,6 +15,9 @@ let isTabVisible = true;
 let pollIntervalMs = DEFAULT_POLL_INTERVAL_MS;
 let lastVersions = null;
 let consecutiveErrors = 0;
+let activeIpcCount = 0;
+let lastActivityAtMs = 0;
+let lastPollAtMs = 0;
 
 function getSyncState() {
   return realtimeSyncRepository.getSyncState();
@@ -29,13 +34,36 @@ function clearScheduledPoll() {
   }
 }
 
-function pollNow({ emitIfChanged = true } = {}) {
+function beginActivity() {
+  activeIpcCount += 1;
+  lastActivityAtMs = Date.now();
+}
+
+function endActivity() {
+  activeIpcCount = Math.max(0, activeIpcCount - 1);
+  lastActivityAtMs = Date.now();
+}
+
+function getDeferralMs(nowMs) {
+  if (activeIpcCount > 0) {
+    return ACTIVITY_DEFER_MS;
+  }
+  const sinceActivity = nowMs - lastActivityAtMs;
+  const sinceLastPoll = nowMs - lastPollAtMs;
+  if (lastActivityAtMs > 0 && sinceActivity < ACTIVITY_DEFER_MS && sinceLastPoll < MAX_DEFER_MS) {
+    return Math.max(1, ACTIVITY_DEFER_MS - sinceActivity);
+  }
+  return 0;
+}
+
+function pollNow({ emitIfChanged = true, reschedule = true } = {}) {
   if (!sessionStore.getUser()) {
     return null;
   }
 
   const state = realtimeSyncRepository.getSyncState();
   consecutiveErrors = 0;
+  lastPollAtMs = Date.now();
 
   if (lastVersions === null) {
     lastVersions = {
@@ -43,6 +71,9 @@ function pollNow({ emitIfChanged = true } = {}) {
       so: state.so.version,
       po: state.po.version,
     };
+    if (reschedule && isRunning && isTabVisible) {
+      scheduleNext();
+    }
     return { changed: [], state };
   }
 
@@ -61,23 +92,36 @@ function pollNow({ emitIfChanged = true } = {}) {
     });
   }
 
+  if (reschedule && isRunning && isTabVisible) {
+    scheduleNext();
+  }
+
   return { changed, state };
 }
 
-function scheduleNext() {
+function scheduleNext(overrideDelayMs) {
   clearScheduledPoll();
   if (!isRunning || !isTabVisible || !shouldPollPeriodically()) {
     return;
   }
 
-  const delay = Math.min(pollIntervalMs * Math.pow(2, consecutiveErrors), BACKOFF_MAX_MS);
+  const baseDelay = Math.min(pollIntervalMs * Math.pow(2, consecutiveErrors), BACKOFF_MAX_MS);
+  const delay = typeof overrideDelayMs === "number" && overrideDelayMs >= 0 ? overrideDelayMs : baseDelay;
+
   timerId = setTimeout(() => {
     timerId = null;
     if (!isRunning || !isTabVisible) {
       return;
     }
+
+    const deferMs = getDeferralMs(Date.now());
+    if (deferMs > 0) {
+      scheduleNext(deferMs);
+      return;
+    }
+
     try {
-      pollNow();
+      pollNow({ reschedule: false });
     } catch {
       consecutiveErrors = Math.min(consecutiveErrors + 1, 4);
     } finally {
@@ -95,7 +139,7 @@ function setVisibility(visible) {
 
   if (isRunning) {
     try {
-      pollNow();
+      pollNow({ reschedule: false });
     } catch {
       consecutiveErrors = Math.min(consecutiveErrors + 1, 4);
     }
@@ -111,8 +155,9 @@ function start(options = {}) {
     return;
   }
   isRunning = true;
+  lastPollAtMs = Date.now();
   try {
-    pollNow({ emitIfChanged: false });
+    pollNow({ emitIfChanged: false, reschedule: false });
   } catch {
     consecutiveErrors = Math.min(consecutiveErrors + 1, 4);
   }
@@ -130,11 +175,19 @@ function resetState() {
   stop();
   isTabVisible = true;
   pollIntervalMs = DEFAULT_POLL_INTERVAL_MS;
+  activeIpcCount = 0;
+  lastActivityAtMs = 0;
+  lastPollAtMs = 0;
 }
 
 module.exports = {
+  DEFAULT_POLL_INTERVAL_MS,
+  ACTIVITY_DEFER_MS,
+  MAX_DEFER_MS,
   getSyncState,
   pollNow,
+  beginActivity,
+  endActivity,
   setVisibility,
   start,
   stop,
