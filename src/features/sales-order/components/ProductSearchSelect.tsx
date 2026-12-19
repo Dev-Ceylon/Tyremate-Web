@@ -411,9 +411,6 @@ export function ProductSearchSelect({
                     onMouseEnter={() => setActiveIndex(index)}
                   >
                     <span className="tm-product-search-option-main">{option.primary}</span>
-                    {option.meta ? (
-                      <span className="tm-product-search-option-meta">{option.meta}</span>
-                    ) : null}
                   </button>
                 )
               })}

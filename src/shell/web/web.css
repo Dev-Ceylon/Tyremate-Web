@@ -813,11 +813,12 @@ td > .flex-column { display: flex; flex-direction: column; gap: 2px; }
 }
 .tm-product-search-option.is-selected .tm-product-search-option-main {
   color: #1d4ed8;
+  font-weight: 600;
 }
 .tm-product-search-option-main {
   color: #0f172a;
   font-size: 0.9rem;
-  font-weight: 700;
+  font-weight: 400;
   line-height: 1.25;
 }
 .tm-product-search-option-meta {
