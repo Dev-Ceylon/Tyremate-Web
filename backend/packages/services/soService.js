@@ -112,7 +112,9 @@ const getDeliveryValue = (delivery) =>
   (delivery?.Lines ?? []).reduce((sum, line) => sum + (Number(line.Amount) || 0), 0)
 
 const getSettledAmountForSo = (soId) =>
-  calculateSettledAmountFromAggregatedPaymentsArray(exports.getSOById(soId).Payments)
+  calculateSettledAmountFromAggregatedPaymentsArray(
+    paymentProcessingService.hydratePaymentRecords(soPaymentRepo.getSOPaymentsBySoId(soId))
+  )
 
 const issueSOGatePass = (delivery, ctx, paymentOverride = false, overrideShortfall = 0) => {
   if (delivery.GatePassNo && String(delivery.GatePassNo).trim()) return delivery
@@ -131,9 +133,9 @@ const issueSOGatePass = (delivery, ctx, paymentOverride = false, overrideShortfa
  * reads this instead of recomputing money, so the UI and the service can never
  * disagree about whether goods may leave.
  */
-const decorateDeliveriesWithGatePass = (soId) => {
+const decorateDeliveriesWithGatePass = (soId, settledAmountOverride) => {
   const deliveries = soDeliveryRepo.getDeliveriesWithLinesBySoId(soId)
-  const settledAmount = roundMoney(getSettledAmountForSo(soId))
+  const settledAmount = roundMoney(settledAmountOverride ?? getSettledAmountForSo(soId))
 
   let requiredCoverage = 0
   const eligibilityByDelivery = new Map()
@@ -162,15 +164,15 @@ const decorateDeliveriesWithGatePass = (soId) => {
   }))
 }
 
-const decorateDeliveryWithGatePass = (soId, deliveryId) =>
-  decorateDeliveriesWithGatePass(soId).find((delivery) => delivery.ID === deliveryId) ?? null
+const decorateDeliveryWithGatePass = (soId, deliveryId, settledAmountOverride) =>
+  decorateDeliveriesWithGatePass(soId, settledAmountOverride).find((delivery) => delivery.ID === deliveryId) ?? null
 
 /**
  * Issues the pass when the hand-over is already covered, otherwise leaves it
  * pending. Called right after a delivery is written and after every payment.
  */
-const maybeIssueGatePass = (delivery, ctx) => {
-  const decorated = decorateDeliveryWithGatePass(delivery.SoID, delivery.ID)
+const maybeIssueGatePass = (delivery, ctx, settledAmountOverride) => {
+  const decorated = decorateDeliveryWithGatePass(delivery.SoID, delivery.ID, settledAmountOverride)
 
   if (!decorated?.GatePass?.CanIssue) return delivery
 
@@ -531,7 +533,7 @@ exports.getSalesTrendSummary = (fromDate, toDate) => {
   return soRepo.getSalesTrendSummary(normalizedFromDate, normalizedToDate)
 }
 
-exports.getSOById = (soId) => {
+const buildSODetails = (soId, { allocateArrivedStock = true } = {}) => {
   const normalizedId = normalizeSOId(soId)
   const so = soRepo.getSOById(normalizedId)
 
@@ -543,7 +545,7 @@ exports.getSOById = (soId) => {
 
   let po = poRepo.getPOBySoId(normalizedId)
 
-  if (po && !isBattery) {
+  if (po && !isBattery && allocateArrivedStock) {
     poService.allocateArrivedStockToSo(normalizedId, po.ID)
   }
 
@@ -652,6 +654,8 @@ exports.getSOById = (soId) => {
     LinkedInquiries: inquirySoService.getLinkedInquiriesBySoId(normalizedId),
   }
 }
+
+exports.getSOById = (soId) => buildSODetails(soId, { allocateArrivedStock: true })
 
 /**
  * Builds the warehouse issue/dispatch read model for a sales order: the stock
@@ -1006,10 +1010,10 @@ exports.getGatePassEligibility = (soId, deliveryId) => {
  * payments. Runs after any payment lands so the cashier never has to issue the
  * pass by hand.
  */
-exports.tryIssuePendingGatePasses = (soId, ctx) => {
+exports.tryIssuePendingGatePasses = (soId, ctx, settledAmount) => {
   const normalizedSoId = normalizeSOId(soId)
 
-  const ready = decorateDeliveriesWithGatePass(normalizedSoId)
+  const ready = decorateDeliveriesWithGatePass(normalizedSoId, settledAmount)
     .filter((delivery) => !delivery.GatePass?.Issued && delivery.GatePass?.CanIssue)
     .sort((a, b) => a.ID - b.ID)
 
@@ -1207,11 +1211,13 @@ exports.recordDelivery = (soId, payload, ctx) => {
       }
     }
 
-    delivery = maybeIssueGatePass(delivery, ctx)
+    const settledAmount = getSettledAmountForSo(normalizedSoId)
+    delivery = maybeIssueGatePass(delivery, ctx, settledAmount)
 
-    const before = exports.getSOById(normalizedSoId)
+    // Keep audit semantics unchanged: recordDelivery previously captured before/after
+    // after the writes, so both snapshots were identical post-write state.
+    const snapshot = buildSODetails(normalizedSoId, { allocateArrivedStock: false })
     const progress = exports.getDeliveryProgress(normalizedSoId)
-    const after = exports.getSOById(normalizedSoId)
 
     soAuditLogService.recordSOAction({
       action: AUDIT_ACTIONS.DELIVER,
@@ -1225,13 +1231,13 @@ exports.recordDelivery = (soId, payload, ctx) => {
           Qty: qty,
         })),
       },
-      before,
-      after,
+      before: snapshot,
+      after: snapshot,
       ctx,
     })
 
     const decorated =
-      decorateDeliveryWithGatePass(normalizedSoId, delivery.ID) ??
+      decorateDeliveryWithGatePass(normalizedSoId, delivery.ID, settledAmount) ??
       soDeliveryRepo.getDeliveryWithLinesById(delivery.ID)
 
     return {
@@ -2271,7 +2277,7 @@ exports.makeAPaymentForSo = (soId, paymentPayload, ctx) => {
       throw new Error("Sales Order not found");
     }
 
-    const before = exports.getSOById(normalizedSoId);
+    const before = buildSODetails(normalizedSoId, { allocateArrivedStock: false });
     const normalizedPayment = normalizePaymentPayload(paymentPayload);
     if (!normalizedPayment) {
       throw new Error("Payment payload is required.");
@@ -2293,7 +2299,7 @@ exports.makeAPaymentForSo = (soId, paymentPayload, ctx) => {
     invoiceSettlementService.syncInvoiceSettlementsForSO(normalizedSoId);
 
     // Re-fetch SO details to get all payments and lines, including the newly added one
-    const updatedSoDetails = exports.getSOById(normalizedSoId); // Call the service's own method
+    const updatedSoDetails = buildSODetails(normalizedSoId, { allocateArrivedStock: false });
 
     // Recalculate IsPaymentCompleted
     const isBattery = (updatedSoDetails.Category || "tyre") === "battery"
@@ -2311,7 +2317,7 @@ exports.makeAPaymentForSo = (soId, paymentPayload, ctx) => {
       existingSo.IsPaymentCompleted = newIsPaymentCompleted
     }
 
-    const after = exports.getSOById(normalizedSoId);
+    const after = { ...updatedSoDetails, IsPaymentCompleted: newIsPaymentCompleted };
 
     soAuditLogService.recordSOAction({
       action: AUDIT_ACTIONS.PAYMENT,
@@ -2324,9 +2330,9 @@ exports.makeAPaymentForSo = (soId, paymentPayload, ctx) => {
 
     // A settled payment can complete the coverage for hand-overs that are
     // already recorded, so release their gate passes in the same transaction.
-    exports.tryIssuePendingGatePasses(normalizedSoId, ctx);
+    exports.tryIssuePendingGatePasses(normalizedSoId, ctx, currentSettledAmount);
 
-    return { success: true, soId: normalizedSoId, isPaymentCompleted: newIsPaymentCompleted };
+    return { success: true, soId: normalizedSoId, isPaymentCompleted: newIsPaymentCompleted, order: after };
   });
 
   const result = makePaymentTransaction();
@@ -2357,7 +2363,7 @@ exports.completeChequePayment = (soId, paymentId, ctx) => {
       throw new Error("Cheque payment not found for this Sales Order");
     }
 
-    const before = exports.getSOById(normalizedSoId);
+    const before = buildSODetails(normalizedSoId, { allocateArrivedStock: false });
 
     // Mark cheque collected and resolve its follow-up reminders
     const chequePayment = paymentProcessingService.markChequePaymentCollected(normalizedPaymentId);
@@ -2366,7 +2372,7 @@ exports.completeChequePayment = (soId, paymentId, ctx) => {
     invoiceSettlementService.syncInvoiceSettlementsForSO(normalizedSoId);
 
     // Re-fetch fully aggregated SO details to leverage existing calculation logic
-    const updatedSoDetails = exports.getSOById(normalizedSoId);
+    const updatedSoDetails = buildSODetails(normalizedSoId, { allocateArrivedStock: false });
 
     // Recalculate if the SO is now fully paid including the newly collected cheque
     const isBattery = (updatedSoDetails.Category || "tyre") === "battery"
@@ -2385,9 +2391,9 @@ exports.completeChequePayment = (soId, paymentId, ctx) => {
     }
 
     // A collected cheque is settled money, so it can release withheld passes.
-    exports.tryIssuePendingGatePasses(normalizedSoId, ctx);
+    exports.tryIssuePendingGatePasses(normalizedSoId, ctx, settledAmount);
 
-    const after = exports.getSOById(normalizedSoId);
+    const after = { ...updatedSoDetails, IsPaymentCompleted: newIsPaymentCompleted };
 
     soAuditLogService.recordSOAction({
       action: AUDIT_ACTIONS.CHEQUE_COLLECTED,
@@ -2409,6 +2415,7 @@ exports.completeChequePayment = (soId, paymentId, ctx) => {
       paymentId: normalizedPaymentId,
       isPaymentCompleted: newIsPaymentCompleted,
       remainingAmount: updatedSoDetails.RemainingAmount,
+      order: after,
     };
   });
 

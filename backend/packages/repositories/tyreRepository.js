@@ -183,6 +183,70 @@ exports.getTyreById = (tyreId) => {
   }
 }
 
+exports.getTyresByIds = (ids) => {
+  const unique = [...new Set((ids || []).map(Number).filter((n) => Number.isInteger(n) && n > 0))]
+  if (unique.length === 0) return []
+
+  const rows = []
+  for (let i = 0; i < unique.length; i += 500) {
+    const chunk = unique.slice(i, i + 500)
+    const placeholders = chunk.map(() => "?").join(", ")
+    rows.push(
+      ...db
+        .prepare(`
+          SELECT
+            t.Id,
+            t.Brand,
+            t.Size,
+            t.Pattern,
+            t.LL_SR,
+            t.PR,
+            t.SideWall,
+            t.DOT,
+            t.PriceValidityFrom,
+            t.PriceValidityTo,
+            t.PurchasedPrice,
+            t.DAGCost,
+            t.DiscountOffered,
+            t.DiscountAmount,
+            t.MRP_WithoutVAT,
+            t.MRP_WithVAT,
+            t.ActualSellingPrice,
+            GROUP_CONCAT(DISTINCT s.SupplierCode) AS SupplierCodes,
+            GROUP_CONCAT(DISTINCT s.Name) AS SupplierNames
+          FROM TyreM t
+          LEFT JOIN TyreSupplier ts ON ts.TyreId = t.Id
+          LEFT JOIN SupplierM s ON s.SupplierID = ts.SupplierID
+          WHERE t.Id IN (${placeholders})
+          GROUP BY
+            t.Id,
+            t.Brand,
+            t.Size,
+            t.Pattern,
+            t.LL_SR,
+            t.PR,
+            t.SideWall,
+            t.DOT,
+            t.PriceValidityFrom,
+            t.PriceValidityTo,
+            t.PurchasedPrice,
+            t.DAGCost,
+            t.DiscountOffered,
+            t.DiscountAmount,
+            t.MRP_WithoutVAT,
+            t.MRP_WithVAT,
+            t.ActualSellingPrice
+        `)
+        .all(...chunk)
+    )
+  }
+
+  return rows.map((tyre) => ({
+    ...tyre,
+    SupplierIDs: tyreSupplierRepo.getSupplierIdsByTyreId(tyre.Id),
+  }))
+}
+
 exports.getTyreByIdWithAvailableQuantity = (tyreId) => {
   const tyre = db
     .prepare(`

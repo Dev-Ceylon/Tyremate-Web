@@ -72,46 +72,38 @@ const detectInquiryDiscountViolations = (lines, isBattery) => {
   const violations = new Map();
   if (!Array.isArray(lines)) return violations;
 
+  const normalizedIds = lines.map((line) =>
+    isBattery
+      ? normalizeId(line.BatteryID, "BatteryID")
+      : normalizeId(line.TyreID, "TyreID"),
+  );
+
+  const products = isBattery
+    ? batteryRepo.getBatteriesByIds(normalizedIds)
+    : tyreRepo.getTyresByIds(normalizedIds);
+  const byId = new Map(products.map((p) => [Number(p.Id), p]));
+
   lines.forEach((line, index) => {
     const row = index + 1;
     const discount = Number(line.Discount) || 0;
+    const productId = normalizedIds[index];
+    const product = byId.get(Number(productId));
 
-    if (isBattery) {
-      const batteryId = normalizeId(line.BatteryID, "BatteryID");
-      const battery = batteryRepo.getBatteryById(batteryId);
-      if (!battery) {
-        throw new Error(`Battery not found on line ${row}`);
-      }
-      if (
-        battery.DiscountOffered !== null &&
-        battery.DiscountOffered !== undefined &&
-        discount > Number(battery.DiscountOffered)
-      ) {
-        const maxAllowed = Number(battery.DiscountOffered);
-        violations.set(index, {
-          MaxDiscountAllowed: maxAllowed,
-          AppliedDiscount: discount,
-          DiscountExcess: Math.round((discount - maxAllowed) * 10000) / 10000,
-        });
-      }
-    } else {
-      const tyreId = normalizeId(line.TyreID, "TyreID");
-      const tyre = tyreRepo.getTyreById(tyreId);
-      if (!tyre) {
-        throw new Error(`Tyre not found on line ${row}`);
-      }
-      if (
-        tyre.DiscountOffered !== null &&
-        tyre.DiscountOffered !== undefined &&
-        discount > Number(tyre.DiscountOffered)
-      ) {
-        const maxAllowed = Number(tyre.DiscountOffered);
-        violations.set(index, {
-          MaxDiscountAllowed: maxAllowed,
-          AppliedDiscount: discount,
-          DiscountExcess: Math.round((discount - maxAllowed) * 10000) / 10000,
-        });
-      }
+    if (!product) {
+      throw new Error(`${isBattery ? "Battery" : "Tyre"} not found on line ${row}`);
+    }
+
+    if (
+      product.DiscountOffered !== null &&
+      product.DiscountOffered !== undefined &&
+      discount > Number(product.DiscountOffered)
+    ) {
+      const maxAllowed = Number(product.DiscountOffered);
+      violations.set(index, {
+        MaxDiscountAllowed: maxAllowed,
+        AppliedDiscount: discount,
+        DiscountExcess: Math.round((discount - maxAllowed) * 10000) / 10000,
+      });
     }
   });
 

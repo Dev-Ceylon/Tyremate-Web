@@ -192,6 +192,74 @@ exports.getBatteryById = (batteryId) => {
   }
 }
 
+exports.getBatteriesByIds = (ids) => {
+  const unique = [...new Set((ids || []).map(Number).filter((n) => Number.isInteger(n) && n > 0))]
+  if (unique.length === 0) return []
+
+  const rows = []
+  for (let i = 0; i < unique.length; i += 500) {
+    const chunk = unique.slice(i, i + 500)
+    const placeholders = chunk.map(() => "?").join(", ")
+    rows.push(
+      ...db
+        .prepare(`
+          SELECT
+            b.Id,
+            b.Brand,
+            b.Model,
+            b.Series,
+            b.Voltage,
+            b.Capacity,
+            b.Technology,
+            b.Application,
+            b.WarrantyMonths,
+            b.BatchCode,
+            b.PriceValidityFrom,
+            b.PriceValidityTo,
+            b.PurchasedPrice,
+            b.DiscountOffered,
+            b.DiscountAmount,
+            b.MRP_WithoutVAT,
+            b.MRP_WithVAT,
+            b.ActualSellingPrice,
+            b.CreatedDate,
+            GROUP_CONCAT(DISTINCT s.SupplierCode) AS SupplierCodes,
+            GROUP_CONCAT(DISTINCT s.Name) AS SupplierNames
+          FROM BatteryM b
+          LEFT JOIN BatterySupplier bs ON bs.BatteryId = b.Id
+          LEFT JOIN SupplierM s ON s.SupplierID = bs.SupplierID
+          WHERE b.Id IN (${placeholders})
+          GROUP BY
+            b.Id,
+            b.Brand,
+            b.Model,
+            b.Series,
+            b.Voltage,
+            b.Capacity,
+            b.Technology,
+            b.Application,
+            b.WarrantyMonths,
+            b.BatchCode,
+            b.PriceValidityFrom,
+            b.PriceValidityTo,
+            b.PurchasedPrice,
+            b.DiscountOffered,
+            b.DiscountAmount,
+            b.MRP_WithoutVAT,
+            b.MRP_WithVAT,
+            b.ActualSellingPrice,
+            b.CreatedDate
+        `)
+        .all(...chunk)
+    )
+  }
+
+  return rows.map((battery) => ({
+    ...battery,
+    SupplierIDs: batterySupplierRepo.getSupplierIdsByBatteryId(battery.Id),
+  }))
+}
+
 exports.getBatteryByIdWithAvailableQuantity = (batteryId) => {
   const battery = db
     .prepare(`
