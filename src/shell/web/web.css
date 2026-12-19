@@ -653,3 +653,100 @@ td > .flex-column { display: flex; flex-direction: column; gap: 2px; }
 
 .tm-payment-modal-status { margin-top: 10px; }
 .tm-payment-modal-status-text { margin: 0; }
+.tm-inline-workflow-status {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid #bfdbfe;
+  background: #eff6ff;
+  color: #1e40af;
+}
+
+/* Searchable customer combobox (SO create) */
+.tm-customer-search {
+  position: relative;
+}
+.tm-customer-search-control {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.tm-customer-search-input {
+  width: 100%;
+  padding-right: 38px;
+}
+.tm-customer-search-clear {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: 0;
+  background: transparent;
+  color: #64748b;
+  font-size: 18px;
+  line-height: 1;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.tm-customer-search-clear:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+.tm-customer-search-listbox {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 40;
+  max-height: 280px;
+  overflow-y: auto;
+  background: #fff;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.12);
+  padding: 4px;
+}
+.tm-customer-search-option {
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: 9px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.tm-customer-search-option:hover,
+.tm-customer-search-option.is-active {
+  background: #eff6ff;
+}
+.tm-customer-search-option.is-selected .tm-customer-search-option-main {
+  font-weight: 600;
+  color: #1d4ed8;
+}
+.tm-customer-search-option-main {
+  color: #0f172a;
+  font-size: 0.92rem;
+}
+.tm-customer-search-option-meta {
+  color: #64748b;
+  font-size: 0.78rem;
+}
+.tm-customer-search-empty {
+  padding: 10px 12px;
+  color: #64748b;
+  font-size: 0.88rem;
+}
+.tm-customer-search-required-shadow {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+  bottom: 0;
+  left: 12px;
+}

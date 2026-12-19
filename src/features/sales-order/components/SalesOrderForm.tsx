@@ -1,5 +1,6 @@
 import { useMemo } from "react"
 import type { CustomerRecord } from "../../master-data/customers/models/customer"
+import { CustomerSearchSelect } from "./CustomerSearchSelect"
 import type {
   CreditOverridePayload,
   CustomerCreditEvaluation,
@@ -91,8 +92,8 @@ export function SalesOrderForm(props: SalesOrderFormProps) {
   const toNumber = (value: string) => value === "" ? 0 : Number(value)
   const toOptionalNumber = (value: string): number | "" => (value ? Number(value) : "")
 
-  const handleCustomerChange = (value: string) => {
-    actions.onChangeCustomer(toOptionalNumber(value))
+  const handleCustomerChange = (value: number | "") => {
+    actions.onChangeCustomer(value)
   }
 
   const handleItemChange = (rowId: number, value: string) => {
@@ -131,18 +132,6 @@ export function SalesOrderForm(props: SalesOrderFormProps) {
 
   const getBatteryOptionLabel = (battery: BatteryRecord) => {
     return `${battery.Brand || "NA"} ${battery.Model || "NA"} (${battery.Capacity || "NA"} ${battery.Voltage || "NA"})`
-  }
-
-  const getCustomerOptionLabel = (customer: CustomerRecord) => {
-    return `${customer.CustomerCode} - ${customer.Name}`
-  }
-
-  const renderCustomerOptions = () => {
-    return state.customers.map((customer) => (
-      <option key={customer.CustomerID} value={customer.CustomerID}>
-        {getCustomerOptionLabel(customer)}
-      </option>
-    ))
   }
 
   const tyreOptions = useMemo(() => {
@@ -303,23 +292,14 @@ export function SalesOrderForm(props: SalesOrderFormProps) {
         <>
           <label className="field-label">
             Customer
-            <div className={`tm-select-loading-wrap ${isCustomerLoading ? "is-loading" : ""}`}>
-              <select
-                className="text-input"
-                value={state.formData.CustomerID}
-                onChange={(event) => handleCustomerChange(event.target.value)}
-                disabled={state.submitting || isCustomerLoading}
-                required
-              >
-                <option value="">{isCustomerLoading ? "Loading customers…" : "Select customer"}</option>
-                {renderCustomerOptions()}
-              </select>
-              {isCustomerLoading && (
-                <span className="tm-select-spinner" aria-hidden="true" title="Loading customers…">
-                  <span className="tm-spinner tm-spinner-xs" />
-                </span>
-              )}
-            </div>
+            <CustomerSearchSelect
+              customers={state.customers}
+              value={state.formData.CustomerID}
+              onChange={handleCustomerChange}
+              disabled={state.submitting}
+              loading={isCustomerLoading}
+              required
+            />
           </label>
 
           <div className="header-actions form-inline-action">
