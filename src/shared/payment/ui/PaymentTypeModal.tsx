@@ -47,6 +47,8 @@ type PaymentTypeModalProps = {
   onBankReceiptRemove?: () => void
   onConfirm: () => void | Promise<void>
   submitting?: boolean
+  statusText?: string | null
+  slowHint?: string | null
 }
 
 export function PaymentTypeModal({
@@ -80,6 +82,8 @@ export function PaymentTypeModal({
   onBankReceiptRemove,
   onConfirm,
   submitting = false,
+  statusText = null,
+  slowHint = null,
 }: PaymentTypeModalProps) {
   const cashAmt = cashPaymentData.amountReceived || 0
   const chequeAmt = chequePaymentData.amount || 0
@@ -98,7 +102,7 @@ export function PaymentTypeModal({
       bankTransferPaymentData.bankDetailsId)
 
   return (
-    <AppModal isOpen={isOpen} title="Payment Type" onClose={onClose}>
+    <AppModal isOpen={isOpen} title="Payment Type" onClose={onClose} closeDisabled={submitting}>
       <div className="quick-order-modal-content">
         <PaymentSettlementSummary
           needToPay={needToPay}
@@ -118,7 +122,7 @@ export function PaymentTypeModal({
                 type="button"
                 className={`payment-type-option ${isSelected ? "active" : ""}`}
                 onClick={() => onPaymentTypeChange(type)}
-                disabled={overPaid > 0 && !isSelected}
+                disabled={submitting || (overPaid > 0 && !isSelected)}
               >
                 <span>
                   {metadata.name} {isPaymentTypeConfigured(type) && !isSelected && " ✓"}
@@ -180,6 +184,12 @@ export function PaymentTypeModal({
             </button>
           )}
         </div>
+        {(statusText || slowHint) && (
+          <div className="tm-payment-modal-status" role="status" aria-live="polite">
+            {statusText ? <p className="secondary-text tm-payment-modal-status-text">{statusText}</p> : null}
+            {slowHint ? <p className="tm-workflow-overlay-hint">{slowHint}</p> : null}
+          </div>
+        )}
       </div>
     </AppModal>
   )

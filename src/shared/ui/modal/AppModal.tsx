@@ -5,16 +5,17 @@ type AppModalProps = {
   title: string
   children: ReactNode
   onClose: () => void
+  closeDisabled?: boolean
 }
 
-export function AppModal({ isOpen, title, children, onClose }: AppModalProps) {
+export function AppModal({ isOpen, title, children, onClose, closeDisabled = false }: AppModalProps) {
   useEffect(() => {
     if (!isOpen) {
       return
     }
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && !closeDisabled) {
         onClose()
       }
     }
@@ -24,14 +25,14 @@ export function AppModal({ isOpen, title, children, onClose }: AppModalProps) {
     return () => {
       window.removeEventListener("keydown", onKeyDown)
     }
-  }, [isOpen, onClose])
+  }, [isOpen, onClose, closeDisabled])
 
   if (!isOpen) {
     return null
   }
 
   return (
-    <div className="app-modal-backdrop" role="presentation" onClick={onClose}>
+    <div className="app-modal-backdrop" role="presentation" onClick={closeDisabled ? undefined : onClose}>
       <div
         className="app-modal panel panel-strong"
         role="dialog"
@@ -45,6 +46,7 @@ export function AppModal({ isOpen, title, children, onClose }: AppModalProps) {
             className="secondary-action app-modal-close"
             type="button"
             onClick={onClose}
+            disabled={closeDisabled}
           >
             Close
           </button>

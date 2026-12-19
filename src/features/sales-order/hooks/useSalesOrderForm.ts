@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react"
 import type { CustomerRecord } from "../../master-data/customers/models/customer"
 import type { TyreRecord } from "../../master-data/tyres/models/tyre"
 import type { BatteryRecord } from "../../master-data/batteries/models/battery"
@@ -104,6 +104,7 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
   const [loadingBatteries, setLoadingBatteries] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const submitInFlightRef = useRef(false)
   const [creditOverride, setCreditOverride] = useState<CreditOverridePayload>({
     approved: false,
     reason: "",
@@ -713,6 +714,8 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
       payment?: SalesOrderPaymentInput,
       submitOptions?: { upfrontPaymentAmount?: number },
     ): Promise<CreateSalesOrderWithAutoPOResult | null> => {
+      if (submitInFlightRef.current) return null
+      submitInFlightRef.current = true
       setSubmitting(true)
       setError(null)
 
@@ -792,6 +795,7 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
         onError?.(message)
         return null
       } finally {
+        submitInFlightRef.current = false
         setSubmitting(false)
       }
     },

@@ -15,6 +15,8 @@ type PaymentModalControllerProps<T> = {
   onSkip?: () => void | Promise<void>
   skipLabel?: string
   submitting?: boolean
+  statusText?: string | null
+  slowHint?: string | null
   form: PaymentFormState<T>
 }
 
@@ -34,6 +36,8 @@ export function PaymentModalController<T>({
   onSkip,
   skipLabel,
   submitting = false,
+  statusText = null,
+  slowHint = null,
   form,
 }: PaymentModalControllerProps<T>) {
   const {
@@ -98,12 +102,13 @@ export function PaymentModalController<T>({
   }, [isOpen])
 
   const handleConfirm = () => {
-    if (!isValid) return
+    if (!isValid || submitting) return
     const staged = commit()
     void onConfirm(getPaymentPayload(staged))
   }
 
   const handleSkip = () => {
+    if (submitting) return
     discardRef.current()
     void onSkip?.()
   }
@@ -191,6 +196,8 @@ export function PaymentModalController<T>({
         onBankReceiptRemove={handleBankReceiptRemove}
         onConfirm={handleConfirm}
         submitting={submitting}
+        statusText={statusText}
+        slowHint={slowHint}
       />
 
       <ReceiptUploadModal

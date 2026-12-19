@@ -13,6 +13,7 @@ import { SalesOrderForm } from "../components/SalesOrderForm"
 import { QuantitySelectModal } from "../components/QuantitySelectModal"
 import { PaymentModalController } from "../../../shared/payment/ui/PaymentModalController"
 import { GatePassPaymentOverrideModal } from "../components/GatePassPaymentOverrideModal"
+import { WorkflowProgressOverlay } from "../../../shared/ui/WorkflowProgressOverlay"
 import type { StorageAllocationInput } from "../models/salesOrder"
 import { useSalesOrderForm } from "../hooks/useSalesOrderForm"
 import { useSalesOrderPaymentForm } from "../hooks/useSalesOrderPaymentForm"
@@ -95,6 +96,11 @@ export default function SalesOrderCreatePage() {
     setIsPaymentTypeModalOpen,
     pendingGatePass,
     isIssuingOverride,
+    isWorkflowBusy,
+    workflowStatusText,
+    workflowDetailText,
+    workflowSlowHint,
+    createdSoId,
     handleFormSubmit,
     handleOpenAdvancePaymentModal,
     handleModalConfirm,
@@ -108,6 +114,7 @@ export default function SalesOrderCreatePage() {
     submitOrder,
   })
   const paymentForm = useSalesOrderPaymentForm({ totalAmount: paymentTargetAmount })
+  const busy = submitting || isWorkflowBusy
 
   const handleCustomerCreated = useCallback(async (customer: CustomerRecord) => {
     await reloadCustomers()
@@ -186,8 +193,13 @@ export default function SalesOrderCreatePage() {
           </div>
         </div>
 
-        {initializing ? <LoadingState message="Loading options…" /> : null}
+        {initializing ? <LoadingState message="Loading options..." /> : null}
         {error ? <p className="hero-text">{error}</p> : null}
+        {busy && workflowStatusText ? (
+          <p className="secondary-text tm-inline-workflow-status" role="status" aria-live="polite">
+            {workflowStatusText}
+          </p>
+        ) : null}
 
         <SalesOrderForm
           state={{
@@ -203,7 +215,7 @@ export default function SalesOrderCreatePage() {
             totalAmount,
             takingAmount,
             isFromInquiry: Boolean(inquiryId),
-            submitting: submitting || initializing,
+            submitting: busy,
             walkinCustomerErrors,
             creditEvaluation,
             creditEvaluationLoading,
@@ -232,7 +244,11 @@ export default function SalesOrderCreatePage() {
             onChangeLineTotal: (rowId, value) => updateLine(rowId, "LineTotal", value),
             onSubmit: handleFormSubmit,
             onOpenAdvancePayment: handleOpenAdvancePaymentModal,
-            onCancel: () => (inquiryId ? navigate(`/inquiries/${inquiryId}`) : navigate("/sales-orders")),
+            onCancel: () => {
+              if (busy) return
+              if (inquiryId) navigate(`/inquiries/${inquiryId}`)
+              else navigate("/sales-orders")
+            },
           }}
         />
 
@@ -256,12 +272,17 @@ export default function SalesOrderCreatePage() {
 
         <PaymentModalController
           isOpen={isPaymentTypeModalOpen}
-          onClose={() => setIsPaymentTypeModalOpen(false)}
+          onClose={() => {
+            if (busy) return
+            setIsPaymentTypeModalOpen(false)
+          }}
           onConfirm={handleModalConfirm}
           confirmLabel={hasTakingNow ? "Pay & Create Invoice" : "Confirm Advance Payment & Create SO"}
           onSkip={handleSkipPayment}
           skipLabel={hasTakingNow ? "Skip payment & Create SO" : "Create SO (No Advance)"}
-          submitting={submitting}
+          submitting={busy}
+          statusText={busy ? workflowStatusText : null}
+          slowHint={busy ? workflowSlowHint : null}
           form={paymentForm}
         />
 
@@ -284,6 +305,14 @@ export default function SalesOrderCreatePage() {
           hideTakeNow={Boolean(inquiryId)}
           onClose={handleManageClose}
           onConfirm={handleManageConfirm}
+        />
+
+        <WorkflowProgressOverlay
+          open={busy && !isPaymentTypeModalOpen && pendingGatePass === null}
+          title={workflowStatusText || "Processing..."}
+          detail={workflowDetailText ?? undefined}
+          slowHint={workflowSlowHint ?? undefined}
+          createdSoId={createdSoId}
         />
       </section>
     </main>
