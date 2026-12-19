@@ -1,6 +1,11 @@
 import { useMemo } from "react"
 import type { CustomerRecord } from "../../master-data/customers/models/customer"
 import { CustomerSearchSelect } from "./CustomerSearchSelect"
+import {
+  ProductSearchSelect,
+  getBatteryOptionLabel,
+  getTyreOptionLabel,
+} from "./ProductSearchSelect"
 import type {
   CreditOverridePayload,
   CustomerCreditEvaluation,
@@ -90,17 +95,16 @@ export function SalesOrderForm(props: SalesOrderFormProps) {
     ? Boolean(state.initializing || state.loadingBatteries)
     : Boolean(state.initializing || state.loadingTyres)
   const toNumber = (value: string) => value === "" ? 0 : Number(value)
-  const toOptionalNumber = (value: string): number | "" => (value ? Number(value) : "")
 
   const handleCustomerChange = (value: number | "") => {
     actions.onChangeCustomer(value)
   }
 
-  const handleItemChange = (rowId: number, value: string) => {
+  const handleItemChange = (rowId: number, value: number | "") => {
     if (isBattery) {
-      actions.onChangeLineBattery?.(rowId, toOptionalNumber(value))
+      actions.onChangeLineBattery?.(rowId, value)
     } else {
-      actions.onChangeLineTyre(rowId, toOptionalNumber(value))
+      actions.onChangeLineTyre(rowId, value)
     }
   }
 
@@ -124,34 +128,6 @@ export function SalesOrderForm(props: SalesOrderFormProps) {
     }
     const val = parseLineTotalOverride(raw, line)
     if (val !== null) actions.onChangeLineTotal(line.RowId, val)
-  }
-
-  const getTyreOptionLabel = (tyre: TyreRecord) => {
-    return `${tyre.Brand || "NA"} / ${tyre.Size || "NA"}`
-  }
-
-  const getBatteryOptionLabel = (battery: BatteryRecord) => {
-    return `${battery.Brand || "NA"} ${battery.Model || "NA"} (${battery.Capacity || "NA"} ${battery.Voltage || "NA"})`
-  }
-
-  const tyreOptions = useMemo(() => {
-    return state.tyres.map((tyre) => (
-      <option key={tyre.Id} value={tyre.Id}>
-        {getTyreOptionLabel(tyre)}
-      </option>
-    ))
-  }, [state.tyres])
-
-  const batteryOptions = useMemo(() => {
-    return (state.batteries || []).map((battery) => (
-      <option key={battery.Id} value={battery.Id}>
-        {getBatteryOptionLabel(battery)}
-      </option>
-    ))
-  }, [state.batteries])
-
-  const renderItemOptions = () => {
-    return isBattery ? batteryOptions : tyreOptions
   }
 
   const isCreditBlockedWithoutOverride = Boolean(
@@ -384,23 +360,18 @@ export function SalesOrderForm(props: SalesOrderFormProps) {
               return (
                 <tr key={line.RowId}>
                   <td>
-                    <div className={`tm-select-loading-wrap ${isItemLoading ? "is-loading" : ""}`}>
-                      <select
-                        className="text-input"
-                        value={selectedValue}
-                        onChange={(event) => handleItemChange(line.RowId, event.target.value)}
-                        disabled={state.submitting || isItemLoading}
-                        required
-                      >
-                        <option value="">{isItemLoading ? `Loading ${isBattery ? "batteries" : "tyres"}…` : `Select ${isBattery ? "battery" : "tyre"}`}</option>
-                        {renderItemOptions()}
-                      </select>
-                      {isItemLoading && (
-                        <span className="tm-select-spinner" aria-hidden="true" title={`Loading ${isBattery ? "batteries" : "tyres"}…`}>
-                          <span className="tm-spinner tm-spinner-xs" />
-                        </span>
-                      )}
-                    </div>
+                    <ProductSearchSelect
+                      key={`${line.RowId}-${category}`}
+                      category={category}
+                      tyres={state.tyres}
+                      batteries={state.batteries ?? []}
+                      value={selectedValue}
+                      onChange={(value) => handleItemChange(line.RowId, value)}
+                      disabled={state.submitting || isItemLoading}
+                      loading={isItemLoading}
+                      required
+                      ariaLabel={isBattery ? "Battery" : "Tyre"}
+                    />
                   </td>
                   <td>
                     <span className="table-count">
