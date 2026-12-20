@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react"
 import type { CustomerRecord } from "../../master-data/customers/models/customer"
 import type { TyreRecord } from "../../master-data/tyres/models/tyre"
 import type { BatteryRecord } from "../../master-data/batteries/models/battery"
@@ -53,6 +53,8 @@ type UseInquiryFormOptions = {
   initialCategory?: InquiryCategory
 }
 
+const CUSTOMER_SEARCH_LIMIT = 100
+
 const createEmptyLine = (category: InquiryCategory = "tyre", itemId: number | "" = ""): InquiryLineForm => ({
   RowId: Date.now() + Math.floor(Math.random() * 1000),
   ...(category === "battery" ? { BatteryID: itemId, TyreID: "" } : { TyreID: itemId, BatteryID: "" }),
@@ -80,6 +82,7 @@ export function useInquiryForm(options?: UseInquiryFormOptions) {
   const [walkinCustomerErrors, setWalkinCustomerErrors] = useState<WalkinCustomerFieldErrors>({})
   const [lines, setLines] = useState<InquiryLineForm[]>([createEmptyLine(initialCategory)])
   const [customers, setCustomers] = useState<CustomerRecord[]>([])
+  const [customerTotalCount, setCustomerTotalCount] = useState(0)
   const [tyres, setTyres] = useState<TyreRecord[]>([])
   const [batteries, setBatteries] = useState<BatteryRecord[]>([])
   const [initializing, setInitializing] = useState(true)
@@ -88,6 +91,31 @@ export function useInquiryForm(options?: UseInquiryFormOptions) {
   const [loadingBatteries, setLoadingBatteries] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const customerSearchSeqRef = useRef(0)
+
+  const runCustomerSearch = useCallback(
+    async (searchTerm = "") => {
+      const seq = ++customerSearchSeqRef.current
+      try {
+        const result = await salesOrderService.searchCustomers({
+          searchTerm,
+          limit: CUSTOMER_SEARCH_LIMIT,
+          offset: 0,
+        })
+        if (seq !== customerSearchSeqRef.current) return result.items
+        setCustomers(result.items)
+        setCustomerTotalCount(result.totalCount)
+        return result.items
+      } catch (err) {
+        if (seq !== customerSearchSeqRef.current) return []
+        const msg = err instanceof Error ? err.message : "Failed to load customers"
+        setError(msg)
+        onError?.(msg)
+        return []
+      }
+    },
+    [onError],
+  )
 
   const loadOptions = useCallback(async () => {
     setInitializing(true)
@@ -96,12 +124,11 @@ export function useInquiryForm(options?: UseInquiryFormOptions) {
     setLoadingBatteries(true)
     setError(null)
     try {
-      const [customerRows, tyreRows, batteryRows] = await Promise.all([
-        salesOrderService.getCustomers(),
+      const [, tyreRows, batteryRows] = await Promise.all([
+        runCustomerSearch(""),
         salesOrderService.getTyres(),
         salesOrderService.getBatteries ? salesOrderService.getBatteries() : Promise.resolve([]),
       ])
-      setCustomers(customerRows || [])
       setTyres(tyreRows || [])
       setBatteries(batteryRows || [])
     } catch (err) {
@@ -114,7 +141,7 @@ export function useInquiryForm(options?: UseInquiryFormOptions) {
       setLoadingTyres(false)
       setLoadingBatteries(false)
     }
-  }, [onError])
+  }, [onError, runCustomerSearch])
 
   useEffect(() => {
     void loadOptions()
@@ -354,11 +381,15 @@ export function useInquiryForm(options?: UseInquiryFormOptions) {
     }
   }, [formData, lines, discountViolations.length, validate, onSuccess, onError])
 
-  const reloadCustomers = async () => {
+  const reloadCustomers = async (createdCustomer?: CustomerRecord) => {
     setLoadingCustomers(true)
     try {
-      const rows = await salesOrderService.getCustomers()
-      setCustomers(rows || [])
+      const rows = await runCustomerSearch("")
+      if (createdCustomer && !rows.some((r) => r.CustomerID === createdCustomer.CustomerID)) {
+        setCustomers((prev) =>
+          prev.some((r) => r.CustomerID === createdCustomer.CustomerID) ? prev : [createdCustomer, ...prev],
+        )
+      }
     } finally {
       setLoadingCustomers(false)
     }
@@ -388,6 +419,8 @@ export function useInquiryForm(options?: UseInquiryFormOptions) {
     formData,
     lines,
     customers,
+    customerTotalCount,
+    searchCustomers: runCustomerSearch,
     tyres,
     batteries,
     initializing,

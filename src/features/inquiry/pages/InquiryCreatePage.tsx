@@ -61,6 +61,8 @@ export default function InquiryCreatePage() {
     formData,
     lines,
     customers,
+    customerTotalCount,
+    searchCustomers,
     tyres,
     batteries,
     initializing,
@@ -109,6 +111,7 @@ export default function InquiryCreatePage() {
             formData,
             lines,
             customers,
+            customerTotalCount,
             tyres,
             batteries,
             initializing,
@@ -124,6 +127,7 @@ export default function InquiryCreatePage() {
             onChangeDate: (v) => updateField("Date", v),
             onChangeCategory: changeCategory,
             onChangeCustomer: (v) => updateField("CustomerID", v),
+            onSearchCustomers: searchCustomers,
             onChangeCustomerMode: changeCustomerMode,
             onChangeWalkinCustomer: changeWalkinCustomer,
             onChangeNotes: (v) => updateField("Notes", v),
@@ -148,7 +152,7 @@ export default function InquiryCreatePage() {
           isOpen={isCreateCustomerOpen}
           onClose={() => setIsCreateCustomerOpen(false)}
           onCreated={async (c: CustomerRecord) => {
-            await reloadCustomers()
+            await reloadCustomers(c)
             selectCustomer(c.CustomerID)
           }}
         />

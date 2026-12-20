@@ -78,9 +78,15 @@ test.describe("business workflows in the browser", () => {
     await login(page)
     await api(page, "await window.api.admin.seedSampleData({ includeStock: true })")
     await page.goto("inquiries/new/")
-    const customer = page.locator("form select").first()
-    await customer.selectOption({ index: 1 })
-    const customerName = (await customer.locator("option:checked").textContent())!.split(" - ").pop()!.trim()
+    const customerInput = page.locator(".tm-customer-search-input")
+    await customerInput.click()
+    const firstOption = page.locator(".tm-customer-search-option").first()
+    await expect(firstOption).toBeVisible()
+    const customerName = (await firstOption.locator(".tm-customer-search-option-main").textContent())!
+      .split(" - ")
+      .pop()!
+      .trim()
+    await firstOption.click()
     await page.locator("table select").first().selectOption({ index: 1 })
     await page.getByLabel("Notes").fill("Fleet replacement quote")
     await page.getByRole("button", { name: "Create Inquiry" }).click()

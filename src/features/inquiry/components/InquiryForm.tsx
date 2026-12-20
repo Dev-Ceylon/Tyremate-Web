@@ -16,6 +16,7 @@ import { StatusBadge } from "../../../shared/ui/StatusBadge"
 import { TyreIcon, BatteryIcon } from "../../../shared/ui/icons"
 import PermissionGate from "../../../shared/components/PermissionGate"
 import { parseLineDiscountOverride } from "../../sales-order/utils/salesOrderCalculations"
+import { CustomerSearchSelect } from "../../sales-order/components/CustomerSearchSelect"
 import type {
   WalkinCustomerFieldErrors,
   WalkinCustomerForm,
@@ -50,6 +51,7 @@ type InquiryFormProps = {
     }
     lines: InquiryLineForm[]
     customers: CustomerRecord[]
+    customerTotalCount?: number
     tyres: TyreRecord[]
     batteries: BatteryRecord[]
     initializing?: boolean
@@ -66,6 +68,7 @@ type InquiryFormProps = {
     onChangeCategory: (cat: InquiryCategory) => void
     onChangeCustomerMode: (mode: "registered" | "walkin") => void
     onChangeCustomer: (val: number | "") => void
+    onSearchCustomers?: (term: string) => void
     onChangeWalkinCustomer: (patch: Partial<WalkinCustomerForm>) => void
     onChangeNotes: (val: string) => void
     onOpenCreateCustomer: () => void
@@ -193,27 +196,16 @@ export function InquiryForm({ state, actions }: InquiryFormProps) {
         <>
           <label className="field-label">
             Customer
-            <div className={`tm-select-loading-wrap ${isCustomerLoading ? "is-loading" : ""}`}>
-              <select
-                className="text-input"
-                value={state.formData.CustomerID}
-                onChange={(e) => actions.onChangeCustomer(e.target.value ? Number(e.target.value) : "")}
-                disabled={state.submitting || isCustomerLoading}
-                required
-              >
-                <option value="">{isCustomerLoading ? "Loading customers…" : "Select customer"}</option>
-                {state.customers.map((c) => (
-                  <option key={c.CustomerID} value={c.CustomerID}>
-                    {c.CustomerCode} - {c.Name}
-                  </option>
-                ))}
-              </select>
-              {isCustomerLoading && (
-                <span className="tm-select-spinner" aria-hidden="true" title="Loading customers…">
-                  <span className="tm-spinner tm-spinner-xs" />
-                </span>
-              )}
-            </div>
+            <CustomerSearchSelect
+              customers={state.customers}
+              value={state.formData.CustomerID}
+              onChange={(val) => actions.onChangeCustomer(val)}
+              onSearchChange={actions.onSearchCustomers}
+              totalCount={state.customerTotalCount}
+              disabled={state.submitting}
+              loading={isCustomerLoading}
+              required
+            />
           </label>
 
           <div className="header-actions form-inline-action">
