@@ -669,11 +669,15 @@ td > .flex-column { display: flex; flex-direction: column; gap: 2px; }
 /* Searchable customer combobox (SO create) */
 .tm-customer-search {
   position: relative;
+  width: 100%;
 }
 .tm-customer-search-control {
   position: relative;
   display: flex;
   align-items: center;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
 }
 .tm-customer-search-input {
   width: 100%;
@@ -770,6 +774,9 @@ td > .flex-column { display: flex; flex-direction: column; gap: 2px; }
   position: relative;
   display: flex;
   align-items: center;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
 }
 .tm-product-search-input {
   width: 100%;
