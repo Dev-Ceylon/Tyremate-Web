@@ -217,6 +217,51 @@ const normalizeDeliveryReadiness = (inquiry) => {
   };
 };
 
+exports.getInquiriesPaged = (params = {}) => {
+  const safeParams = params && typeof params === "object" ? params : {};
+  const result = inquiryRepo.getInquiriesPaged(safeParams);
+
+  const items = result.items.map((row) => {
+    const {
+      WalkinID,
+      WalkinCustomerName,
+      WalkinCustomerPhone,
+      WalkinCustomerAddress,
+      WalkinCustomerEmail,
+      WalkinVehicleNumber,
+      WalkinTinNo,
+      WalkinVatNo,
+      SortCustomerName: _sortCustomerName,
+      ...inquiry
+    } = row;
+
+    const walkinCustomer = WalkinID
+      ? {
+          ID: WalkinID,
+          CustomerName: WalkinCustomerName,
+          CustomerPhone: WalkinCustomerPhone,
+          CustomerAddress: WalkinCustomerAddress,
+          CustomerEmail: WalkinCustomerEmail,
+          VehicleNumber: WalkinVehicleNumber,
+          TinNo: WalkinTinNo,
+          VatNo: WalkinVatNo,
+        }
+      : null;
+
+    return {
+      ...inquiry,
+      ...normalizeDeliveryReadiness(inquiry),
+      Category: inquiry.Category || "tyre",
+      Customer: toCustomerSummary(inquiry, walkinCustomer),
+    };
+  });
+
+  return {
+    ...result,
+    items,
+  };
+};
+
 exports.getInquiries = () => {
   return inquiryRepo.getAllInquiries().map((inquiry) => ({
     ...inquiry,

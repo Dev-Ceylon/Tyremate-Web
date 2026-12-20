@@ -73,6 +73,8 @@ import type {
 import type { BranchPayload, BranchRecord } from "../features/master-data/branches/models/branch"
 import type {
   InquiryPayload,
+  InquiryPagedParams,
+  InquiryPagedResult,
   InquiryRecord,
   InquiryReminderPayload,
   InquiryReminderRecord,
@@ -332,6 +334,7 @@ declare global {
 
       inquiries: {
         getInquiries: () => Promise<InquiryRecord[]>
+        getInquiriesPaged: (params?: InquiryPagedParams) => Promise<InquiryPagedResult>
         getInquiryById: (inquiryId: number) => Promise<InquiryRecord>
         createInquiry: (data: InquiryPayload) => Promise<InquiryRecord>
         updateInquiry: (inquiryId: number, data: InquiryPayload) => Promise<InquiryRecord>

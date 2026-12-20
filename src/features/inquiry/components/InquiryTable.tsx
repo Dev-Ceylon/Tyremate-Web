@@ -8,17 +8,87 @@ type InquiryTableProps = {
   data: InquiryRecord[]
   deletingId: number | null
   onDelete: (id: number) => void
+  pagination: { page: number; limit: number; offset: number; totalPages: number }
+  totalCount: number
+  onPageChange: (page: number) => void
+  onLimitChange: (limit: number) => void
 }
 
-export const InquiryTable = ({ data, deletingId, onDelete }: InquiryTableProps) => {
+export const InquiryTable = ({
+  data,
+  deletingId,
+  onDelete,
+  pagination,
+  totalCount,
+  onPageChange,
+  onLimitChange,
+}: InquiryTableProps) => {
   const navigate = useNavigate()
-  
+
+  const paginationBar = (
+    <div className="report-pagination-bar">
+      <div className="pagination-info">
+        <span>
+          Showing{" "}
+          <strong>
+            {totalCount === 0 ? 0 : pagination.offset + 1}-
+            {Math.min(pagination.offset + pagination.limit, totalCount)}
+          </strong>{" "}
+          of <strong>{totalCount}</strong> inquiries
+        </span>
+        <div className="limit-selector">
+          <label htmlFor="inquiry-limit">Per page:</label>
+          <select
+            id="inquiry-limit"
+            aria-label="Inquiries per page"
+            value={pagination.limit}
+            onChange={(event) => onLimitChange(Number(event.target.value))}
+          >
+            <option value={15}>15</option>
+            <option value={25}>25</option>
+            <option value={50}>50</option>
+            <option value={100}>100</option>
+          </select>
+        </div>
+      </div>
+      <div className="pagination-actions">
+        <span className="page-indicator">
+          Page {pagination.page} of {pagination.totalPages}
+        </span>
+        <button
+          type="button"
+          className="secondary-action pagination-btn"
+          onClick={() => onPageChange(pagination.page - 1)}
+          disabled={pagination.page <= 1}
+          aria-label="Previous page"
+        >
+          Previous
+        </button>
+        <button
+          type="button"
+          className="secondary-action pagination-btn"
+          onClick={() => onPageChange(pagination.page + 1)}
+          disabled={pagination.page >= pagination.totalPages}
+          aria-label="Next page"
+        >
+          Next
+        </button>
+      </div>
+    </div>
+  )
+
   if (data.length === 0) {
-    return <p className="table-empty">No inquiries found.</p>
+    return (
+      <>
+        <p className="table-empty">No inquiries found.</p>
+        {paginationBar}
+      </>
+    )
   }
 
   return (
-    <div className="table-scroll tm-table-scroll">
+    <>
+      <div className="table-scroll tm-table-scroll">
       <table className="product-table">
         <thead>
           <tr>
@@ -132,5 +202,7 @@ export const InquiryTable = ({ data, deletingId, onDelete }: InquiryTableProps) 
         </tbody>
       </table>
     </div>
+      {paginationBar}
+    </>
   )
 }

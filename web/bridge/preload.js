@@ -146,6 +146,7 @@ const api = {
 
   inquiries: {
     getInquiries: () => ipcRenderer.invoke("inquiries:getAll"),
+    getInquiriesPaged: (params) => ipcRenderer.invoke("inquiries:getPaged", params),
     getInquiryById: (inquiryId) => ipcRenderer.invoke("inquiries:getById", inquiryId),
     createInquiry: (data) => ipcRenderer.invoke("inquiries:create", data),
     updateInquiry: (inquiryId, data) => ipcRenderer.invoke("inquiries:update", inquiryId, data),

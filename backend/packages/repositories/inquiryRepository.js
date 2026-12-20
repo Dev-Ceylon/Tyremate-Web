@@ -96,6 +96,212 @@ const DELIVERY_READINESS_SQL = `
   ) THEN 1 ELSE 0 END AS IsReadyToDeliver
 `
 
+const INQUIRY_PAGED_SORT_COLUMNS = {
+  InquiryID: "InquiryID",
+  Date: "Date",
+  CustomerName: "SortCustomerName",
+}
+
+exports.getInquiriesPaged = (rawParams = {}) => {
+  const params = rawParams && typeof rawParams === "object" ? rawParams : {}
+  const {
+    category = "all",
+    conversion = "all",
+    status = "all",
+    delivery = "all",
+    date = "",
+    search = "",
+    page = 1,
+    limit = 25,
+    sortBy = "InquiryID",
+    sortOrder = "DESC",
+  } = params
+
+  const safeCategory = ["all", "tyre", "battery"].includes(category) ? category : "all"
+  const safeConversion = ["all", "converted", "unconverted"].includes(conversion) ? conversion : "all"
+  const safeStatus = ["all", "pending", "completed"].includes(status) ? status : "all"
+  const safeDelivery = ["all", "ready", "not_ready", "delivered"].includes(delivery) ? delivery : "all"
+  const safeDate = typeof date === "string" ? date.trim().slice(0, 20) : ""
+  const safeSearch = typeof search === "string" ? search.trim().slice(0, 100) : ""
+  const safeLimit = Math.max(1, Math.min(Number(limit) || 25, 500))
+  const safePage = Math.max(1, Math.floor(Number(page) || 1))
+  const safeOffset = (safePage - 1) * safeLimit
+  const safeSortOrder = String(sortOrder).toUpperCase() === "ASC" ? "ASC" : "DESC"
+  const safeSortCol = Object.prototype.hasOwnProperty.call(INQUIRY_PAGED_SORT_COLUMNS, sortBy)
+    ? INQUIRY_PAGED_SORT_COLUMNS[sortBy]
+    : "InquiryID"
+
+  const cteSql = `
+    WITH base AS (
+      SELECT
+        i.InquiryID,
+        i.Date,
+        i.CustomerID,
+        i.IsAdminApproved,
+        i.Notes,
+        i.ConvertedSOID,
+        i.SalesRepID,
+        COALESCE(i.Category, 'tyre') AS Category,
+        COALESCE(i.IsCompleted, 0) AS IsCompleted,
+        c.Name AS CustomerName,
+        c.CustomerCode,
+        wc.ID AS WalkinID,
+        wc.CustomerName AS WalkinCustomerName,
+        wc.CustomerPhone AS WalkinCustomerPhone,
+        wc.CustomerAddress AS WalkinCustomerAddress,
+        wc.CustomerEmail AS WalkinCustomerEmail,
+        wc.VehicleNumber AS WalkinVehicleNumber,
+        wc.TinNo AS WalkinTinNo,
+        wc.VatNo AS WalkinVatNo,
+        COALESCE(wc.CustomerName, c.Name, '') AS SortCustomerName,
+        ${DELIVERY_READINESS_SQL}
+      FROM Inquiry i
+      LEFT JOIN CustomerM c ON c.CustomerID = i.CustomerID
+      LEFT JOIN InquiryWalkinLink iwl ON iwl.InquiryID = i.InquiryID
+      LEFT JOIN WalkinCustomer wc ON wc.ID = iwl.WalkinCustomerID
+    )
+  `
+
+  const whereParts = []
+  const whereParams = []
+
+  if (safeCategory !== "all") {
+    whereParts.push("LOWER(Category) = ?")
+    whereParams.push(safeCategory)
+  }
+
+  if (safeConversion === "converted") {
+    whereParts.push("ConvertedSOID IS NOT NULL")
+  } else if (safeConversion === "unconverted") {
+    whereParts.push("ConvertedSOID IS NULL")
+  }
+
+  if (safeStatus === "completed") {
+    whereParts.push("IsCompleted = 1")
+  } else if (safeStatus === "pending") {
+    whereParts.push("IsCompleted = 0")
+  }
+
+  const readyCond =
+    "(PendingDeliveryCount > 0 OR (IsReadyToDeliver = 1 AND CompletedDeliveryCount = 0 AND DeliveryCount = 0))"
+  const deliveredCond = `(NOT ${readyCond} AND (ConvertedSOID IS NOT NULL OR LinkedSoCount > 0 OR DeliveryCount > 0) AND CompletedDeliveryCount > 0 AND (OrderedQty <= 0 OR CompletedDeliveredQty >= OrderedQty))`
+
+  if (safeDelivery === "ready") {
+    whereParts.push(readyCond)
+  } else if (safeDelivery === "delivered") {
+    whereParts.push(deliveredCond)
+  } else if (safeDelivery === "not_ready") {
+    whereParts.push(`(NOT ${readyCond} AND NOT ${deliveredCond})`)
+  }
+
+  if (safeDate) {
+    whereParts.push("(Date = ? OR Date LIKE ?)")
+    whereParams.push(safeDate, `${safeDate}%`)
+  }
+
+  if (safeSearch) {
+    const like = `%${safeSearch.toLowerCase()}%`
+    whereParts.push(`(
+      LOWER(CAST(InquiryID AS TEXT)) LIKE ?
+      OR LOWER('#' || CAST(InquiryID AS TEXT)) LIKE ?
+      OR LOWER('inq-' || CAST(InquiryID AS TEXT)) LIKE ?
+      OR LOWER(COALESCE(CAST(ConvertedSOID AS TEXT), '')) LIKE ?
+      OR LOWER(COALESCE(Date, '')) LIKE ?
+      OR LOWER(COALESCE(Category, '')) LIKE ?
+      OR LOWER(COALESCE(CustomerName, '')) LIKE ?
+      OR LOWER(COALESCE(CustomerCode, '')) LIKE ?
+      OR LOWER(COALESCE(WalkinCustomerName, '')) LIKE ?
+      OR LOWER(COALESCE(Notes, '')) LIKE ?
+      OR EXISTS (
+        SELECT 1 FROM InquiryTyres it
+        INNER JOIN TyreM t ON t.Id = it.TyreID
+        WHERE it.InquiryID = base.InquiryID
+          AND (
+            LOWER(COALESCE(t.Brand, '')) LIKE ?
+            OR LOWER(COALESCE(t.Size, '')) LIKE ?
+            OR LOWER(COALESCE(t.Pattern, '')) LIKE ?
+          )
+      )
+      OR EXISTS (
+        SELECT 1 FROM InquiryBatteries ib
+        INNER JOIN BatteryM b ON b.Id = ib.BatteryID
+        WHERE ib.InquiryID = base.InquiryID
+          AND (
+            LOWER(COALESCE(b.Brand, '')) LIKE ?
+            OR LOWER(COALESCE(b.Model, '')) LIKE ?
+            OR LOWER(COALESCE(b.Capacity, '')) LIKE ?
+          )
+      )
+    )`)
+    for (let k = 0; k < 16; k += 1) {
+      whereParams.push(like)
+    }
+  }
+
+  const whereSql = whereParts.length > 0 ? `WHERE ${whereParts.join(" AND ")}` : ""
+  const orderBy =
+    safeSortCol === "InquiryID"
+      ? `ORDER BY InquiryID ${safeSortOrder}`
+      : `ORDER BY ${safeSortCol} ${safeSortOrder}, InquiryID DESC`
+
+  const items = db
+    .prepare(
+      `
+      ${cteSql}
+      SELECT *
+      FROM base
+      ${whereSql}
+      ${orderBy}
+      LIMIT ? OFFSET ?
+    `,
+    )
+    .all(...whereParams, safeLimit, safeOffset)
+
+  const totalCount =
+    db
+      .prepare(
+        `
+      ${cteSql}
+      SELECT COUNT(*) AS cnt
+      FROM base
+      ${whereSql}
+    `,
+      )
+      .get(...whereParams)?.cnt ?? 0
+
+  const countRows = db
+    .prepare(
+      `
+      SELECT LOWER(COALESCE(Category, 'tyre')) AS cat, COUNT(*) AS cnt
+      FROM Inquiry
+      GROUP BY LOWER(COALESCE(Category, 'tyre'))
+    `,
+    )
+    .all()
+
+  let tyreCount = 0
+  let batteryCount = 0
+  for (const row of countRows) {
+    if (row.cat === "battery") batteryCount += Number(row.cnt) || 0
+    else tyreCount += Number(row.cnt) || 0
+  }
+  const categoryCounts = {
+    all: tyreCount + batteryCount,
+    tyre: tyreCount,
+    battery: batteryCount,
+  }
+
+  return {
+    items,
+    totalCount,
+    categoryCounts,
+    page: safePage,
+    limit: safeLimit,
+    offset: safeOffset,
+    totalPages: Math.max(1, Math.ceil(totalCount / safeLimit)),
+  }
+}
+
 exports.getAllInquiries = () => {
   return db.prepare(`
     SELECT

@@ -1,10 +1,19 @@
 import type { SalesOrderPaymentPayload } from "../../sales-order/models/payment"
-import type { InquiryPayload, InquiryPaymentPayload, InquiryReminderPayload } from "../models/inquiry"
+import type {
+  InquiryPagedParams,
+  InquiryPayload,
+  InquiryPaymentPayload,
+  InquiryReminderPayload,
+} from "../models/inquiry"
 import { inquiryClient } from "./inquiryClient"
 
 export const inquiryService = {
   getInquiries() {
     return inquiryClient.getAll()
+  },
+
+  getInquiriesPaged(params?: InquiryPagedParams) {
+    return inquiryClient.getPaged(params)
   },
 
   getInquiryById(inquiryId: number) {

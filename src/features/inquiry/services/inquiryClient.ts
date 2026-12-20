@@ -1,5 +1,7 @@
 import type { SalesOrderPaymentPayload } from "../../sales-order/models/payment"
 import type {
+  InquiryPagedParams,
+  InquiryPagedResult,
   InquiryPayload,
   InquiryPaymentPayload,
   InquiryRecord,
@@ -10,6 +12,10 @@ import type {
 export const inquiryClient = {
   getAll(): Promise<InquiryRecord[]> {
     return window.api.inquiries.getInquiries()
+  },
+
+  getPaged(params?: InquiryPagedParams): Promise<InquiryPagedResult> {
+    return window.api.inquiries.getInquiriesPaged(params)
   },
 
   getById(inquiryId: number): Promise<InquiryRecord> {

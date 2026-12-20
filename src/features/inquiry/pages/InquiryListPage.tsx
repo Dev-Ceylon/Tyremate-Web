@@ -1,151 +1,58 @@
-import { useMemo, useState } from "react"
+import { useMemo } from "react"
 import { Navigate, useNavigate } from "@/lib/router"
-import { useInquiryList } from "../hooks/useInquiryList"
+import {
+  useInquiryListPaged,
+  type InquiryConversionFilter,
+  type InquiryDeliveryFilter,
+  type InquiryStatusFilter,
+} from "../hooks/useInquiryListPaged"
 import { InquiryTable } from "../components/InquiryTable"
 import { FilterTabs } from "../../../shared/ui/filterTabs/FilterTabs"
 import { useAuthorization } from "../../../shared/hooks/auth/useAuthorization"
 import PermissionGate from "../../../shared/components/PermissionGate"
 import { LoadingState } from "../../../shared/ui/progress"
 import type { InquiryCategory } from "../models/inquiry"
-import { getInquiryDeliveryReadiness } from "../utils/inquiryDeliveryStatus"
 
-export type InquiryConversionFilter = "all" | "converted" | "unconverted"
-export type InquiryStatusFilter = "all" | "pending" | "completed"
-export type InquiryDeliveryFilter = "all" | "ready" | "not_ready" | "delivered"
+export type { InquiryConversionFilter, InquiryStatusFilter, InquiryDeliveryFilter }
 
 export default function InquiryListPage() {
   const navigate = useNavigate()
   const { hasPermission } = useAuthorization()
-  const { inquiries, loading, error, deletingId, handleDelete } = useInquiryList()
+  const {
+    inquiries,
+    loading,
+    error,
+    deletingId,
+    handleDelete,
+    categoryFilter,
+    setCategoryFilter,
+    conversionFilter,
+    setConversionFilter,
+    statusFilter,
+    setStatusFilter,
+    deliveryFilter,
+    setDeliveryFilter,
+    dateFilter,
+    setDateFilter,
+    searchQuery,
+    setSearchQuery,
+    isFiltering,
+    handleResetFilters,
+    pagination,
+    setPage,
+    setLimit,
+    totalCount,
+    categoryCounts,
+  } = useInquiryListPaged()
 
-  const [categoryFilter, setCategoryFilter] = useState<"all" | InquiryCategory>("all")
-  const [conversionFilter, setConversionFilter] = useState<InquiryConversionFilter>("all")
-  const [statusFilter, setStatusFilter] = useState<InquiryStatusFilter>("all")
-  const [deliveryFilter, setDeliveryFilter] = useState<InquiryDeliveryFilter>("all")
-  const [dateFilter, setDateFilter] = useState("")
-  const [searchQuery, setSearchQuery] = useState("")
-
-  const categoryTabs = useMemo(() => {
-    const tyreCount = inquiries.filter((inq) => (inq.Category || "tyre") === "tyre").length
-    const batteryCount = inquiries.filter((inq) => inq.Category === "battery").length
-
-    return [
-      { key: "all", label: "All Categories", badge: inquiries.length },
-      { key: "tyre", label: "Tyres", badge: tyreCount },
-      { key: "battery", label: "Batteries", badge: batteryCount },
-    ]
-  }, [inquiries])
-
-  const filteredInquiries = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase()
-
-    return inquiries.filter((inquiry) => {
-      // 1. Category Filter
-      if (categoryFilter !== "all") {
-        const itemCategory = (inquiry.Category || "tyre").toLowerCase()
-        if (itemCategory !== categoryFilter) return false
-      }
-
-      // 2. Conversion Filter (Has SO vs Open)
-      if (conversionFilter === "converted") {
-        if (!inquiry.ConvertedSOID) return false
-      } else if (conversionFilter === "unconverted") {
-        if (inquiry.ConvertedSOID) return false
-      }
-
-      // 3. Status Filter
-      if (statusFilter === "completed") {
-        if (Number(inquiry.IsCompleted) !== 1) return false
-      } else if (statusFilter === "pending") {
-        if (Number(inquiry.IsCompleted) === 1) return false
-      }
-
-      // 4. Delivery Readiness Filter
-      if (deliveryFilter !== "all") {
-        const readiness = getInquiryDeliveryReadiness(inquiry)
-        if (deliveryFilter === "ready" && !readiness.isReady) return false
-        if (deliveryFilter === "delivered" && !readiness.isDelivered) return false
-        if (deliveryFilter === "not_ready" && (readiness.isReady || readiness.isDelivered)) return false
-      }
-
-      // 5. Date Filter
-      if (dateFilter) {
-        if (inquiry.Date !== dateFilter && !inquiry.Date?.startsWith(dateFilter)) {
-          return false
-        }
-      }
-
-      // 5. Search Query
-      if (query) {
-        const customerName =
-          inquiry.Customer?.CustomerName ||
-          inquiry.CustomerName ||
-          ""
-        const customerCode =
-          (inquiry.Customer && !inquiry.Customer.IsWalkinCustomer
-            ? inquiry.Customer.CustomerCode
-            : "") ||
-          inquiry.CustomerCode ||
-          ""
-        const isWalkin = inquiry.Customer?.IsWalkinCustomer ? "walkin walk-in" : ""
-        const customerIdStr = inquiry.CustomerID ? `customer #${inquiry.CustomerID}` : ""
-
-        const tyreSpecs = (inquiry.tyres || [])
-          .map((t) => [t.Brand, t.Size, t.Pattern].filter(Boolean).join(" "))
-          .join(" ")
-        const batterySpecs = (inquiry.batteries || [])
-          .map((b) => [b.Brand, b.Model, b.Capacity, b.PartNumber].filter(Boolean).join(" "))
-          .join(" ")
-
-        const searchable = [
-          inquiry.InquiryID,
-          `#${inquiry.InquiryID}`,
-          `inq-${inquiry.InquiryID}`,
-          inquiry.ConvertedSOID ? `so ${inquiry.ConvertedSOID} so #${inquiry.ConvertedSOID} #${inquiry.ConvertedSOID}` : "",
-          inquiry.Date,
-          inquiry.Category || "tyre",
-          customerName,
-          customerCode,
-          isWalkin,
-          customerIdStr,
-          inquiry.Notes,
-          inquiry.IsCompleted ? "completed closed" : "pending open",
-          inquiry.ConvertedSOID ? "converted has so" : "open unconverted not converted",
-          getInquiryDeliveryReadiness(inquiry).isDelivered
-            ? "all delivered delivered"
-            : getInquiryDeliveryReadiness(inquiry).isReady
-              ? "ready to deliver"
-              : "not ready to deliver no delivery",
-          tyreSpecs,
-          batterySpecs,
-        ]
-          .filter(Boolean)
-          .join(" ")
-          .toLowerCase()
-
-        if (!searchable.includes(query)) return false
-      }
-
-      return true
-    })
-  }, [inquiries, categoryFilter, conversionFilter, statusFilter, deliveryFilter, dateFilter, searchQuery])
-
-  const isFiltering =
-    categoryFilter !== "all" ||
-    conversionFilter !== "all" ||
-    statusFilter !== "all" ||
-    deliveryFilter !== "all" ||
-    Boolean(dateFilter) ||
-    Boolean(searchQuery.trim())
-
-  const handleResetFilters = () => {
-    setCategoryFilter("all")
-    setConversionFilter("all")
-    setStatusFilter("all")
-    setDeliveryFilter("all")
-    setDateFilter("")
-    setSearchQuery("")
-  }
+  const categoryTabs = useMemo(
+    () => [
+      { key: "all", label: "All Categories", badge: categoryCounts.all },
+      { key: "tyre", label: "Tyres", badge: categoryCounts.tyre },
+      { key: "battery", label: "Batteries", badge: categoryCounts.battery },
+    ],
+    [categoryCounts],
+  )
 
   if (!hasPermission("inquiry.view")) {
     return <Navigate to="/" replace />
@@ -287,7 +194,7 @@ export default function InquiryListPage() {
         {isFiltering && (
           <div className="search-results-info">
             <p className="hero-text">
-              Showing {filteredInquiries.length} of {inquiries.length} inquiries
+              Showing {totalCount} matching {totalCount === 1 ? "inquiry" : "inquiries"}
             </p>
           </div>
         )}
@@ -297,7 +204,15 @@ export default function InquiryListPage() {
         ) : error ? (
           <p className="hero-text error-text">{error}</p>
         ) : (
-          <InquiryTable data={filteredInquiries} deletingId={deletingId} onDelete={handleDelete} />
+          <InquiryTable
+            data={inquiries}
+            deletingId={deletingId}
+            onDelete={handleDelete}
+            pagination={pagination}
+            totalCount={totalCount}
+            onPageChange={setPage}
+            onLimitChange={setLimit}
+          />
         )}
       </section>
     </main>

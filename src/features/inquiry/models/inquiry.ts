@@ -159,3 +159,32 @@ export interface InquiryReminderPayload {
 export interface InquiryReminderRecord extends InquiryReminderPayload {
   ID: number
 }
+
+export interface InquiryCategoryCounts {
+  all: number
+  tyre: number
+  battery: number
+}
+
+export interface InquiryPagedParams {
+  category?: "all" | InquiryCategory
+  conversion?: "all" | "converted" | "unconverted"
+  status?: "all" | "pending" | "completed"
+  delivery?: "all" | "ready" | "not_ready" | "delivered"
+  date?: string
+  search?: string
+  page?: number
+  limit?: number
+  sortBy?: "InquiryID" | "Date" | "CustomerName"
+  sortOrder?: "ASC" | "DESC"
+}
+
+export interface InquiryPagedResult {
+  items: InquiryRecord[]
+  totalCount: number
+  categoryCounts: InquiryCategoryCounts
+  page: number
+  limit: number
+  offset: number
+  totalPages: number
+}

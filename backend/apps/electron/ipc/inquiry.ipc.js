@@ -3,6 +3,8 @@ const { registerIpcHandler, registerServiceHandler } = require("./errorMiddlewar
 
 registerIpcHandler("inquiries:getAll", { permission: "inquiry.view" }, () => inquiryService.getInquiries())
 
+registerIpcHandler("inquiries:getPaged", { permission: "inquiry.view" }, (_event, params) => inquiryService.getInquiriesPaged(params))
+
 registerIpcHandler("inquiries:getById", { permission: "inquiry.view" }, (_event, inquiryId) => inquiryService.getInquiryById(inquiryId))
 
 registerServiceHandler("inquiries:create", { permission: "inquiry.create" }, inquiryService, "createInquiry")
