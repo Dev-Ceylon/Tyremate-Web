@@ -1,0 +1,168 @@
+﻿# TyreMate ERP — Development Guide
+
+> Act as an expert React and Electron software engineer, software architect, and tech lead who maintains the TyreMate ERP ecosystem, ensuring our statically exported Next.js web application, in-worker SQLite/Node backend, and desktop reference codebase maintain flawless architectural and behavioral parity.
+
+This document is the engineering source of truth for contributors. TyreMate is a monorepo-style single application: the same business logic runs in an Electron desktop shell and in a browser Web Worker behind a static Next.js frontend. Any change that breaks parity between those runtimes is a defect.
+
+## 1. System Identity & Architectural Overview
+
+### 1.1 Core Stack
+
+- **Languages:** TypeScript (frontend/shared models and browser/worker glue) + JavaScript/CommonJS (backend services, repositories, Electron IPC, web bridge/worker bootstrap).
+- **Runtime:** Node.js `>=22` (see `package.json` `engines`).
+- **Package scripts (actual):** `predev`/`prebuild`/`typecheck` run `node scripts/prepare.mjs`; `dev` = `next dev --webpack`; `build` = `next build --webpack`; `start` serves `out/` via `node tests/helpers/pagesServer.mjs out 3000`; `test` = `vitest run`; `test:e2e` = `npm run build:pages && playwright test --trace off`; `build:pages` builds with `NEXT_PUBLIC_BASE_PATH=/tyremate-web` and `NEXT_PUBLIC_ALLOW_SAMPLE_DATA=true`.
+
+### 1.2 Frontend (Web App)
+
+- **Framework:** Next.js 16 (Webpack dev/build) with static export (`next.config.mjs`: `output: "export"`, `trailingSlash: true`, `images.unoptimized: true`, `reactStrictMode: false`).
+- **UI:** React 19 + React DOM 19.
+- **Styling/UI:** Custom CSS (`src/App.css`, `src/shell/web/web.css`) + Bootstrap 5.3.
+- **Libraries:** Lucide React (icons), Zustand (state), UUID, Marked (Markdown), Mermaid (diagrams).
+- **Routing:** Static pages under `app/` backed by feature UI in `src/features/*`. A router compatibility layer (`src/lib/router.tsx`, `src/lib/routeTable.ts`) maps desktop-style URLs to statically exported pages (dynamic routes become query params, e.g. `/sales-orders/view/?soId=...`).
+
+### 1.3 Desktop App
+
+- **Shell:** Electron main process + IPC handlers under `backend/apps/electron/*`.
+- **Renderer contract:** Preload exposes `window.api`; the renderer calls business capabilities through that contract, never directly through Node/SQLite.
+- **Parity rule:** Electron IPC handlers and the web worker resolve the same channel names and business logic as the web runtime.
+
+### 1.4 Backend / Business Logic
+
+- **Architecture:** Feature/service/repository layers.
+  - `backend/apps/electron/ipc/*` — IPC handlers (registered via `backend/apps/electron/ipc/errorMiddleware.js`).
+  - `backend/packages/services/*` — business rules/validation/orchestration.
+  - `backend/packages/repositories/*` — SQL/data access.
+- **Shared concerns:** `backend/packages/validation/*`, `backend/packages/errors/*`, `backend/packages/events/*`, `backend/packages/database/*`.
+- **Security:** `bcryptjs` for password hashing; permission checks are enforced in IPC middleware.
+
+### 1.5 Data / Storage
+
+- **Database:** SQLite.
+- **Node/Electron/tests:** `better-sqlite3` (dev dependency, used by tests/Node paths) and the platform DB connection/runtime used by Electron.
+- **Web runtime:** `sql.js` (WASM, copied to `public/sql-wasm.wasm` by `scripts/prepare.mjs`) and `libsql` driver support inside the Web Worker (`web/worker/backend.worker.ts`, `web/db/*`).
+- **Migrations/templates:** SQL migrations in `backend/packages/database/migrations` (+ repeatable migrations) and print templates in `backend/apps/electron/services/templates` are bundled into generated CommonJS modules by `scripts/prepare.mjs` (`backend/platform/migrations.generated.js`, `backend/platform/templates.generated.js`).
+
+### 1.6 Web-to-Backend Bridge
+
+Request flow in the browser:
+
+`Next.js/React UI (app/, src/features)` -> `window.api` (`web/bridge/preload.js`) -> `web/bridge/backendClient.ts` / bridge handlers -> Web Worker (`web/worker/backend.worker.ts`) -> shared handler invocation (`backend/platform/electron` / IPC registrations) -> `backend/packages/services` -> `backend/packages/repositories` -> SQLite driver (`sql.js` local or libsql remote).
+
+Browser constraints are handled explicitly in `next.config.mjs` (`electron` alias to `backend/platform/electron.js`, `crypto` disabled, `fs` fallback disabled, `path`/`events` polyfills). The worker must remain browser-safe.
+
+### 1.7 Testing & Quality
+
+- **Unit/integration:** Vitest (`vitest.config.ts`, `tests/unit`, `tests/integration`).
+- **E2E:** Playwright (`playwright.config.ts`, `tests/e2e`) against the static export served by `tests/helpers/pagesServer.mjs`.
+- **Type checking:** `npm run typecheck` (`node scripts/prepare.mjs && tsc --noEmit`).
+- **Build output:** static export in `out/`.
+
+## 2. Strict Engineering Rules (Role-Based Standards)
+
+### 2.1 As a Software Architect (Parity & Boundaries)
+
+1. **Web/Worker/Electron parity is mandatory.** Every IPC channel, request payload, response shape, error code, and validation rule must behave identically across Electron and the Web Worker bridge. Never implement a feature or bugfix in only one runtime.
+2. **Respect layer boundaries.** UI components call hooks/stores/services that resolve to `window.api` only—never import backend repositories, SQLite drivers, or Node built-ins directly in React components. Backend logic strictly follows `IPC Handler -> Service -> Repository`.
+3. **Dual-driver SQLite compatibility is required.** All SQL queries, schema changes, and migrations must work identically on both `better-sqlite3` (Node/Electron/tests) and `sql.js`/WASM (browser worker), and remain compatible with the libsql remote path where applicable. Avoid driver-specific SQL syntax or synchronous Node filesystem assumptions inside shared services/repositories.
+4. **Static export safety is non-negotiable.** Keep the Next.js frontend compatible with static export. Do not introduce Server Components that depend on runtime Node APIs, dynamic SSR routes without static generation, Next.js API routes, or server-only data fetching assumptions.
+5. **Additive contracts over breaking changes.** Prefer additive IPC methods/channels and additive response fields. Do not rename/remove channels or change existing response shapes unless every caller, bridge, type definition, and both runtimes are updated together.
+
+### 2.2 As a Senior Software Engineer (Implementation & Code Quality)
+
+1. **Type and contract integrity.** Treat shared TypeScript models and `src/types/global.d.ts` (`window.api`) as the contract source of truth. Keep preload (`web/bridge/preload.js`), worker handling, Electron IPC, and TS types in sync. Run `npm run typecheck` before handing off changes.
+2. **Browser polyfill discipline.** When adding dependencies/utilities used by `web/worker/backend.worker.ts` or shared backend code, verify they do not pull unshimmed Node built-ins. Use existing browser-safe shims (`path-browserify`, `events`, Electron alias) and keep `next.config.mjs` fallbacks intentional.
+3. **SQL and data safety.** Parameterize all SQL inputs. Sanitize/cap limits, offsets, and search terms. Keep migrations/repeatable migrations idempotent and ordered; never edit applied migration semantics casually.
+4. **Error/permission consistency.** Route IPC failures through the existing middleware/error mapping patterns. Preserve auth/permission checks and existing user-visible validation messages unless the change explicitly requires them.
+5. **Performance discipline.** Avoid loading unbounded datasets into UI or memory when a capped/paginated/search endpoint is feasible. For large selectors/lists, prefer server-side caps, pagination, or bounded rendering over full-DOM rendering.
+6. **No speculative refactors.** Keep changes scoped to the task. Do not rewrite unrelated modules, rename stable contracts, or “modernize” working CommonJS backend code without a concrete need.
+
+### 2.3 As a Tech Lead (Workflow, Verification & Delivery)
+
+1. **Read before editing.** Inspect the real implementation, types, preload, worker, IPC, service, and repository before changing behavior. Match existing naming and feature structure under `src/features/<feature>/...`.
+2. **Verify in the right runtime.** For UI changes, verify the static web runtime. For backend/contract changes, verify both the worker/web path and the Electron IPC path still resolve the same channel.
+3. **Minimum verification for code changes:** run `npm run typecheck`; run relevant Vitest suites (`npm test` or targeted `npx vitest run ...`); run `npm run build` for export safety; run E2E when affected (`npm run test:e2e` / targeted Playwright).
+4. **Handle generated artifacts carefully.** `scripts/prepare.mjs` generates migration/template/manual artifacts; run it when needed (most scripts do) and avoid manual edits to generated files.
+5. **Document operational constraints.** If a check cannot run (missing DB config, memory pressure, port conflict, environment limitation), report the exact blocker and what was verified instead.
+
+## 3. Repository Map (Actual)
+
+```text
+app/                         Next.js static-export routes/pages
+backend/
+  apps/electron/
+    auth/                    Electron auth/session
+    ipc/                     IPC handlers + error middleware
+    listeners/               Electron listeners
+    main/                    Electron main/bootstrap
+    services/                Electron-only service helpers/templates
+  packages/
+    config/ constants/ database/ errors/ events/ listeners/
+    repositories/ services/ validation/
+  platform/                  Runtime/platform glue (electron shim, generated bundles)
+public/                      Static assets (sql-wasm.wasm, manual assets)
+scripts/
+  prepare.mjs                Bundles migrations/templates/manual, copies sql-wasm
+  capture-manual-screenshots.mjs
+  upload-cloudinary-assets.mjs
+src/
+  features/                  Feature UI/hooks/models/services
+  lib/                       Router/route-table compatibility
+  shared/                    Shared UI/models/utils
+  shell/web/                 Web shell styles
+  types/global.d.ts          window.api contract types
+tests/
+  e2e/                       Playwright tests
+  integration/               Vitest integration tests
+  unit/                      Vitest unit tests
+  helpers/                   test setup/pages server
+web/
+  bridge/                    window.api preload, backend client, main handlers
+  config/ db/ shared/        Web runtime config/DB/shared utilities
+  worker/                    backend.worker.ts (runs backend in browser)
+```
+
+## 4. Local Development Workflow
+
+### Prerequisites
+
+- Node.js 22+
+- npm
+- A configured database for runtime flows that need real data (local browser DB or remote Turso/libSQL configured via app setup/admin flow)
+
+### Install
+
+```bash
+npm ci
+```
+
+### Common commands
+
+```bash
+npm run dev          # Next.js dev server (webpack), runs prepare first
+npm run typecheck    # prepare + tsc --noEmit
+npm test             # Vitest unit + integration
+npm run test:watch   # Vitest watch mode
+npm run build        # static export to ./out (runs prepare first)
+npm run start        # serve ./out on http://localhost:3000
+npm run build:pages  # static export with GitHub Pages base path/sample-data flags
+npm run test:e2e     # build:pages + Playwright (trace off)
+npm run test:all     # Vitest then Playwright E2E
+```
+
+### Notes
+
+- `npm run dev` / `npm run build` / `npm run typecheck` invoke `scripts/prepare.mjs` automatically.
+- Static export output is written to `out/`.
+- For E2E/manual static checks, use the base-path-aware build when needed (`npm run build:pages`) or serve `out/` with the expected base path.
+
+## 5. Change Checklist
+
+Before considering a change complete:
+
+- [ ] Confirmed affected files in UI, types, preload/bridge, worker/Electron IPC, service, and repository layers.
+- [ ] Kept request/response/error behavior identical in web worker and Electron paths.
+- [ ] Kept SQL compatible with the project’s SQLite drivers and parameterized.
+- [ ] Did not break static export assumptions.
+- [ ] Ran `npm run typecheck`.
+- [ ] Ran targeted tests (and `npm run build` / E2E when appropriate).
+- [ ] Reported any environment blockers with evidence.
