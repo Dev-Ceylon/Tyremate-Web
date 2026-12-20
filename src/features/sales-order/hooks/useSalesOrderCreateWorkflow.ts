@@ -146,7 +146,7 @@ export function useSalesOrderCreateWorkflow({
   const workflowStatusText = stageTitle(workflowStage, hasPaymentInFlow)
   const workflowDetailText = stageDetail(workflowStage, createdSoId)
   const workflowSlowHint = isSlowConnection
-    ? "This is taking longer than usual. The connection may be slow—please keep this page open."
+    ? "This is taking longer than usual. The connection may be slowâ€”please keep this page open."
     : null
 
   const handleCreatedOrder = useCallback((soId: number, invoiceId?: number, paymentRecorded = false) => {
