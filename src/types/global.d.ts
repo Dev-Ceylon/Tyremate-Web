@@ -19,7 +19,12 @@ import type {
   SalesRepScorecardResult,
 } from "../features/sales-rep-performance/models/salesRepPerformance"
 import type { ContractorPayload, ContractorRecord } from "../features/master-data/contractors/models/contractor"
-import type { CustomerPayload, CustomerRecord } from "../features/master-data/customers/models/customer"
+import type {
+  CustomerPayload,
+  CustomerRecord,
+  CustomerSearchParams,
+  CustomerSearchResult,
+} from "../features/master-data/customers/models/customer"
 import type {
   CreditOverridePayload,
   CustomerCreditEvaluation,
@@ -318,6 +323,7 @@ declare global {
       customers: {
         suggest: (field: string, query: string) => Promise<string[]>
         getCustomers: () => Promise<CustomerRecord[]>
+        searchCustomers: (params?: CustomerSearchParams) => Promise<CustomerSearchResult>
         getCustomerById: (customerId: number) => Promise<CustomerRecord>
         createCustomer: (data: CustomerPayload) => Promise<CustomerRecord>
         updateCustomer: (customerId: number, data: CustomerPayload) => Promise<CustomerRecord>

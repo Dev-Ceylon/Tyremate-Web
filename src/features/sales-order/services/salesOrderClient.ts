@@ -1,5 +1,9 @@
 import type { SalesOrderPaymentPayload, SalesOrderPaymentResult, CompleteChequePaymentResult } from "../models/payment"
-import type { CustomerRecord } from "../../master-data/customers/models/customer"
+import type {
+  CustomerRecord,
+  CustomerSearchParams,
+  CustomerSearchResult,
+} from "../../master-data/customers/models/customer"
 import type { TyreRecord } from "../../master-data/tyres/models/tyre"
 import type { BatteryRecord } from "../../master-data/batteries/models/battery"
 import type { SalesTrendPoint } from "../../../shared/models/salesTrend"
@@ -27,6 +31,14 @@ import type { SoDeliveryProgress, SoDeliveryRecord, SOGatePassRecord, RecordSoDe
 export const salesOrderClient = {
   getCustomers(): Promise<CustomerRecord[]> {
     return window.api.customers.getCustomers()
+  },
+
+  searchCustomers(params?: CustomerSearchParams): Promise<CustomerSearchResult> {
+    return window.api.customers.searchCustomers(params)
+  },
+
+  getCustomerById(customerId: number): Promise<CustomerRecord> {
+    return window.api.customers.getCustomerById(customerId)
   },
 
   getTyres(): Promise<TyreRecord[]> {

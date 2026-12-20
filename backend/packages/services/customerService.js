@@ -119,6 +119,10 @@ exports.getCustomers = () => {
   return customerRepo.getAllCustomers()
 }
 
+exports.searchCustomers = (params = {}) => {
+  return customerRepo.searchCustomers(params)
+}
+
 exports.getCustomerById = (customerId) => {
   const normalizedId = normalizeCustomerId(customerId)
   const customer = customerRepo.getCustomerById(normalizedId)

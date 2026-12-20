@@ -43,6 +43,97 @@ exports.getAllCustomers = () => {
     .all()
 }
 
+exports.searchCustomers = ({ searchTerm = "", limit = 50, offset = 0 } = {}) => {
+  const parsedLimit = Number(limit)
+  const safeLimit =
+    Number.isFinite(parsedLimit) && parsedLimit > 0
+      ? Math.max(1, Math.min(Math.floor(parsedLimit), 100))
+      : 50
+
+  const parsedOffset = Number(offset)
+  const safeOffset = Number.isFinite(parsedOffset) && parsedOffset > 0
+    ? Math.floor(parsedOffset)
+    : 0
+
+  const tokens = String(searchTerm ?? "")
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+
+  const params = []
+  const whereGroups = []
+
+  for (const token of tokens) {
+    const pattern = `%${token}%`
+    params.push(pattern, pattern, pattern, pattern, pattern)
+    whereGroups.push(`(
+      CustomerM.CustomerCode LIKE ?
+      OR CustomerM.Name LIKE ?
+      OR CustomerM.TinNo LIKE ?
+      OR CustomerM.VatNo LIKE ?
+      OR EXISTS (
+        SELECT 1 FROM CustomerContact cc
+        WHERE cc.CustomerID = CustomerM.CustomerID
+          AND cc.PhoneNumber LIKE ?
+      )
+    )`)
+  }
+
+  const whereClause = whereGroups.length > 0 ? `WHERE ${whereGroups.join(" AND ")}` : ""
+
+  const countRow = db
+    .prepare(`SELECT COUNT(*) AS totalCount FROM CustomerM ${whereClause}`)
+    .get(...params)
+
+  const items = db
+    .prepare(`
+      SELECT
+        CustomerID,
+        CustomerCode,
+        Name,
+        TinNo,
+        VatNo,
+        NoOfInquiries,
+        NoOfActualOrders,
+        TotalPurchasedValue,
+        Birthday,
+        CreditLimit,
+        CreditPeriodDays,
+        CreditHold,
+        CreditHoldReason,
+        (SELECT cc.PhoneNumber FROM CustomerContact cc WHERE cc.CustomerID = CustomerM.CustomerID ORDER BY cc.IsPrimary DESC, cc.ID ASC LIMIT 1) AS Contact,
+        (SELECT TRIM(COALESCE(ca.AddressLine1, '') || CASE WHEN ca.City IS NOT NULL AND ca.City <> '' THEN ', ' || ca.City ELSE '' END, ', ')
+           FROM CustomerAddress ca WHERE ca.CustomerID = CustomerM.CustomerID ORDER BY ca.IsPrimary DESC, ca.ID ASC LIMIT 1) AS Address,
+        (SELECT COALESCE(SUM(inv.BalanceDue), 0)
+           FROM Invoice inv
+           INNER JOIN InvoiceStatusM ist ON ist.Id = inv.StatusId
+           WHERE inv.CustomerID = CustomerM.CustomerID
+             AND inv.IsCreditNote = 0
+             AND ist.StatusCode NOT IN ('paid', 'can')
+             AND inv.BalanceDue > 0) AS OutstandingBalance,
+        (SELECT COALESCE(SUM(inv.BalanceDue), 0)
+           FROM Invoice inv
+           INNER JOIN InvoiceStatusM ist ON ist.Id = inv.StatusId
+           WHERE inv.CustomerID = CustomerM.CustomerID
+             AND inv.IsCreditNote = 0
+             AND ist.StatusCode NOT IN ('paid', 'can')
+             AND inv.BalanceDue > 0
+             AND inv.DueDate IS NOT NULL
+             AND inv.DueDate < date('now', 'localtime')) AS OverdueBalance
+      FROM CustomerM
+      ${whereClause}
+      ORDER BY CustomerID DESC
+      LIMIT ? OFFSET ?
+    `)
+    .all(...params, safeLimit, safeOffset)
+
+  return {
+    items,
+    totalCount: Number(countRow?.totalCount ?? 0),
+  }
+}
+
 exports.getCustomerById = (customerId) => {
   return db
     .prepare(`

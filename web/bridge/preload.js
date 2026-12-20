@@ -137,6 +137,7 @@ const api = {
   customers: {
     suggest: (field, query) => ipcRenderer.invoke("customers:suggest", field, query),
     getCustomers: () => ipcRenderer.invoke("customers:getAll"),
+    searchCustomers: (params) => ipcRenderer.invoke("customers:search", params),
     getCustomerById: (customerId) => ipcRenderer.invoke("customers:getById", customerId),
     createCustomer: (data) => ipcRenderer.invoke("customers:create", data),
     updateCustomer: (customerId, data) => ipcRenderer.invoke("customers:update", customerId, data),

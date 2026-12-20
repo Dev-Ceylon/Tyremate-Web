@@ -45,3 +45,14 @@ export type CustomerRecord = CustomerPayload & {
   OverdueBalance?: number
   CustomerID: number
 }
+
+export type CustomerSearchParams = {
+  searchTerm?: string
+  limit?: number
+  offset?: number
+}
+
+export type CustomerSearchResult = {
+  items: CustomerRecord[]
+  totalCount: number
+}

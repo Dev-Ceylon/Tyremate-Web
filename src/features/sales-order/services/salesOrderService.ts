@@ -3,7 +3,11 @@ import type {
   SalesOrderPaymentResult,
   CompleteChequePaymentResult,
 } from "../models/payment"
-import type { CustomerRecord } from "../../master-data/customers/models/customer"
+import type {
+  CustomerRecord,
+  CustomerSearchParams,
+  CustomerSearchResult,
+} from "../../master-data/customers/models/customer"
 import type { TyreRecord } from "../../master-data/tyres/models/tyre"
 import type { BatteryRecord } from "../../master-data/batteries/models/battery"
 import type {
@@ -28,6 +32,14 @@ import { salesOrderClient } from "./salesOrderClient"
 export const salesOrderService = {
   getCustomers(): Promise<CustomerRecord[]> {
     return salesOrderClient.getCustomers()
+  },
+
+  searchCustomers(params?: CustomerSearchParams): Promise<CustomerSearchResult> {
+    return salesOrderClient.searchCustomers(params)
+  },
+
+  getCustomerById(customerId: number): Promise<CustomerRecord> {
+    return salesOrderClient.getCustomerById(customerId)
   },
 
   getTyres(): Promise<TyreRecord[]> {

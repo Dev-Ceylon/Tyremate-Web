@@ -3,6 +3,10 @@ const { registerIpcHandler, registerServiceHandler } = require("./errorMiddlewar
 
 registerIpcHandler("customers:getAll", {}, () => customerService.getCustomers())
 
+registerIpcHandler("customers:search", {}, (_event, params) =>
+  customerService.searchCustomers(params)
+)
+
 registerIpcHandler("customers:getById", {}, (_event, customerId) => customerService.getCustomerById(customerId))
 
 registerServiceHandler("customers:create", { permission: "customers.manage" }, customerService, "createCustomer")

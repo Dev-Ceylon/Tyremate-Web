@@ -1,10 +1,14 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react"
 import type { CustomerRecord } from "../../master-data/customers/models/customer"
 
+const MAX_VISIBLE_OPTIONS = 100
+
 type Props = {
   customers: CustomerRecord[]
   value: number | ""
   onChange: (value: number | "") => void
+  onSearchChange?: (term: string) => void
+  totalCount?: number
   disabled?: boolean
   loading?: boolean
   required?: boolean
@@ -30,6 +34,8 @@ export function CustomerSearchSelect({
   customers,
   value,
   onChange,
+  onSearchChange,
+  totalCount,
   disabled = false,
   loading = false,
   required = false,
@@ -41,6 +47,7 @@ export function CustomerSearchSelect({
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState("")
   const [activeIndex, setActiveIndex] = useState(0)
+  const lastSearchTermRef = useRef("")
 
   const selected = useMemo(
     () => (value === "" ? null : customers.find((c) => c.CustomerID === value) ?? null),
@@ -48,6 +55,9 @@ export function CustomerSearchSelect({
   )
 
   const filtered = useMemo(() => {
+    // With server search enabled the list already contains only matching rows.
+    // Keep the local filter as a fallback for callers that do not pass onSearchChange.
+    if (onSearchChange) return customers
     const q = query.trim().toLowerCase()
     if (!q) return customers
     const tokens = q.split(/\s+/).filter(Boolean)
@@ -55,9 +65,18 @@ export function CustomerSearchSelect({
       const hay = getSearchText(customer)
       return tokens.every((t) => hay.includes(t))
     })
-  }, [customers, query])
+  }, [customers, onSearchChange, query])
 
-  const visible = useMemo(() => filtered.slice(0, 100), [filtered])
+  const visible = useMemo(() => filtered.slice(0, MAX_VISIBLE_OPTIONS), [filtered])
+
+  useEffect(() => {
+    if (!onSearchChange || query === lastSearchTermRef.current) return
+    const timer = window.setTimeout(() => {
+      lastSearchTermRef.current = query
+      onSearchChange(query)
+    }, 250)
+    return () => window.clearTimeout(timer)
+  }, [query, onSearchChange])
 
   useEffect(() => {
     if (!open) return
@@ -240,8 +259,10 @@ export function CustomerSearchSelect({
                   </button>
                 )
               })}
-              {filtered.length > visible.length ? (
-                <div className="tm-customer-search-empty">Showing first {visible.length} matches. Refine your search.</div>
+              {(typeof totalCount === "number" ? totalCount > visible.length : filtered.length > visible.length) ? (
+                <div className="tm-customer-search-footer">
+                  Showing first {visible.length} of {typeof totalCount === "number" ? totalCount : filtered.length} matches. Refine your search.
+                </div>
               ) : null}
             </>
           )}

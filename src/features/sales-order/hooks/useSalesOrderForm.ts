@@ -89,6 +89,8 @@ const createInitialState = (): SalesOrderFormState => ({
   WalkinCustomer: createEmptyWalkinCustomer(),
 })
 
+const CUSTOMER_SEARCH_LIMIT = 50
+
 export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
   const onError = options?.onError
   const inquiryId = options?.inquiryId ?? null
@@ -96,6 +98,8 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
   const [formData, setFormData] = useState<SalesOrderFormState>(createInitialState)
   const [lines, setLines] = useState<SalesOrderLineForm[]>([createEmptyLine()])
   const [customers, setCustomers] = useState<CustomerRecord[]>([])
+  const [customerTotalCount, setCustomerTotalCount] = useState(0)
+  const customerSearchSeqRef = useRef(0)
   const [tyres, setTyres] = useState<TyreRecord[]>([])
   const [batteries, setBatteries] = useState<BatteryRecord[]>([])
   const [initializing, setInitializing] = useState(true)
@@ -240,6 +244,32 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
     [],
   )
 
+  const runCustomerSearch = useCallback(
+    async (searchTerm = "") => {
+      const seq = ++customerSearchSeqRef.current
+
+      try {
+        const result = await salesOrderService.searchCustomers({
+          searchTerm,
+          limit: CUSTOMER_SEARCH_LIMIT,
+          offset: 0,
+        })
+
+        if (seq !== customerSearchSeqRef.current) return result.items
+        setCustomers(result.items)
+        setCustomerTotalCount(result.totalCount)
+        return result.items
+      } catch (err) {
+        if (seq !== customerSearchSeqRef.current) return []
+        const message = err instanceof Error ? err.message : "Failed to load customers"
+        setError(message)
+        onError?.(message)
+        return []
+      }
+    },
+    [onError],
+  )
+
   const loadOptions = useCallback(async () => {
     setInitializing(true)
     setLoadingCustomers(true)
@@ -249,7 +279,7 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
 
     try {
       const [customerRows, tyreRows, batteryRows, sourceInquiry] = await Promise.all([
-        salesOrderService.getCustomers(),
+        runCustomerSearch(""),
         salesOrderService.getTyres(),
         salesOrderService.getBatteries ? salesOrderService.getBatteries() : Promise.resolve([]),
         inquiryId ? inquiryService.getInquiryById(inquiryId) : Promise.resolve(null),
@@ -258,6 +288,20 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
       setCustomers(customerRows)
       setTyres(tyreRows)
       setBatteries(batteryRows)
+
+      if (sourceInquiry?.CustomerID && !sourceInquiry.Customer?.IsWalkinCustomer) {
+        const customerId = Number(sourceInquiry.CustomerID)
+        if (!customerRows.some((customer) => customer.CustomerID === customerId)) {
+          try {
+            const record = await salesOrderService.getCustomerById(customerId)
+            setCustomers((prev) =>
+              prev.some((customer) => customer.CustomerID === customerId) ? prev : [...prev, record],
+            )
+          } catch {
+            // The inquiry customer may be unavailable; the selector simply has no label to show.
+          }
+        }
+      }
 
       if (sourceInquiry) {
         applyInquiryPrefill(sourceInquiry, tyreRows, batteryRows)
@@ -273,24 +317,16 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
       setLoadingTyres(false)
       setLoadingBatteries(false)
     }
-  }, [onError, inquiryId, applyInquiryPrefill])
+  }, [onError, inquiryId, applyInquiryPrefill, runCustomerSearch])
 
   const reloadCustomers = useCallback(async () => {
     setLoadingCustomers(true)
     try {
-      const customerRows = await salesOrderService.getCustomers()
-      setCustomers(customerRows)
-      return customerRows
-    } catch (err) {
-      const message =
-        err instanceof Error ? err.message : "Failed to load customers"
-      setError(message)
-      onError?.(message)
-      return []
+      return await runCustomerSearch("")
     } finally {
       setLoadingCustomers(false)
     }
-  }, [onError])
+  }, [runCustomerSearch])
 
   const reloadTyres = useCallback(async () => {
     setLoadingTyres(true)
@@ -338,6 +374,25 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
       }
     },
     [],
+  )
+
+  const ensureCustomerInState = useCallback(async (customerId: number) => {
+    try {
+      const record = await salesOrderService.getCustomerById(customerId)
+      setCustomers((prev) =>
+        prev.some((customer) => customer.CustomerID === customerId) ? prev : [...prev, record],
+      )
+    } catch {
+      // Ignore lookup failures; the selected id remains valid for submission.
+    }
+  }, [])
+
+  const selectCustomer = useCallback(
+    (customerId: number) => {
+      updateField("CustomerID", customerId)
+      void ensureCustomerInState(customerId)
+    },
+    [updateField, ensureCustomerInState],
   )
 
   const setCategory = useCallback(
@@ -814,6 +869,8 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
     formData,
     lines,
     customers,
+    customerTotalCount,
+    searchCustomers: runCustomerSearch,
     tyres,
     batteries,
     initializing,
@@ -834,7 +891,7 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
     onChangeLineQty,
     onChangeLineTakeNow,
     setLineAllocations,
-    selectCustomer: (customerId: number) => updateField("CustomerID", customerId),
+    selectCustomer,
     setCustomerMode,
     selectTyreForOrder,
     selectBatteryForOrder,
