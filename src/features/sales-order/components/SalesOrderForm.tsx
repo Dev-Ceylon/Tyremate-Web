@@ -282,7 +282,7 @@ export function SalesOrderForm(props: SalesOrderFormProps) {
             />
           </label>
 
-          <div className="header-actions form-inline-action">
+          <div className="header-actions form-inline-action so-form-actions-end">
             <button
               className="secondary-action"
               type="button"
@@ -316,7 +316,7 @@ export function SalesOrderForm(props: SalesOrderFormProps) {
         />
       )}
 
-      <div className="header-actions login-form-full-span">
+      <div className="header-actions login-form-full-span so-form-actions-end">
         {isBattery ? (
           <button
             className="secondary-action"

@@ -371,8 +371,17 @@ img { max-width: 100%; height: auto; }
   justify-content: flex-start;
   min-height: 0;
 }
+.table-panel .login-form > .form-inline-action.so-form-actions-end,
+.table-panel .login-form > .header-actions.so-form-actions-end {
+  justify-content: flex-end;
+  margin-top: 0;
+}
 @media (max-width: 980px) {
   .table-panel .login-form > .form-inline-action { grid-column: 1 / -1; }
+  .table-panel .login-form > .form-inline-action.so-form-actions-end {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
 }
 
 /* Label/value pairs such as "PO Date 2026-11-19" stack like other fields. */
