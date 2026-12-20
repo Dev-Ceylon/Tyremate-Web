@@ -101,7 +101,11 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
   const [customerTotalCount, setCustomerTotalCount] = useState(0)
   const customerSearchSeqRef = useRef(0)
   const [tyres, setTyres] = useState<TyreRecord[]>([])
+  const [tyreTotalCount, setTyreTotalCount] = useState(0)
+  const tyreSearchSeqRef = useRef(0)
   const [batteries, setBatteries] = useState<BatteryRecord[]>([])
+  const [batteryTotalCount, setBatteryTotalCount] = useState(0)
+  const batterySearchSeqRef = useRef(0)
   const [initializing, setInitializing] = useState(true)
   const [loadingCustomers, setLoadingCustomers] = useState(false)
   const [loadingTyres, setLoadingTyres] = useState(false)
@@ -270,6 +274,46 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
     [onError],
   )
 
+  const runTyreSearch = useCallback(
+    async (searchTerm = "") => {
+      const seq = ++tyreSearchSeqRef.current
+      try {
+        const result = await salesOrderService.searchTyres({ searchTerm, limit: CUSTOMER_SEARCH_LIMIT, offset: 0 })
+        if (seq !== tyreSearchSeqRef.current) return result.items
+        setTyres(result.items)
+        setTyreTotalCount(result.totalCount)
+        return result.items
+      } catch (err) {
+        if (seq !== tyreSearchSeqRef.current) return []
+        const message = err instanceof Error ? err.message : "Failed to load tyres"
+        setError(message)
+        onError?.(message)
+        return []
+      }
+    },
+    [onError],
+  )
+
+  const runBatterySearch = useCallback(
+    async (searchTerm = "") => {
+      const seq = ++batterySearchSeqRef.current
+      try {
+        const result = await salesOrderService.searchBatteries({ searchTerm, limit: CUSTOMER_SEARCH_LIMIT, offset: 0 })
+        if (seq !== batterySearchSeqRef.current) return result.items
+        setBatteries(result.items)
+        setBatteryTotalCount(result.totalCount)
+        return result.items
+      } catch (err) {
+        if (seq !== batterySearchSeqRef.current) return []
+        const message = err instanceof Error ? err.message : "Failed to load batteries"
+        setError(message)
+        onError?.(message)
+        return []
+      }
+    },
+    [onError],
+  )
+
   const loadOptions = useCallback(async () => {
     setInitializing(true)
     setLoadingCustomers(true)
@@ -280,8 +324,8 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
     try {
       const [customerRows, tyreRows, batteryRows, sourceInquiry] = await Promise.all([
         runCustomerSearch(""),
-        salesOrderService.getTyres(),
-        salesOrderService.getBatteries ? salesOrderService.getBatteries() : Promise.resolve([]),
+        runTyreSearch(""),
+        runBatterySearch(""),
         inquiryId ? inquiryService.getInquiryById(inquiryId) : Promise.resolve(null),
       ])
 
@@ -303,8 +347,48 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
         }
       }
 
+      let resolvedTyreRows = tyreRows
+      let resolvedBatteryRows = batteryRows
       if (sourceInquiry) {
-        applyInquiryPrefill(sourceInquiry, tyreRows, batteryRows)
+        const missingTyreIds = Array.from(
+          new Set(
+            (sourceInquiry.tyres ?? [])
+              .map((t) => Number(t.TyreID))
+              .filter((id) => Number.isInteger(id) && id > 0 && !tyreRows.some((row) => row.Id === id)),
+          ),
+        )
+        if (missingTyreIds.length > 0) {
+          const fetched = await Promise.all(missingTyreIds.map((id) => salesOrderService.getTyreById(id).catch(() => null)))
+          const extras = fetched.filter((r): r is TyreRecord => Boolean(r))
+          if (extras.length > 0) {
+            resolvedTyreRows = [...tyreRows, ...extras.filter((e) => !tyreRows.some((r) => r.Id === e.Id))]
+            setTyres((prev) => {
+              const ids = new Set(prev.map((r) => r.Id))
+              return [...prev, ...extras.filter((e) => !ids.has(e.Id))]
+            })
+          }
+        }
+
+        const missingBatteryIds = Array.from(
+          new Set(
+            (sourceInquiry.batteries ?? [])
+              .map((b) => Number(b.BatteryID))
+              .filter((id) => Number.isInteger(id) && id > 0 && !batteryRows.some((row) => row.Id === id)),
+          ),
+        )
+        if (missingBatteryIds.length > 0) {
+          const fetched = await Promise.all(missingBatteryIds.map((id) => salesOrderService.getBatteryById(id).catch(() => null)))
+          const extras = fetched.filter((r): r is BatteryRecord => Boolean(r))
+          if (extras.length > 0) {
+            resolvedBatteryRows = [...batteryRows, ...extras.filter((e) => !batteryRows.some((r) => r.Id === e.Id))]
+            setBatteries((prev) => {
+              const ids = new Set(prev.map((r) => r.Id))
+              return [...prev, ...extras.filter((e) => !ids.has(e.Id))]
+            })
+          }
+        }
+
+        applyInquiryPrefill(sourceInquiry, resolvedTyreRows, resolvedBatteryRows)
       }
     } catch (err) {
       const message =
@@ -317,7 +401,7 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
       setLoadingTyres(false)
       setLoadingBatteries(false)
     }
-  }, [onError, inquiryId, applyInquiryPrefill, runCustomerSearch])
+  }, [onError, inquiryId, applyInquiryPrefill, runCustomerSearch, runTyreSearch, runBatterySearch])
 
   const reloadCustomers = useCallback(async () => {
     setLoadingCustomers(true)
@@ -331,36 +415,20 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
   const reloadTyres = useCallback(async () => {
     setLoadingTyres(true)
     try {
-      const tyreRows = await salesOrderService.getTyres()
-      setTyres(tyreRows)
-      return tyreRows
-    } catch (err) {
-      const message =
-        err instanceof Error ? err.message : "Failed to load tyres"
-      setError(message)
-      onError?.(message)
-      return []
+      return await runTyreSearch("")
     } finally {
       setLoadingTyres(false)
     }
-  }, [onError])
+  }, [runTyreSearch])
 
   const reloadBatteries = useCallback(async () => {
     setLoadingBatteries(true)
     try {
-      const batteryRows = await salesOrderService.getBatteries()
-      setBatteries(batteryRows)
-      return batteryRows
-    } catch (err) {
-      const message =
-        err instanceof Error ? err.message : "Failed to load batteries"
-      setError(message)
-      onError?.(message)
-      return []
+      return await runBatterySearch("")
     } finally {
       setLoadingBatteries(false)
     }
-  }, [onError])
+  }, [runBatterySearch])
 
   useEffect(() => {
     void loadOptions()
@@ -387,6 +455,26 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
     }
   }, [])
 
+
+  const ensureTyreInState = useCallback(async (tyreId: number) => {
+    try {
+      const record = await salesOrderService.getTyreById(tyreId)
+      if (record) setTyres((prev) => (prev.some((t) => t.Id === tyreId) ? prev : [...prev, record]))
+      return record
+    } catch {
+      return null
+    }
+  }, [])
+
+  const ensureBatteryInState = useCallback(async (batteryId: number) => {
+    try {
+      const record = await salesOrderService.getBatteryById(batteryId)
+      if (record) setBatteries((prev) => (prev.some((b) => b.Id === batteryId) ? prev : [...prev, record]))
+      return record
+    } catch {
+      return null
+    }
+  }, [])
   const selectCustomer = useCallback(
     (customerId: number) => {
       updateField("CustomerID", customerId)
@@ -440,72 +528,100 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
   )
 
   const setLineTyre = useCallback((rowId: number, tyreId: number | "") => {
-    const selectedTyre =
-      tyreId === ""
-        ? null
-        : tyres.find((tyre) => tyre.Id === tyreId) ?? null
-    const sellingPrice = Number(selectedTyre?.ActualSellingPrice ?? 0) || 0
-    const mrpWithVat = Number((selectedTyre as any)?.MRP_WithVAT ?? 0) || 0
-    const maxDiscount =
-      selectedTyre?.DiscountOffered !== null && selectedTyre?.DiscountOffered !== undefined
-        ? Number(selectedTyre.DiscountOffered)
-        : null
-    const availableQty = getAvailableQuantity(selectedTyre)
+    const apply = (selectedTyre: TyreRecord | null) => {
+      const sellingPrice = Number(selectedTyre?.ActualSellingPrice ?? 0) || 0
+      const mrpWithVat = Number((selectedTyre as any)?.MRP_WithVAT ?? 0) || 0
+      const maxDiscount =
+        selectedTyre?.DiscountOffered !== null && selectedTyre?.DiscountOffered !== undefined
+          ? Number(selectedTyre.DiscountOffered)
+          : null
+      const availableQty = getAvailableQuantity(selectedTyre)
 
-    setLines((prev) =>
-      prev.map((line) => {
-        if (line.RowId !== rowId) return line
+      setLines((prev) =>
+        prev.map((line) => {
+          if (line.RowId !== rowId) return line
 
-        const needToOrderQty = calculateNeedToOrderQty(line.Qty, availableQty)
+          const needToOrderQty = calculateNeedToOrderQty(line.Qty, availableQty)
 
-        return {
-          ...line,
-          TyreID: tyreId,
-          Price: sellingPrice,
-          MRP_WithVAT: mrpWithVat,
-          MaxDiscount: maxDiscount,
-          ApprovedInquiryDiscount:
-            tyreId !== "" ? (approvedDiscountByTyreId[Number(tyreId)] ?? null) : null,
-          NeedToOrderQty: needToOrderQty,
-          TakeNowQty: isFromInquiry ? 0 : Math.max(0, line.Qty - needToOrderQty),
-        }
-      }),
-    )
-  }, [tyres, approvedDiscountByTyreId, isFromInquiry])
+          return {
+            ...line,
+            TyreID: tyreId,
+            Price: sellingPrice,
+            MRP_WithVAT: mrpWithVat,
+            MaxDiscount: maxDiscount,
+            ApprovedInquiryDiscount:
+              tyreId !== "" ? (approvedDiscountByTyreId[Number(tyreId)] ?? null) : null,
+            NeedToOrderQty: needToOrderQty,
+            TakeNowQty: isFromInquiry ? 0 : Math.max(0, line.Qty - needToOrderQty),
+          }
+        }),
+      )
+    }
+
+    if (tyreId === "") {
+      apply(null)
+      return
+    }
+
+    const local = tyres.find((tyre) => tyre.Id === tyreId) ?? null
+    if (local) {
+      apply(local)
+      return
+    }
+
+    void (async () => {
+      const record = await ensureTyreInState(Number(tyreId))
+      if (record) apply(record)
+    })()
+  }, [tyres, approvedDiscountByTyreId, isFromInquiry, ensureTyreInState])
 
   const setLineBattery = useCallback((rowId: number, batteryId: number | "") => {
-    const selectedBattery =
-      batteryId === ""
-        ? null
-        : batteries.find((battery) => battery.Id === batteryId) ?? null
-    const sellingPrice = Number(selectedBattery?.ActualSellingPrice ?? 0) || 0
-    const mrpWithVat = Number((selectedBattery as any)?.MRP_WithVAT ?? 0) || 0
-    const maxDiscount =
-      selectedBattery?.DiscountOffered !== null && selectedBattery?.DiscountOffered !== undefined
-        ? Number(selectedBattery.DiscountOffered)
-        : null
-    const availableQty = getAvailableQuantity(selectedBattery)
+    const apply = (selectedBattery: BatteryRecord | null) => {
+      const sellingPrice = Number(selectedBattery?.ActualSellingPrice ?? 0) || 0
+      const mrpWithVat = Number((selectedBattery as any)?.MRP_WithVAT ?? 0) || 0
+      const maxDiscount =
+        selectedBattery?.DiscountOffered !== null && selectedBattery?.DiscountOffered !== undefined
+          ? Number(selectedBattery.DiscountOffered)
+          : null
+      const availableQty = getAvailableQuantity(selectedBattery)
 
-    setLines((prev) =>
-      prev.map((line) => {
-        if (line.RowId !== rowId) return line
+      setLines((prev) =>
+        prev.map((line) => {
+          if (line.RowId !== rowId) return line
 
-        const needToOrderQty = calculateNeedToOrderQty(line.Qty, availableQty)
+          const needToOrderQty = calculateNeedToOrderQty(line.Qty, availableQty)
 
-        return {
-          ...line,
-          BatteryID: batteryId,
-          Price: sellingPrice,
-          MRP_WithVAT: mrpWithVat,
-          MaxDiscount: maxDiscount,
-          ApprovedInquiryDiscount:
-            batteryId !== "" ? (approvedDiscountByBatteryId[Number(batteryId)] ?? null) : null,
-          NeedToOrderQty: needToOrderQty,
-          TakeNowQty: isFromInquiry ? 0 : Math.max(0, line.Qty - needToOrderQty),
-        }
-      }),
-    )
-  }, [batteries, approvedDiscountByBatteryId, isFromInquiry])
+          return {
+            ...line,
+            BatteryID: batteryId,
+            Price: sellingPrice,
+            MRP_WithVAT: mrpWithVat,
+            MaxDiscount: maxDiscount,
+            ApprovedInquiryDiscount:
+              batteryId !== "" ? (approvedDiscountByBatteryId[Number(batteryId)] ?? null) : null,
+            NeedToOrderQty: needToOrderQty,
+            TakeNowQty: isFromInquiry ? 0 : Math.max(0, line.Qty - needToOrderQty),
+          }
+        }),
+      )
+    }
+
+    if (batteryId === "") {
+      apply(null)
+      return
+    }
+
+    const local = batteries.find((battery) => battery.Id === batteryId) ?? null
+    if (local) {
+      apply(local)
+      return
+    }
+
+    void (async () => {
+      const record = await ensureBatteryInState(Number(batteryId))
+      if (record) apply(record)
+    })()
+  }, [batteries, approvedDiscountByBatteryId, isFromInquiry, ensureBatteryInState])
 
   const onChangeLineQty = useCallback((rowId: number, value: number) => {
     setLines((prev) =>
@@ -593,102 +709,126 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
   }, [])
 
   const selectTyreForOrder = useCallback((tyreId: number) => {
-    const selectedTyre = tyres.find((tyre) => tyre.Id === tyreId) ?? null
-    const sellingPrice = Number(selectedTyre?.ActualSellingPrice ?? 0) || 0
-    const mrpWithVat = Number((selectedTyre as any)?.MRP_WithVAT ?? 0) || 0
-    const maxDiscount =
-      selectedTyre?.DiscountOffered !== null && selectedTyre?.DiscountOffered !== undefined
-        ? Number(selectedTyre.DiscountOffered)
-        : null
-    const approvedInquiryDiscount = approvedDiscountByTyreId[tyreId] ?? null
-    const availableQty = getAvailableQuantity(selectedTyre)
+    const apply = (selectedTyre: TyreRecord | null) => {
+      const sellingPrice = Number(selectedTyre?.ActualSellingPrice ?? 0) || 0
+      const mrpWithVat = Number((selectedTyre as any)?.MRP_WithVAT ?? 0) || 0
+      const maxDiscount =
+        selectedTyre?.DiscountOffered !== null && selectedTyre?.DiscountOffered !== undefined
+          ? Number(selectedTyre.DiscountOffered)
+          : null
+      const approvedInquiryDiscount = approvedDiscountByTyreId[tyreId] ?? null
+      const availableQty = getAvailableQuantity(selectedTyre)
 
-    setLines((prev) => {
-      const firstEmpty = prev.findIndex((line) => line.TyreID === "")
+      setLines((prev) => {
+        const firstEmpty = prev.findIndex((line) => line.TyreID === "")
 
-      if (firstEmpty >= 0) {
-        return prev.map((line, index) => {
-          if (index !== firstEmpty) return line
+        if (firstEmpty >= 0) {
+          return prev.map((line, index) => {
+            if (index !== firstEmpty) return line
 
-          const needToOrderQty = calculateNeedToOrderQty(line.Qty, availableQty)
+            const needToOrderQty = calculateNeedToOrderQty(line.Qty, availableQty)
 
-          return {
-            ...line,
-            TyreID: tyreId,
+            return {
+              ...line,
+              TyreID: tyreId,
+              Price: sellingPrice,
+              MRP_WithVAT: mrpWithVat,
+              MaxDiscount: maxDiscount,
+              ApprovedInquiryDiscount: approvedInquiryDiscount,
+              NeedToOrderQty: needToOrderQty,
+              TakeNowQty: isFromInquiry ? 0 : Math.max(0, line.Qty - needToOrderQty),
+            }
+          })
+        }
+
+        const needToOrderQty = calculateNeedToOrderQty(1, availableQty)
+        return [
+          ...prev,
+          {
+            ...createEmptyLine("tyre", tyreId),
             Price: sellingPrice,
             MRP_WithVAT: mrpWithVat,
             MaxDiscount: maxDiscount,
             ApprovedInquiryDiscount: approvedInquiryDiscount,
             NeedToOrderQty: needToOrderQty,
-            TakeNowQty: isFromInquiry ? 0 : Math.max(0, line.Qty - needToOrderQty),
-          }
-        })
-      }
+            TakeNowQty: isFromInquiry ? 0 : Math.max(0, 1 - needToOrderQty),
+          },
+        ]
+      })
+    }
 
-      const needToOrderQty = calculateNeedToOrderQty(1, availableQty)
-      return [
-        ...prev,
-        {
-          ...createEmptyLine("tyre", tyreId),
-          Price: sellingPrice,
-          MRP_WithVAT: mrpWithVat,
-          MaxDiscount: maxDiscount,
-          ApprovedInquiryDiscount: approvedInquiryDiscount,
-          NeedToOrderQty: needToOrderQty,
-          TakeNowQty: isFromInquiry ? 0 : Math.max(0, 1 - needToOrderQty),
-        },
-      ]
-    })
-  }, [tyres, approvedDiscountByTyreId, isFromInquiry])
+    const local = tyres.find((tyre) => tyre.Id === tyreId) ?? null
+    if (local) {
+      apply(local)
+      return
+    }
+
+    void (async () => {
+      const record = await ensureTyreInState(tyreId)
+      if (record) apply(record)
+    })()
+  }, [tyres, approvedDiscountByTyreId, isFromInquiry, ensureTyreInState])
 
   const selectBatteryForOrder = useCallback((batteryId: number) => {
-    const selectedBattery = batteries.find((battery) => battery.Id === batteryId) ?? null
-    const sellingPrice = Number(selectedBattery?.ActualSellingPrice ?? 0) || 0
-    const mrpWithVat = Number((selectedBattery as any)?.MRP_WithVAT ?? 0) || 0
-    const maxDiscount =
-      selectedBattery?.DiscountOffered !== null && selectedBattery?.DiscountOffered !== undefined
-        ? Number(selectedBattery.DiscountOffered)
-        : null
-    const approvedInquiryDiscount = approvedDiscountByBatteryId[batteryId] ?? null
-    const availableQty = getAvailableQuantity(selectedBattery)
+    const apply = (selectedBattery: BatteryRecord | null) => {
+      const sellingPrice = Number(selectedBattery?.ActualSellingPrice ?? 0) || 0
+      const mrpWithVat = Number((selectedBattery as any)?.MRP_WithVAT ?? 0) || 0
+      const maxDiscount =
+        selectedBattery?.DiscountOffered !== null && selectedBattery?.DiscountOffered !== undefined
+          ? Number(selectedBattery.DiscountOffered)
+          : null
+      const approvedInquiryDiscount = approvedDiscountByBatteryId[batteryId] ?? null
+      const availableQty = getAvailableQuantity(selectedBattery)
 
-    setLines((prev) => {
-      const firstEmpty = prev.findIndex((line) => !line.BatteryID)
+      setLines((prev) => {
+        const firstEmpty = prev.findIndex((line) => !line.BatteryID)
 
-      if (firstEmpty >= 0) {
-        return prev.map((line, index) => {
-          if (index !== firstEmpty) return line
+        if (firstEmpty >= 0) {
+          return prev.map((line, index) => {
+            if (index !== firstEmpty) return line
 
-          const needToOrderQty = calculateNeedToOrderQty(line.Qty, availableQty)
+            const needToOrderQty = calculateNeedToOrderQty(line.Qty, availableQty)
 
-          return {
-            ...line,
-            BatteryID: batteryId,
+            return {
+              ...line,
+              BatteryID: batteryId,
+              Price: sellingPrice,
+              MRP_WithVAT: mrpWithVat,
+              MaxDiscount: maxDiscount,
+              ApprovedInquiryDiscount: approvedInquiryDiscount,
+              NeedToOrderQty: needToOrderQty,
+              TakeNowQty: isFromInquiry ? 0 : Math.max(0, line.Qty - needToOrderQty),
+            }
+          })
+        }
+
+        const needToOrderQty = calculateNeedToOrderQty(1, availableQty)
+        return [
+          ...prev,
+          {
+            ...createEmptyLine("battery", batteryId),
             Price: sellingPrice,
             MRP_WithVAT: mrpWithVat,
             MaxDiscount: maxDiscount,
             ApprovedInquiryDiscount: approvedInquiryDiscount,
             NeedToOrderQty: needToOrderQty,
-            TakeNowQty: isFromInquiry ? 0 : Math.max(0, line.Qty - needToOrderQty),
-          }
-        })
-      }
+            TakeNowQty: isFromInquiry ? 0 : Math.max(0, 1 - needToOrderQty),
+          },
+        ]
+      })
+    }
 
-      const needToOrderQty = calculateNeedToOrderQty(1, availableQty)
-      return [
-        ...prev,
-        {
-          ...createEmptyLine("battery", batteryId),
-          Price: sellingPrice,
-          MRP_WithVAT: mrpWithVat,
-          MaxDiscount: maxDiscount,
-          ApprovedInquiryDiscount: approvedInquiryDiscount,
-          NeedToOrderQty: needToOrderQty,
-          TakeNowQty: isFromInquiry ? 0 : Math.max(0, 1 - needToOrderQty),
-        },
-      ]
-    })
-  }, [batteries, approvedDiscountByBatteryId, isFromInquiry])
+    const local = batteries.find((battery) => battery.Id === batteryId) ?? null
+    if (local) {
+      apply(local)
+      return
+    }
+
+    void (async () => {
+      const record = await ensureBatteryInState(batteryId)
+      if (record) apply(record)
+    })()
+  }, [batteries, approvedDiscountByBatteryId, isFromInquiry, ensureBatteryInState])
 
   const totalAmount = useMemo(() => {
     return lines.reduce((sum, line) => sum + calculateLineTotal(line), 0)
@@ -871,8 +1011,12 @@ export function useSalesOrderForm(options?: UseSalesOrderFormOptions) {
     customers,
     customerTotalCount,
     searchCustomers: runCustomerSearch,
+    searchTyres: runTyreSearch,
+    searchBatteries: runBatterySearch,
     tyres,
+    tyreTotalCount,
     batteries,
+    batteryTotalCount,
     initializing,
     loadingCustomers,
     loadingTyres,

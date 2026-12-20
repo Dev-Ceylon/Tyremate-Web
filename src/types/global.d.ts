@@ -580,6 +580,7 @@ declare global {
         suggest: (field: string, query: string) => Promise<string[]>
         getTyres: () => Promise<TyreRecord[]>
         getTyresWithAvailableQuantity: () => Promise<TyreRecord[]>
+        searchTyresWithAvailableQuantity: (params?: { searchTerm?: string; limit?: number; offset?: number }) => Promise<{ items: TyreRecord[]; totalCount: number }>
         getLowStockCount: () => Promise<CountRecord>
         getTyreById: (tyreId: number) => Promise<TyreRecord>
         getTyreByIdWithAvailableQuantity: (tyreId: number) => Promise<TyreRecord>
@@ -597,6 +598,7 @@ declare global {
         suggest: (field: string, query: string) => Promise<string[]>
         getBatteries: () => Promise<BatteryRecord[]>
         getBatteriesWithAvailableQuantity: () => Promise<BatteryRecord[]>
+        searchBatteriesWithAvailableQuantity: (params?: { searchTerm?: string; limit?: number; offset?: number }) => Promise<{ items: BatteryRecord[]; totalCount: number }>
         getLowStockCount: () => Promise<CountRecord>
         getBatteryById: (batteryId: number) => Promise<BatteryRecord>
         getBatteryByIdWithAvailableQuantity: (batteryId: number) => Promise<BatteryRecord>

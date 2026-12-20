@@ -46,8 +46,24 @@ export const salesOrderService = {
     return salesOrderClient.getTyres()
   },
 
+  searchTyres(params?: { searchTerm?: string; limit?: number; offset?: number }) {
+    return salesOrderClient.searchTyres(params)
+  },
+
+  getTyreById(tyreId: number): Promise<TyreRecord> {
+    return salesOrderClient.getTyreById(tyreId)
+  },
+
   getBatteries(): Promise<BatteryRecord[]> {
     return salesOrderClient.getBatteries()
+  },
+
+  searchBatteries(params?: { searchTerm?: string; limit?: number; offset?: number }) {
+    return salesOrderClient.searchBatteries(params)
+  },
+
+  getBatteryById(batteryId: number) {
+    return salesOrderClient.getBatteryById(batteryId)
   },
 
   getSOs(category?: string): Promise<SoDetailedRecord[]> {

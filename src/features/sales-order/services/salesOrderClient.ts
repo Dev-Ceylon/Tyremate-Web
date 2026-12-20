@@ -45,12 +45,34 @@ export const salesOrderClient = {
     return window.api.tyres.getTyresWithAvailableQuantity()
   },
 
+  searchTyres(params?: { searchTerm?: string; limit?: number; offset?: number }): Promise<{ items: TyreRecord[]; totalCount: number }> {
+    return window.api.tyres.searchTyresWithAvailableQuantity(params)
+  },
+
+  getTyreById(tyreId: number): Promise<TyreRecord> {
+    return window.api.tyres.getTyreByIdWithAvailableQuantity(tyreId)
+  },
+
   getBatteries(): Promise<BatteryRecord[]> {
     return window.api.batteries?.getBatteriesWithAvailableQuantity
       ? window.api.batteries.getBatteriesWithAvailableQuantity()
       : window.api.batteries?.getBatteries
         ? window.api.batteries.getBatteries()
         : Promise.resolve([])
+  },
+
+  searchBatteries(params?: { searchTerm?: string; limit?: number; offset?: number }): Promise<{ items: BatteryRecord[]; totalCount: number }> {
+    if (window.api.batteries?.searchBatteriesWithAvailableQuantity) {
+      return window.api.batteries.searchBatteriesWithAvailableQuantity(params)
+    }
+    return Promise.resolve({ items: [], totalCount: 0 })
+  },
+
+  getBatteryById(batteryId: number): Promise<BatteryRecord | null> {
+    if (window.api.batteries?.getBatteryByIdWithAvailableQuantity) {
+      return window.api.batteries.getBatteryByIdWithAvailableQuantity(batteryId)
+    }
+    return Promise.resolve(null)
   },
 
   getSOs(category?: string): Promise<SoDetailedRecord[]> {

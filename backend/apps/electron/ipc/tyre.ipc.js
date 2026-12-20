@@ -9,6 +9,10 @@ registerIpcHandler("tyres:getByIdWithAvailableQuantity", {}, (_event, tyreId) =>
 
 registerIpcHandler("tyres:getAllWithAvailableQuantity", {}, () => tyreService.getTyresWithAvailableQuantity())
 
+registerIpcHandler("tyres:searchWithAvailableQuantity", {}, (_event, params) =>
+  tyreService.searchTyresWithAvailableQuantity(params || {})
+)
+
 registerIpcHandler("tyres:getLowStockCount", {}, () => tyreService.getLowStockCount())
 
 registerServiceHandler("tyres:create", { permission: "inventory.manage" }, tyreService, "createTyre")

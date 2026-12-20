@@ -45,7 +45,9 @@ type SalesOrderFormProps = {
     customers: CustomerRecord[]
     customerTotalCount?: number
     tyres: TyreRecord[]
+    tyreTotalCount?: number
     batteries?: BatteryRecord[]
+    batteryTotalCount?: number
     initializing?: boolean
     loadingCustomers?: boolean
     loadingTyres?: boolean
@@ -66,6 +68,8 @@ type SalesOrderFormProps = {
     onChangeCustomerMode: (mode: "registered" | "walkin") => void
     onChangeCustomer: (value: number | "") => void
     onSearchCustomers?: (term: string) => void
+    onSearchTyres?: (term: string) => void
+    onSearchBatteries?: (term: string) => void
     onChangeWalkinCustomer: (patch: Partial<WalkinCustomerForm>) => void
     onChangeCreditOverride?: (next: CreditOverridePayload) => void
     onOpenCreateCustomer: () => void
@@ -371,6 +375,8 @@ export function SalesOrderForm(props: SalesOrderFormProps) {
                       batteries={state.batteries ?? []}
                       value={selectedValue}
                       onChange={(value) => handleItemChange(line.RowId, value)}
+                      onSearchChange={isBattery ? actions.onSearchBatteries : actions.onSearchTyres}
+                      totalCount={isBattery ? state.batteryTotalCount : state.tyreTotalCount}
                       disabled={state.submitting || isItemLoading}
                       loading={isItemLoading}
                       required

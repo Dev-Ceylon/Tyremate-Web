@@ -68,6 +68,61 @@ exports.getAllTyres = () => {
     }))
 }
 
+const normalizeSearchLimit = (value, fallback = 50, max = 100) => {
+  const parsed = Number(value)
+  if (!Number.isInteger(parsed) || parsed <= 0) return fallback
+  return Math.min(parsed, max)
+}
+
+const normalizeSearchOffset = (value) => {
+  const parsed = Number(value)
+  if (!Number.isInteger(parsed) || parsed < 0) return 0
+  return parsed
+}
+
+const buildTyreSearchWhere = (searchTerm) => {
+  const tokens = String(searchTerm || "")
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+
+  if (tokens.length === 0) {
+    return { whereSql: "", params: [] }
+  }
+
+  const clauses = tokens.map(
+    () => `(
+      LOWER(COALESCE(t.Brand, '')) LIKE ?
+      OR LOWER(COALESCE(t.Size, '')) LIKE ?
+      OR LOWER(COALESCE(t.Pattern, '')) LIKE ?
+      OR LOWER(COALESCE(t.LL_SR, '')) LIKE ?
+      OR LOWER(COALESCE(t.PR, '')) LIKE ?
+      OR LOWER(COALESCE(t.SideWall, '')) LIKE ?
+      OR LOWER(COALESCE(t.DOT, '')) LIKE ?
+      OR CAST(t.Id AS TEXT) LIKE ?
+      OR EXISTS (
+        SELECT 1
+        FROM TyreSupplier ts2
+        INNER JOIN SupplierM s2 ON s2.SupplierID = ts2.SupplierID
+        WHERE ts2.TyreId = t.Id
+          AND (
+            LOWER(COALESCE(s2.Name, '')) LIKE ?
+            OR LOWER(COALESCE(s2.SupplierCode, '')) LIKE ?
+          )
+      )
+    )`,
+  )
+
+  const params = []
+  for (const token of tokens) {
+    const like = `%${token}%`
+    params.push(like, like, like, like, like, like, like, like, like, like)
+  }
+
+  return { whereSql: `WHERE ${clauses.join(" AND ")}`, params }
+}
+
 exports.getAllTyresWithAvailableQuantity = () => {
   return db
     .prepare(`
@@ -125,6 +180,79 @@ exports.getAllTyresWithAvailableQuantity = () => {
     }))
 }
 
+
+
+exports.searchTyresWithAvailableQuantity = ({ searchTerm = "", limit = 50, offset = 0 } = {}) => {
+  const safeLimit = normalizeSearchLimit(limit, 50, 100)
+  const safeOffset = normalizeSearchOffset(offset)
+  const { whereSql, params } = buildTyreSearchWhere(searchTerm)
+
+  const totalCountRow = db
+    .prepare(`SELECT COUNT(*) AS totalCount FROM TyreM t ${whereSql}`)
+    .get(...params)
+
+  const items = db
+    .prepare(`
+      SELECT
+        t.Id,
+        t.Brand,
+        t.Size,
+        t.Pattern,
+        t.LL_SR,
+        t.PR,
+        t.SideWall,
+        t.DOT,
+        t.PriceValidityFrom,
+        t.PriceValidityTo,
+        t.PurchasedPrice,
+        t.DAGCost,
+        t.DiscountOffered,
+        t.DiscountAmount,
+        t.MRP_WithoutVAT,
+        t.MRP_WithVAT,
+        t.ActualSellingPrice,
+        COALESCE(stock.AvailableQuantity, 0) AS AvailableQuantity,
+        GROUP_CONCAT(DISTINCT s.SupplierCode) AS SupplierCodes,
+        GROUP_CONCAT(DISTINCT s.Name) AS SupplierNames
+      FROM TyreM t
+      LEFT JOIN (
+        ${AVAILABLE_STOCK_SQL}
+      ) stock ON stock.TyreId = t.Id
+      LEFT JOIN TyreSupplier ts ON ts.TyreId = t.Id
+      LEFT JOIN SupplierM s ON s.SupplierID = ts.SupplierID
+      ${whereSql}
+      GROUP BY
+        t.Id,
+        t.Brand,
+        t.Size,
+        t.Pattern,
+        t.LL_SR,
+        t.PR,
+        t.SideWall,
+        t.DOT,
+        t.PriceValidityFrom,
+        t.PriceValidityTo,
+        t.PurchasedPrice,
+        t.DAGCost,
+        t.DiscountOffered,
+        t.DiscountAmount,
+        t.MRP_WithoutVAT,
+        t.MRP_WithVAT,
+        t.ActualSellingPrice
+      ORDER BY t.Id DESC
+      LIMIT ? OFFSET ?
+    `)
+    .all(...params, safeLimit, safeOffset)
+    .map((tyre) => ({
+      ...tyre,
+      SupplierIDs: tyreSupplierRepo.getSupplierIdsByTyreId(tyre.Id),
+    }))
+
+  return {
+    items,
+    totalCount: Number(totalCountRow?.totalCount ?? 0),
+  }
+}
 exports.getTyreById = (tyreId) => {
   const tyre = db
     .prepare(`

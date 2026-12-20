@@ -171,6 +171,10 @@ exports.getTyresWithAvailableQuantity = () => {
   return tyreRepo.getAllTyresWithAvailableQuantity()
 }
 
+exports.searchTyresWithAvailableQuantity = (params = {}) => {
+  return tyreRepo.searchTyresWithAvailableQuantity(params)
+}
+
 exports.getLowStockCount = () => {
   return tyreRepo.getLowStockCount(LOW_STOCK_THRESHOLD)
 }

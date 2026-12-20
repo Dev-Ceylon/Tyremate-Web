@@ -25,6 +25,8 @@ type Props = {
   batteries: BatteryRecord[]
   value: number | ""
   onChange: (value: number | "") => void
+  onSearchChange?: (term: string) => void
+  totalCount?: number
   disabled?: boolean
   loading?: boolean
   required?: boolean
@@ -126,6 +128,8 @@ export function ProductSearchSelect({
   batteries,
   value,
   onChange,
+  onSearchChange,
+  totalCount,
   disabled = false,
   loading = false,
   required = false,
@@ -141,6 +145,7 @@ export function ProductSearchSelect({
   const [query, setQuery] = useState("")
   const [activeIndex, setActiveIndex] = useState(0)
   const [menuStyle, setMenuStyle] = useState<CSSProperties | null>(null)
+  const debounceRef = useRef<number | null>(null)
 
   const isBattery = category === "battery"
   const options = useMemo(
@@ -155,6 +160,7 @@ export function ProductSearchSelect({
 
   const normalizedQuery = query.trim().toLowerCase()
   const filtered = useMemo(() => {
+    if (onSearchChange) return options
     if (!normalizedQuery) return options
     const tokens = normalizedQuery.split(/\s+/).filter(Boolean)
 
@@ -177,11 +183,13 @@ export function ProductSearchSelect({
         a.option.id - b.option.id,
     )
     return scored.map((entry) => entry.option)
-  }, [normalizedQuery, options])
+  }, [normalizedQuery, onSearchChange, options])
 
   const visible = useMemo(() => filtered.slice(0, 100), [filtered])
+  const resultTotal = onSearchChange ? (totalCount ?? filtered.length) : filtered.length
 
   const closeMenu = useCallback(() => {
+    if (debounceRef.current) window.clearTimeout(debounceRef.current)
     setOpen(false)
     setQuery("")
     setActiveIndex(0)
@@ -192,6 +200,12 @@ export function ProductSearchSelect({
     setQuery("")
     setActiveIndex(0)
   }, [category, value])
+
+  useEffect(() => {
+    return () => {
+      if (debounceRef.current) window.clearTimeout(debounceRef.current)
+    }
+  }, [])
 
   useEffect(() => {
     if (disabled || loading) closeMenu()
@@ -270,6 +284,12 @@ export function ProductSearchSelect({
     setQuery(next)
     setActiveIndex(0)
     if (next === "" && value !== "") onChange("")
+    if (onSearchChange) {
+      if (debounceRef.current) window.clearTimeout(debounceRef.current)
+      debounceRef.current = window.setTimeout(() => {
+        onSearchChange(next.trim())
+      }, 250)
+    }
   }
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {

@@ -16,6 +16,10 @@ registerIpcHandler("batteries:getAllWithAvailableQuantity", {}, () =>
   batteryService.getBatteriesWithAvailableQuantity()
 )
 
+registerIpcHandler("batteries:searchWithAvailableQuantity", {}, (_event, params) =>
+  batteryService.searchBatteriesWithAvailableQuantity(params || {})
+)
+
 registerIpcHandler("batteries:getLowStockCount", {}, () =>
   batteryService.getLowStockCount()
 )

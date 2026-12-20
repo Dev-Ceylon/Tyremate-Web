@@ -143,6 +143,10 @@ exports.getBatteriesWithAvailableQuantity = () => {
   return batteryRepo.getAllBatteriesWithAvailableQuantity()
 }
 
+exports.searchBatteriesWithAvailableQuantity = (params = {}) => {
+  return batteryRepo.searchBatteriesWithAvailableQuantity(params)
+}
+
 exports.getLowStockCount = () => {
   return batteryRepo.getLowStockCount(LOW_STOCK_THRESHOLD)
 }
