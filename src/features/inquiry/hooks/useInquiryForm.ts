@@ -84,7 +84,9 @@ export function useInquiryForm(options?: UseInquiryFormOptions) {
   const [customers, setCustomers] = useState<CustomerRecord[]>([])
   const [customerTotalCount, setCustomerTotalCount] = useState(0)
   const [tyres, setTyres] = useState<TyreRecord[]>([])
+  const [tyreTotalCount, setTyreTotalCount] = useState(0)
   const [batteries, setBatteries] = useState<BatteryRecord[]>([])
+  const [batteryTotalCount, setBatteryTotalCount] = useState(0)
   const [initializing, setInitializing] = useState(true)
   const [loadingCustomers, setLoadingCustomers] = useState(false)
   const [loadingTyres, setLoadingTyres] = useState(false)
@@ -92,6 +94,10 @@ export function useInquiryForm(options?: UseInquiryFormOptions) {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const customerSearchSeqRef = useRef(0)
+  const tyreSearchSeqRef = useRef(0)
+  const batterySearchSeqRef = useRef(0)
+  const tyreCacheRef = useRef<Map<number, TyreRecord>>(new Map())
+  const batteryCacheRef = useRef<Map<number, BatteryRecord>>(new Map())
 
   const runCustomerSearch = useCallback(
     async (searchTerm = "") => {
@@ -117,6 +123,56 @@ export function useInquiryForm(options?: UseInquiryFormOptions) {
     [onError],
   )
 
+  const runTyreSearch = useCallback(
+    async (searchTerm = "") => {
+      const seq = ++tyreSearchSeqRef.current
+      try {
+        const result = await salesOrderService.searchTyres({
+          searchTerm,
+          limit: CUSTOMER_SEARCH_LIMIT,
+          offset: 0,
+        })
+        result.items.forEach((t) => tyreCacheRef.current.set(t.Id, t))
+        if (seq !== tyreSearchSeqRef.current) return result.items
+        setTyres(result.items)
+        setTyreTotalCount(result.totalCount)
+        return result.items
+      } catch (err) {
+        if (seq !== tyreSearchSeqRef.current) return []
+        const msg = err instanceof Error ? err.message : "Failed to load tyres"
+        setError(msg)
+        onError?.(msg)
+        return []
+      }
+    },
+    [onError],
+  )
+
+  const runBatterySearch = useCallback(
+    async (searchTerm = "") => {
+      const seq = ++batterySearchSeqRef.current
+      try {
+        const result = await salesOrderService.searchBatteries({
+          searchTerm,
+          limit: CUSTOMER_SEARCH_LIMIT,
+          offset: 0,
+        })
+        result.items.forEach((b) => batteryCacheRef.current.set(b.Id, b))
+        if (seq !== batterySearchSeqRef.current) return result.items
+        setBatteries(result.items)
+        setBatteryTotalCount(result.totalCount)
+        return result.items
+      } catch (err) {
+        if (seq !== batterySearchSeqRef.current) return []
+        const msg = err instanceof Error ? err.message : "Failed to load batteries"
+        setError(msg)
+        onError?.(msg)
+        return []
+      }
+    },
+    [onError],
+  )
+
   const loadOptions = useCallback(async () => {
     setInitializing(true)
     setLoadingCustomers(true)
@@ -124,13 +180,11 @@ export function useInquiryForm(options?: UseInquiryFormOptions) {
     setLoadingBatteries(true)
     setError(null)
     try {
-      const [, tyreRows, batteryRows] = await Promise.all([
+      await Promise.all([
         runCustomerSearch(""),
-        salesOrderService.getTyres(),
-        salesOrderService.getBatteries ? salesOrderService.getBatteries() : Promise.resolve([]),
+        runTyreSearch(""),
+        runBatterySearch(""),
       ])
-      setTyres(tyreRows || [])
-      setBatteries(batteryRows || [])
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Failed to load options"
       setError(msg)
@@ -141,7 +195,7 @@ export function useInquiryForm(options?: UseInquiryFormOptions) {
       setLoadingTyres(false)
       setLoadingBatteries(false)
     }
-  }, [onError, runCustomerSearch])
+  }, [onError, runCustomerSearch, runTyreSearch, runBatterySearch])
 
   useEffect(() => {
     void loadOptions()
@@ -169,7 +223,10 @@ export function useInquiryForm(options?: UseInquiryFormOptions) {
   }, [])
 
   const setLineTyre = useCallback((rowId: number, tyreId: number | "") => {
-    const selectedTyre = tyreId === "" ? null : tyres.find((t) => t.Id === tyreId) ?? null
+    const selectedTyre =
+      tyreId === ""
+        ? null
+        : tyres.find((t) => t.Id === tyreId) ?? tyreCacheRef.current.get(Number(tyreId)) ?? null
     const sellingPrice = Number(selectedTyre?.ActualSellingPrice ?? 0) || 0
     const mrpWithVat = Number(selectedTyre?.MRP_WithVAT ?? 0) || 0
     const maxDiscount =
@@ -194,7 +251,10 @@ export function useInquiryForm(options?: UseInquiryFormOptions) {
   }, [tyres])
 
   const setLineBattery = useCallback((rowId: number, batteryId: number | "") => {
-    const selectedBattery = batteryId === "" ? null : batteries.find((b) => b.Id === batteryId) ?? null
+    const selectedBattery =
+      batteryId === ""
+        ? null
+        : batteries.find((b) => b.Id === batteryId) ?? batteryCacheRef.current.get(Number(batteryId)) ?? null
     const sellingPrice = Number(selectedBattery?.ActualSellingPrice ?? selectedBattery?.MRP_WithoutVAT ?? 0) || 0
     const mrpWithVat = Number(selectedBattery?.MRP_WithVAT ?? 0) || 0
     const maxDiscount =
@@ -297,12 +357,16 @@ export function useInquiryForm(options?: UseInquiryFormOptions) {
 
       let itemLabel = `Line ${index + 1}`
       if (isBattery && line.BatteryID) {
-        const battery = batteries.find((b) => b.Id === Number(line.BatteryID))
+        const battery =
+          batteries.find((b) => b.Id === Number(line.BatteryID)) ??
+          batteryCacheRef.current.get(Number(line.BatteryID))
         if (battery) {
           itemLabel = `${battery.Brand || "NA"} ${battery.Model || "NA"}`
         }
       } else if (!isBattery && line.TyreID) {
-        const tyre = tyres.find((t) => t.Id === Number(line.TyreID))
+        const tyre =
+          tyres.find((t) => t.Id === Number(line.TyreID)) ??
+          tyreCacheRef.current.get(Number(line.TyreID))
         if (tyre) {
           itemLabel = `${tyre.Brand || "NA"} / ${tyre.Size || "NA"}`
         }
@@ -395,21 +459,31 @@ export function useInquiryForm(options?: UseInquiryFormOptions) {
     }
   }
 
-  const reloadTyres = async () => {
+  const reloadTyres = async (createdTyre?: TyreRecord) => {
     setLoadingTyres(true)
     try {
-      const rows = await salesOrderService.getTyres()
-      setTyres(rows || [])
+      const rows = await runTyreSearch("")
+      if (createdTyre) {
+        tyreCacheRef.current.set(createdTyre.Id, createdTyre)
+        if (!rows.some((r) => r.Id === createdTyre.Id)) {
+          setTyres((prev) => (prev.some((r) => r.Id === createdTyre.Id) ? prev : [createdTyre, ...prev]))
+        }
+      }
     } finally {
       setLoadingTyres(false)
     }
   }
 
-  const reloadBatteries = async () => {
+  const reloadBatteries = async (createdBattery?: BatteryRecord) => {
     setLoadingBatteries(true)
     try {
-      const rows = await salesOrderService.getBatteries()
-      setBatteries(rows || [])
+      const rows = await runBatterySearch("")
+      if (createdBattery) {
+        batteryCacheRef.current.set(createdBattery.Id, createdBattery)
+        if (!rows.some((r) => r.Id === createdBattery.Id)) {
+          setBatteries((prev) => (prev.some((r) => r.Id === createdBattery.Id) ? prev : [createdBattery, ...prev]))
+        }
+      }
     } finally {
       setLoadingBatteries(false)
     }
@@ -422,7 +496,11 @@ export function useInquiryForm(options?: UseInquiryFormOptions) {
     customerTotalCount,
     searchCustomers: runCustomerSearch,
     tyres,
+    tyreTotalCount,
+    searchTyres: runTyreSearch,
     batteries,
+    batteryTotalCount,
+    searchBatteries: runBatterySearch,
     initializing,
     loadingCustomers,
     loadingTyres,
@@ -450,7 +528,8 @@ export function useInquiryForm(options?: UseInquiryFormOptions) {
       if (firstEmpty >= 0) {
         setLineTyre(lines[firstEmpty].RowId, tyreId)
       } else {
-        const selectedTyre = tyres.find((t) => t.Id === tyreId) ?? null
+        const selectedTyre =
+          tyres.find((t) => t.Id === tyreId) ?? tyreCacheRef.current.get(Number(tyreId)) ?? null
         const sellingPrice = Number(selectedTyre?.ActualSellingPrice ?? 0) || 0
         const mrpWithVat = Number(selectedTyre?.MRP_WithVAT ?? 0) || 0
         const maxDiscount =
@@ -473,7 +552,8 @@ export function useInquiryForm(options?: UseInquiryFormOptions) {
       if (firstEmpty >= 0) {
         setLineBattery(lines[firstEmpty].RowId, batteryId)
       } else {
-        const selectedBattery = batteries.find((b) => b.Id === batteryId) ?? null
+        const selectedBattery =
+          batteries.find((b) => b.Id === batteryId) ?? batteryCacheRef.current.get(Number(batteryId)) ?? null
         const sellingPrice = Number(selectedBattery?.ActualSellingPrice ?? selectedBattery?.MRP_WithoutVAT ?? 0) || 0
         const mrpWithVat = Number(selectedBattery?.MRP_WithVAT ?? 0) || 0
         const maxDiscount =

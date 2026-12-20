@@ -64,7 +64,11 @@ export default function InquiryCreatePage() {
     customerTotalCount,
     searchCustomers,
     tyres,
+    tyreTotalCount,
+    searchTyres,
     batteries,
+    batteryTotalCount,
+    searchBatteries,
     initializing,
     loadingCustomers,
     loadingTyres,
@@ -92,6 +96,34 @@ export default function InquiryCreatePage() {
     handleSubmit,
   } = useInquiryForm({ onSuccess: handleSuccess, onError: handleError, initialCategory })
 
+  const handleCloseCustomerDialog = useCallback(() => setIsCreateCustomerOpen(false), [])
+  const handleCloseTyreDialog = useCallback(() => setIsCreateTyreOpen(false), [])
+  const handleCloseBatteryDialog = useCallback(() => setIsCreateBatteryOpen(false), [])
+
+  const handleCustomerCreated = useCallback(
+    async (customer: CustomerRecord) => {
+      await reloadCustomers(customer)
+      selectCustomer(customer.CustomerID)
+    },
+    [reloadCustomers, selectCustomer],
+  )
+
+  const handleTyreCreated = useCallback(
+    async (tyre: TyreRecord) => {
+      await reloadTyres(tyre)
+      selectTyreForInquiry(tyre.Id)
+    },
+    [reloadTyres, selectTyreForInquiry],
+  )
+
+  const handleBatteryCreated = useCallback(
+    async (battery: BatteryRecord) => {
+      await reloadBatteries(battery)
+      selectBatteryForInquiry(battery.Id)
+    },
+    [reloadBatteries, selectBatteryForInquiry],
+  )
+
   return (
     <main className="app-shell">
       <section className="page-header panel">
@@ -113,7 +145,9 @@ export default function InquiryCreatePage() {
             customers,
             customerTotalCount,
             tyres,
+            tyreTotalCount,
             batteries,
+            batteryTotalCount,
             initializing,
             loadingCustomers,
             loadingTyres,
@@ -138,6 +172,8 @@ export default function InquiryCreatePage() {
             onRemoveLine: removeLine,
             onChangeLineTyre: setLineTyre,
             onChangeLineBattery: setLineBattery,
+            onSearchTyres: searchTyres,
+            onSearchBatteries: searchBatteries,
             onChangeLinePrice: (id, v) => updateLine(id, "Price", v),
             onChangeLineDiscount: (id, v) => updateLine(id, "Discount", v),
             onChangeLineQty: (id, v) => updateLine(id, "Qty", v),
@@ -150,29 +186,20 @@ export default function InquiryCreatePage() {
       <PermissionGate permission="customers.manage">
         <CreateCustomerDialog
           isOpen={isCreateCustomerOpen}
-          onClose={() => setIsCreateCustomerOpen(false)}
-          onCreated={async (c: CustomerRecord) => {
-            await reloadCustomers(c)
-            selectCustomer(c.CustomerID)
-          }}
+          onClose={handleCloseCustomerDialog}
+          onCreated={handleCustomerCreated}
         />
       </PermissionGate>
       <PermissionGate permission="inventory.manage">
         <CreateTyreDialog
           isOpen={isCreateTyreOpen}
-          onClose={() => setIsCreateTyreOpen(false)}
-          onCreated={async (t: TyreRecord) => {
-            await reloadTyres()
-            selectTyreForInquiry(t.Id)
-          }}
+          onClose={handleCloseTyreDialog}
+          onCreated={handleTyreCreated}
         />
         <CreateBatteryDialog
           isOpen={isCreateBatteryOpen}
-          onClose={() => setIsCreateBatteryOpen(false)}
-          onCreated={async (b: BatteryRecord) => {
-            await reloadBatteries()
-            selectBatteryForInquiry(b.Id)
-          }}
+          onClose={handleCloseBatteryDialog}
+          onCreated={handleBatteryCreated}
         />
       </PermissionGate>
     </main>

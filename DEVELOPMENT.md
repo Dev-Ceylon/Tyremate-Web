@@ -75,6 +75,7 @@ Browser constraints are handled explicitly in `next.config.mjs` (`electron` alia
 4. **Error/permission consistency.** Route IPC failures through the existing middleware/error mapping patterns. Preserve auth/permission checks and existing user-visible validation messages unless the change explicitly requires them.
 5. **Performance discipline.** Avoid loading unbounded datasets into UI or memory when a capped/paginated/search endpoint is feasible. For large selectors/lists, prefer server-side caps, pagination, or bounded rendering over full-DOM rendering.
 6. **No speculative refactors.** Keep changes scoped to the task. Do not rewrite unrelated modules, rename stable contracts, or “modernize” working CommonJS backend code without a concrete need.
+7. **Extract JSX event handlers into named methods.** Do not write multi-line or `async` inline arrow functions directly inside JSX props (e.g., `onCreated={async (item) => { ... }}` on dialogs). Extract them into named `useCallback` handlers above the `return` statement so JSX remains declarative, readable, and easy to maintain.
 
 ### 2.3 As a Tech Lead (Workflow, Verification & Delivery)
 

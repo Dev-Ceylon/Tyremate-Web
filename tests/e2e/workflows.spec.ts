@@ -87,7 +87,11 @@ test.describe("business workflows in the browser", () => {
       .pop()!
       .trim()
     await firstOption.click()
-    await page.locator("table select").first().selectOption({ index: 1 })
+    const productInput = page.locator(".tm-product-search-input").first()
+    await productInput.click()
+    const firstProduct = page.locator(".tm-product-search-option").first()
+    await expect(firstProduct).toBeVisible()
+    await firstProduct.click()
     await page.getByLabel("Notes").fill("Fleet replacement quote")
     await page.getByRole("button", { name: "Create Inquiry" }).click()
     await expect(page).toHaveURL(/\/inquiries\/$/)

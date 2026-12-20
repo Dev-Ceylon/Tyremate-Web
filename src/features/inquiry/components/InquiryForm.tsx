@@ -11,12 +11,12 @@ import type {
 } from "../hooks/useInquiryForm"
 import type { InquiryCategory } from "../models/inquiry"
 import { WalkinCustomerFields } from "../../../shared/walkinCustomer/ui/WalkinCustomerFields"
-import { formatTyreLabel } from "../../../shared/tyre/models/tyreDisplay"
 import { StatusBadge } from "../../../shared/ui/StatusBadge"
 import { TyreIcon, BatteryIcon } from "../../../shared/ui/icons"
 import PermissionGate from "../../../shared/components/PermissionGate"
 import { parseLineDiscountOverride } from "../../sales-order/utils/salesOrderCalculations"
 import { CustomerSearchSelect } from "../../sales-order/components/CustomerSearchSelect"
+import { ProductSearchSelect } from "../../sales-order/components/ProductSearchSelect"
 import type {
   WalkinCustomerFieldErrors,
   WalkinCustomerForm,
@@ -53,7 +53,9 @@ type InquiryFormProps = {
     customers: CustomerRecord[]
     customerTotalCount?: number
     tyres: TyreRecord[]
+    tyreTotalCount?: number
     batteries: BatteryRecord[]
+    batteryTotalCount?: number
     initializing?: boolean
     loadingCustomers?: boolean
     loadingTyres?: boolean
@@ -78,6 +80,8 @@ type InquiryFormProps = {
     onRemoveLine: (rowId: number) => void
     onChangeLineTyre: (rowId: number, val: number | "") => void
     onChangeLineBattery: (rowId: number, val: number | "") => void
+    onSearchTyres?: (term: string) => void
+    onSearchBatteries?: (term: string) => void
     onChangeLinePrice: (rowId: number, val: number) => void
     onChangeLineDiscount: (rowId: number, val: number) => void
     onChangeLineQty: (rowId: number, val: number) => void
@@ -267,51 +271,24 @@ export function InquiryForm({ state, actions }: InquiryFormProps) {
                     <span className="inq-cell-label">
                       {isBattery ? "Battery Product" : "Tyre Product"}
                     </span>
-                    {isBattery ? (
-                      <div className={`tm-select-loading-wrap ${isItemLoading ? "is-loading" : ""}`}>
-                        <select
-                          className="text-input inq-line-select"
-                          value={line.BatteryID ?? ""}
-                          onChange={(e) => actions.onChangeLineBattery(line.RowId, e.target.value ? Number(e.target.value) : "")}
-                          disabled={state.submitting || isItemLoading}
-                          required
-                        >
-                          <option value="">{isItemLoading ? "Loading batteries…" : "Select battery"}</option>
-                          {state.batteries.map((b) => (
-                            <option key={b.Id} value={b.Id}>
-                              {b.Brand || "NA"} {b.Model || "NA"} ({b.Capacity || "NA"} {b.Voltage || "NA"})
-                            </option>
-                          ))}
-                        </select>
-                        {isItemLoading && (
-                          <span className="tm-select-spinner" aria-hidden="true" title="Loading batteries…">
-                            <span className="tm-spinner tm-spinner-xs" />
-                          </span>
-                        )}
-                      </div>
-                    ) : (
-                      <div className={`tm-select-loading-wrap ${isItemLoading ? "is-loading" : ""}`}>
-                        <select
-                          className="text-input inq-line-select"
-                          value={line.TyreID ?? ""}
-                          onChange={(e) => actions.onChangeLineTyre(line.RowId, e.target.value ? Number(e.target.value) : "")}
-                          disabled={state.submitting || isItemLoading}
-                          required
-                        >
-                          <option value="">{isItemLoading ? "Loading tyres…" : "Select tyre"}</option>
-                          {state.tyres.map((t) => (
-                            <option key={t.Id} value={t.Id}>
-                              {formatTyreLabel(t)}
-                            </option>
-                          ))}
-                        </select>
-                        {isItemLoading && (
-                          <span className="tm-select-spinner" aria-hidden="true" title="Loading tyres…">
-                            <span className="tm-spinner tm-spinner-xs" />
-                          </span>
-                        )}
-                      </div>
-                    )}
+                    <ProductSearchSelect
+                      key={`${line.RowId}-${isBattery ? "battery" : "tyre"}`}
+                      category={isBattery ? "battery" : "tyre"}
+                      tyres={state.tyres}
+                      batteries={state.batteries}
+                      value={isBattery ? (line.BatteryID ?? "") : (line.TyreID ?? "")}
+                      onChange={(val) =>
+                        isBattery
+                          ? actions.onChangeLineBattery(line.RowId, val)
+                          : actions.onChangeLineTyre(line.RowId, val)
+                      }
+                      onSearchChange={isBattery ? actions.onSearchBatteries : actions.onSearchTyres}
+                      totalCount={isBattery ? state.batteryTotalCount : state.tyreTotalCount}
+                      disabled={state.submitting || isItemLoading}
+                      loading={isItemLoading}
+                      required
+                      ariaLabel={isBattery ? "Battery" : "Tyre"}
+                    />
                   </td>
                   <td className="inq-cell inq-price-cell">
                     <span className="inq-cell-label">Price ($)</span>
