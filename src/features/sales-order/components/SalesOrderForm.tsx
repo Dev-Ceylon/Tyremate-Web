@@ -286,7 +286,7 @@ export function SalesOrderForm(props: SalesOrderFormProps) {
             />
           </label>
 
-          <div className="header-actions form-inline-action so-form-actions-end">
+          <div className="header-actions form-inline-action">
             <button
               className="secondary-action"
               type="button"
