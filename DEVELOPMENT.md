@@ -73,7 +73,7 @@ Browser constraints are handled explicitly in `next.config.mjs` (`electron` alia
 2. **Browser polyfill discipline.** When adding dependencies/utilities used by `web/worker/backend.worker.ts` or shared backend code, verify they do not pull unshimmed Node built-ins. Use existing browser-safe shims (`path-browserify`, `events`, Electron alias) and keep `next.config.mjs` fallbacks intentional.
 3. **SQL and data safety.** Parameterize all SQL inputs. Sanitize/cap limits, offsets, and search terms. Keep migrations/repeatable migrations idempotent and ordered; never edit applied migration semantics casually.
 4. **Error/permission consistency.** Route IPC failures through the existing middleware/error mapping patterns. Preserve auth/permission checks and existing user-visible validation messages unless the change explicitly requires them.
-5. **Performance discipline.** Avoid loading unbounded datasets into UI or memory when a capped/paginated/search endpoint is feasible. For large selectors/lists, prefer server-side caps, pagination, or bounded rendering over full-DOM rendering.
+5. **Performance discipline & GET pagination.** Whenever a `GET` / list / search endpoint can return a large or growing dataset, always add server-side pagination (`page`, `limit`, `offset`, capped `LIMIT ? OFFSET ?`) or a bounded search endpoint (e.g., `so:getPaged`, `inquiries:getPaged`, `customers:search`) to limit the data received—never load unbounded full tables into the UI or memory. Prefer server-side filtering, caps, and paginated rendering over full-DOM rendering.
 6. **No speculative refactors.** Keep changes scoped to the task. Do not rewrite unrelated modules, rename stable contracts, or “modernize” working CommonJS backend code without a concrete need.
 7. **Extract JSX event handlers into named methods.** Do not write multi-line or `async` inline arrow functions directly inside JSX props (e.g., `onCreated={async (item) => { ... }}` on dialogs). Extract them into named `useCallback` handlers above the `return` statement so JSX remains declarative, readable, and easy to maintain.
 
@@ -163,6 +163,7 @@ Before considering a change complete:
 - [ ] Confirmed affected files in UI, types, preload/bridge, worker/Electron IPC, service, and repository layers.
 - [ ] Kept request/response/error behavior identical in web worker and Electron paths.
 - [ ] Kept SQL compatible with the project’s SQLite drivers and parameterized.
+- [ ] Bounded/paginated any `GET` endpoint that can return large or growing datasets (no unbounded list loads).
 - [ ] Did not break static export assumptions.
 - [ ] Ran `npm run typecheck`.
 - [ ] Ran targeted tests (and `npm run build` / E2E when appropriate).
