@@ -21,11 +21,59 @@ export interface PoRecord {
   // Add other common PO fields as needed
 }
 
+export interface PoItemSupplierRecord {
+  Id: number
+  ID: number
+  POItemId: number
+  SupplierId: number
+  SupplierID: number
+  SupplierCode?: string
+  SupplierName?: string
+  Qty: number
+  UnitCost?: number | null
+  IsApproved?: number | boolean | null
+  ExpectedDeliveryDate?: string | null
+  ActualDeliveryDate?: string | null
+}
+
+export interface PoItemRecord {
+  Id: number
+  ID: number
+  POId: number
+  POID: number
+  ProductId: number
+  ProductTypeId: number
+  Qty: number
+  UnitPrice: number
+  Price: number
+  DiscountPercent: number
+  Discount: number
+  LineTotal: number
+  IsAdminApproved: number | boolean
+  StatusId?: number | null
+  StatusCode?: string | null
+  Notes?: string | null
+  ProductCode?: string
+  ProductName?: string
+  ProductBrand?: string
+  ProductModel?: string
+  ProductUnit?: string
+  ProductTypeCode?: string
+  ProductTypeName?: string
+  TrackBatch?: number | boolean
+  TrackExpiry?: number | boolean
+  AllocatedLocationId?: number | null
+  AllocatedLocationCode?: string | null
+  AllocatedLocationName?: string | null
+  Suppliers?: PoItemSupplierRecord[]
+}
+
 export interface PoDetailedRecord extends PoRecord {
   // Add fields for detailed view, e.g., linked tyres, supplier info
   Tyres?: PoTyreRecord[]
   Batteries?: PoBatteryRecord[]
-  Lines?: Array<PoTyreRecord | PoBatteryRecord>
+  Items?: PoItemRecord[]
+  Lines?: Array<PoTyreRecord | PoBatteryRecord | PoItemRecord>
   SupplierName?: string
   SupplierCode?: string
   LinkedInquiries?: LinkedInquiryRecord[]

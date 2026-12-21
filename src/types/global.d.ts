@@ -788,19 +788,25 @@ declare global {
 
       po: {
         getPOs: (category?: string) => Promise<PoRecord[]>
+        getPaged: (filters?: Record<string, any>) => Promise<{ items: PoRecord[]; total: number; page: number; limit: number; totalPages: number }>
         getPendingPOCount: (category?: string) => Promise<PoPendingCount>
         getPOById: (id: number) => Promise<PoRecord>
         createPO: (data: PoPayload) => Promise<PoRecord>
         createStandalonePO: (data: CreatePoPayload | any) => Promise<PoRecord>
+        createUnified: (data: any) => Promise<PoRecord>
         updatePO: (id: number, data: PoPayload) => Promise<PoRecord>
         updateStandalonePO: (id: number, data: UpdateStandalonePoPayload | any) => Promise<PoRecord>
+        updateUnified: (id: number, data: any) => Promise<PoRecord>
         deletePO: (id: number) => Promise<{ success: true }>
         updateSupplierApproval: (id: number, isApproved: boolean | null) => Promise<any>
+        updateItemSupplierApproval: (id: number, isApproved: boolean | null) => Promise<any>
         updateSupplierDeliveryDate: (id: number, dates: { ExpectedDeliveryDate?: string | null; ActualDeliveryDate?: string | null }) => Promise<any>
+        updateItemSupplierDeliveryDates: (id: number, dates: { ExpectedDeliveryDate?: string | null; ActualDeliveryDate?: string | null }) => Promise<any>
         setSupplierExpectedDeliveryDate: (id: number, expectedDeliveryDate: string | null) => Promise<any>
         setSupplierActualDeliveryDate: (id: number, actualDeliveryDate: string | null) => Promise<any>
         updatePOStatus: (id: number, statusCode: string) => Promise<any>
         allocateLocation: (payloads: PoTyreAllocationPayload[]) => Promise<any>
+        allocateItemLocations: (payloads: Array<{ POId: number; POItemId: number; LocationId: number }>) => Promise<any>
       }
 
       poTyres: {
@@ -818,6 +824,7 @@ declare global {
       goodsReceipts: {
         getByPOId: (poId: number) => Promise<GoodsReceiptLineRecord[]>
         getPending: (filters?: PendingGoodsReceiptFilters) => Promise<PendingGoodsReceiptRecord[]>
+        getPendingPaged: (filters?: PendingGoodsReceiptFilters & { page?: number; limit?: number; search?: string }) => Promise<{ items: PendingGoodsReceiptRecord[]; total: number; page: number; limit: number; totalPages: number }>
         post: (payload: GoodsReceiptPayload) => Promise<GoodsReceiptLineRecord>
         getPendingDag: () => Promise<PendingDagGoodsReceiptRecord[]>
         postDag: (payload: DagGoodsReceiptPayload) => Promise<DagGoodsReceiptResult>

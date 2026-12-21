@@ -85,7 +85,7 @@ export default function PurchaseOrderCreatePage() {
           <SupplierSelectionModal
             isOpen={modalState.isOpen}
             onClose={modalActions.onClose}
-            category={modalState.category}
+            category={modalState.category === "battery" ? "battery" : "tyre"}
             itemId={modalState.itemId}
             itemLabel={modalState.itemLabel}
             tyreId={modalState.activeLine.TyreID}

@@ -13,6 +13,30 @@ export const poClient = {
     return window.api.po.getPOs(category)
   },
 
+  getPaged(filters?: Record<string, any>): Promise<{ items: PoRecord[]; total: number; page: number; limit: number; totalPages: number }> {
+    return window.api.po.getPaged(filters)
+  },
+
+  createUnifiedPO(data: any): Promise<PoRecord> {
+    return window.api.po.createUnified(data)
+  },
+
+  updateUnifiedPO(poId: number, data: any): Promise<PoRecord> {
+    return window.api.po.updateUnified(poId, data)
+  },
+
+  updateItemSupplierApproval(id: number, isApproved: boolean | null): Promise<any> {
+    return window.api.po.updateItemSupplierApproval(id, isApproved)
+  },
+
+  updateItemSupplierDeliveryDates(id: number, dates: { ExpectedDeliveryDate?: string | null; ActualDeliveryDate?: string | null }): Promise<any> {
+    return window.api.po.updateItemSupplierDeliveryDates(id, dates)
+  },
+
+  allocateItemLocations(payloads: Array<{ POId: number; POItemId: number; LocationId: number }>): Promise<any> {
+    return window.api.po.allocateItemLocations(payloads)
+  },
+
   /**
    * Fetches the count of pending (open) purchase orders, optionally filtered by category.
    */

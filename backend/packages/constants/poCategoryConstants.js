@@ -1,16 +1,19 @@
 const PO_CATEGORIES = {
   TYRE: "tyre",
   BATTERY: "battery",
+  UNIFIED: "unified",
 }
 
 const PO_CATEGORY_LABELS = {
   [PO_CATEGORIES.TYRE]: "Tyres",
   [PO_CATEGORIES.BATTERY]: "Batteries",
+  [PO_CATEGORIES.UNIFIED]: "Unified Products",
 }
 
 const PO_CATEGORY_LIST = [
   { key: PO_CATEGORIES.TYRE, label: PO_CATEGORY_LABELS[PO_CATEGORIES.TYRE] },
   { key: PO_CATEGORIES.BATTERY, label: PO_CATEGORY_LABELS[PO_CATEGORIES.BATTERY] },
+  { key: PO_CATEGORIES.UNIFIED, label: PO_CATEGORY_LABELS[PO_CATEGORIES.UNIFIED] },
 ]
 
 module.exports = {

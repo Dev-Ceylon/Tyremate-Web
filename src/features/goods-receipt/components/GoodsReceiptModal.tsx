@@ -6,7 +6,9 @@ type PoGoodsReceiptModalProps = {
   source?: "po"
   isOpen: boolean
   poId: number
-  category?: "tyre" | "battery"
+  category?: "tyre" | "battery" | "unified"
+  trackBatch?: boolean
+  trackExpiry?: boolean
   supplierAllocationId: number | null
   supplierName: string
   tyreLabel: string

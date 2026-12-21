@@ -112,6 +112,11 @@ const escapeCsv = (value) => {
 }
 
 const formatGrnLineDescription = (line) => {
+  if (line.POItemId || line.ProductId) {
+    const code = line.ProductCode ? `[${line.ProductCode}] ` : ""
+    const details = [line.ProductBrand, line.ProductModel].filter(Boolean).join(" ")
+    return `${code}${line.ProductName || "Product"}${details ? ` (${details})` : ""}`.trim()
+  }
   if (line.PoBatteriesID) {
     const spec = [line.BatteryCapacity, line.BatteryVoltage].filter(Boolean).join(" ")
     return `${line.BatteryBrand || "Battery"} ${line.BatteryModel || ""}${spec ? ` (${spec})` : ""}`.trim()

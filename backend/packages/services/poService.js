@@ -12,6 +12,16 @@ const poTyreBatchesRepo = require("../repositories/poTyreBatchesRepository")
 const poBatteryBatchesRepo = require("../repositories/poBatteryBatchesRepository")
 const poTyreAllocationsRepo = require("../repositories/poTyreAllocationsRepository")
 const poBatteryAllocationsRepo = require("../repositories/poBatteryAllocationsRepository")
+const poItemsRepo = require("../repositories/poItemsRepository")
+const poItemSuppliersRepo = require("../repositories/poItemSuppliersRepository")
+const poItemAllocationsRepo = require("../repositories/poItemAllocationsRepository")
+const poItemBatchesRepo = require("../repositories/poItemBatchesRepository")
+const productRepo = require("../repositories/productRepository")
+const storageLocationRepo = require("../repositories/storageLocationRepository")
+const soItemsRepo = require("../repositories/soItemsRepository")
+const soItemAllocationRepo = require("../repositories/soItemAllocationRepository")
+const productStorageRepo = require("../repositories/productStorageRepository")
+const productStorageService = require("./productStorageService")
 const poTyreAllocationsService = require("./poTyreAllocationsService")
 const storageManagerService = require("./storageManagerService")
 const batteryStorageManagerService = require("./batteryStorageManagerService")
@@ -178,6 +188,32 @@ exports.getPOs = (category) => {
   return poRepo.getAllPOs(category)
 }
 
+exports.getPOsPaged = (filters = {}) => {
+  const result = poRepo.getPaged(filters)
+  const unifiedIds = result.items
+    .filter((po) => po.Category === "unified")
+    .map((po) => po.ID)
+  if (unifiedIds.length === 0) {
+    return result
+  }
+
+  const itemsByPo = new Map()
+  for (const item of poItemsRepo.getByPOIds(unifiedIds)) {
+    const list = itemsByPo.get(item.POId) || []
+    list.push(item)
+    itemsByPo.set(item.POId, list)
+  }
+
+  return {
+    ...result,
+    items: result.items.map((po) =>
+      po.Category === "unified"
+        ? { ...po, Items: itemsByPo.get(po.ID) || [] }
+        : po,
+    ),
+  }
+}
+
 exports.getPendingPOCount = (category) => {
   return poRepo.getPendingPOCount(category)
 }
@@ -191,6 +227,60 @@ exports.getPOById = (id) => {
   }
 
   const category = po.Category || "tyre"
+
+  if (category === "unified") {
+    const items = poItemsRepo.getByPOId(normalizedId)
+    const itemIds = items.map((item) => item.Id)
+    const allSuppliers = poItemSuppliersRepo.getByPOItemIds(itemIds)
+    const allBatches = poItemBatchesRepo.getByPOItemIds(itemIds)
+    const allocations = poItemAllocationsRepo.getByPOId(normalizedId)
+
+    const suppliersByItem = new Map()
+    for (const s of allSuppliers) {
+      const list = suppliersByItem.get(s.POItemId) || []
+      list.push(s)
+      suppliersByItem.set(s.POItemId, list)
+    }
+
+    const batchesByItem = new Map()
+    for (const b of allBatches) {
+      const list = batchesByItem.get(b.POItemId) || []
+      list.push(b)
+      batchesByItem.set(b.POItemId, list)
+    }
+
+    const itemsWithDetails = items.map((item) => {
+      const suppliers = suppliersByItem.get(item.Id) || []
+      const batches = batchesByItem.get(item.Id) || []
+      return {
+        ...item,
+        Suppliers: suppliers,
+        Batches: batches,
+        IsBatchManaged: batches.length > 0,
+      }
+    })
+
+    const allSuppliersHaveFeedback = itemsWithDetails.every((item) =>
+      item.Suppliers.every((s) => s.IsApproved !== null && s.IsApproved !== undefined),
+    )
+
+    const isStoragesAllocated =
+      items.length > 0 &&
+      items.every((item) => allocations.some((a) => Number(a.POItemId) === Number(item.Id)))
+
+    const linkedInquiries = inquiryPoService.getLinkedInquiriesByPoId(normalizedId)
+
+    return {
+      ...po,
+      Category: "unified",
+      Items: itemsWithDetails,
+      Lines: itemsWithDetails,
+      Allocations: allocations,
+      SupplierFeedback: allSuppliersHaveFeedback,
+      isStoragesAllocated,
+      LinkedInquiries: linkedInquiries,
+    }
+  }
 
   if (category === "battery") {
     const batteries = poBatteriesRepo.getPoBatteriesByPoId(normalizedId)
@@ -878,9 +968,11 @@ exports.completePOWhenAllTyreLinesArrived = (id, ctx) => {
   if (!current) throw new Error("PO not found")
   if (current.StatusCode === STATUS_CODES.COMPLETED) return current
 
-  const lines = current.Category === "battery"
-    ? poBatteriesRepo.getPoBatteriesByPoId(normalizedId)
-    : poTyresRepo.getPoTyresByPoId(normalizedId)
+  const lines = current.Category === "unified"
+    ? poItemsRepo.getByPOId(normalizedId)
+    : current.Category === "battery"
+      ? poBatteriesRepo.getPoBatteriesByPoId(normalizedId)
+      : poTyresRepo.getPoTyresByPoId(normalizedId)
 
   const uniqueLines = [...new Map(lines.map((line) => [line.ID || line.Id, line])).values()]
   if (uniqueLines.length === 0 || uniqueLines.some((line) => line.StatusCode !== STATUS_CODES.ARRIVED)) {
@@ -896,7 +988,9 @@ exports.completePOWhenAllTyreLinesArrived = (id, ctx) => {
 
   // The ordered goods have physically arrived. Ensure all received stock
   // is tied to the order so it can be issued from the warehouse.
-  if (current.SoID && current.Category !== "battery") {
+  if (current.SoID && current.Category === "unified") {
+    exports.allocateArrivedUnifiedStockToSo(current.SoID, normalizedId)
+  } else if (current.SoID && current.Category !== "battery") {
     exports.allocateArrivedStockToSo(current.SoID, normalizedId)
   }
 
@@ -991,4 +1085,446 @@ exports.AllocatePoTyreLocation = (payloads, ctx) => {
   allocateTransaction()
 
   return createdAllocations
+}
+
+// ============================================================================
+// Unified PO Operations (Phase 5)
+// ============================================================================
+
+const normalizeUnifiedPOItems = (items = []) => {
+  if (!Array.isArray(items) || items.length === 0) {
+    throw new Error("At least one product line is required")
+  }
+
+  const seenProductIds = new Set()
+  const parsed = items.map((line, idx) => {
+    const productId = normalizeId(line.ProductId ?? line.productId, `Items[${idx}].ProductId`)
+    if (seenProductIds.has(productId)) {
+      throw new Error(`Duplicate product in PO lines (ProductId: ${productId})`)
+    }
+    seenProductIds.add(productId)
+
+    const qty = Number(line.Qty ?? line.Quantity ?? 1)
+    if (!Number.isInteger(qty) || qty <= 0) {
+      throw new Error(`Items[${idx}].Qty must be a positive integer`)
+    }
+
+    const unitPrice = normalizeNumber(line.UnitPrice ?? line.Price ?? 0, `Items[${idx}].UnitPrice`)
+    const discountPercent = normalizeNumber(line.DiscountPercent ?? line.Discount ?? 0, `Items[${idx}].DiscountPercent`)
+    const lineTotal = Math.round(qty * unitPrice * (1 - discountPercent / 100) * 100) / 100
+
+    const suppliers = Array.isArray(line.Suppliers) ? line.Suppliers : []
+    let supplierSum = 0
+    const normalizedSuppliers = suppliers.map((s, sIdx) => {
+      const supplierId = normalizeId(s.SupplierId ?? s.SupplierID, `Items[${idx}].Suppliers[${sIdx}].SupplierId`)
+      const sQty = Number(s.Qty ?? qty)
+      if (!Number.isInteger(sQty) || sQty <= 0) {
+        throw new Error(`Items[${idx}].Suppliers[${sIdx}].Qty must be a positive integer`)
+      }
+      supplierSum += sQty
+      return {
+        SupplierId: supplierId,
+        Qty: sQty,
+        UnitCost: s.UnitCost !== undefined && s.UnitCost !== null && s.UnitCost !== "" ? normalizeNumber(s.UnitCost, "UnitCost") : null,
+        IsApproved: s.IsApproved !== undefined && s.IsApproved !== null ? (s.IsApproved ? 1 : 0) : null,
+        ExpectedDeliveryDate: s.ExpectedDeliveryDate || null,
+      }
+    })
+
+    if (supplierSum > qty) {
+      throw new Error(`Items[${idx}] supplier quantities (${supplierSum}) cannot exceed line quantity (${qty})`)
+    }
+
+    return {
+      ProductId: productId,
+      Qty: qty,
+      UnitPrice: unitPrice,
+      DiscountPercent: discountPercent,
+      LineTotal: lineTotal,
+      Notes: line.Notes ? String(line.Notes).trim() : null,
+      LocationId: line.LocationId ? normalizeId(line.LocationId, `Items[${idx}].LocationId`) : null,
+      Suppliers: normalizedSuppliers,
+    }
+  })
+
+  const productIds = parsed.map((p) => p.ProductId)
+  const products = productRepo.getByIds(productIds)
+  const productMap = new Map(products.map((p) => [Number(p.Id), p]))
+
+  return parsed.map((line) => {
+    const product = productMap.get(line.ProductId)
+    if (!product) {
+      throw new Error(`Product not found: ${line.ProductId}`)
+    }
+    return {
+      ...line,
+      ProductTypeId: Number(product.ProductTypeId),
+    }
+  })
+}
+
+exports.createUnifiedPO = (payload = {}, ctx) => {
+  const soId = payload.SoID ? normalizeId(payload.SoID, "SoID") : null
+  const date = payload.Date ? String(payload.Date).trim() : new Date().toISOString().slice(0, 10)
+  const lines = normalizeUnifiedPOItems(payload.Items || payload.Lines)
+  const inquiryIds = collectInquiryIds(payload)
+
+  const pendingStatusId = getStatusIdByCode(STATUS_CODES.PENDING) || getStatusId(payload.StatusCode || STATUS_CODES.PENDING)
+  if (!pendingStatusId) {
+    throw new Error("Pending status is not initialized")
+  }
+
+  const runTx = db.transaction(() => {
+    const po = soId
+      ? poRepo.createPO({
+          SoID: soId,
+          StatusID: pendingStatusId,
+          Category: PO_CATEGORIES.UNIFIED || "unified",
+          IsAdminApproved: payload.IsAdminApproved ? 1 : 0,
+          IsSupplierApproved: 0,
+          Date: date,
+        })
+      : poRepo.createStandalonePO({
+          StatusID: pendingStatusId,
+          Category: PO_CATEGORIES.UNIFIED || "unified",
+          IsAdminApproved: payload.IsAdminApproved ? 1 : 0,
+          IsSupplierApproved: 0,
+          Date: date,
+        })
+
+    for (const line of lines) {
+      const createdItem = poItemsRepo.create({
+        POId: po.ID,
+        ProductId: line.ProductId,
+        ProductTypeId: line.ProductTypeId,
+        Qty: line.Qty,
+        UnitPrice: line.UnitPrice,
+        DiscountPercent: line.DiscountPercent,
+        LineTotal: line.LineTotal,
+        IsAdminApproved: payload.IsAdminApproved ? 1 : 0,
+        StatusId: pendingStatusId,
+        Notes: line.Notes,
+      })
+
+      for (const s of line.Suppliers) {
+        poItemSuppliersRepo.create({
+          POItemId: createdItem.Id,
+          SupplierId: s.SupplierId,
+          Qty: s.Qty,
+          UnitCost: s.UnitCost,
+          IsApproved: s.IsApproved,
+          ExpectedDeliveryDate: s.ExpectedDeliveryDate,
+        })
+      }
+
+      if (line.LocationId) {
+        const loc = storageLocationRepo.getStorageLocationById(line.LocationId)
+        if (!loc) throw new Error(`Storage location ${line.LocationId} not found`)
+        if (loc.AllowedProductTypeId != null && Number(loc.AllowedProductTypeId) !== line.ProductTypeId) {
+          throw new Error(`Location "${loc.LocationName}" does not accept this product type`)
+        }
+        poItemAllocationsRepo.upsert({
+          POId: po.ID,
+          POItemId: createdItem.Id,
+          LocationId: line.LocationId,
+        })
+      }
+    }
+
+    for (const inquiryId of inquiryIds) {
+      inquiryPoService.linkInquiryToPo(inquiryId, po.ID)
+    }
+
+    const fullPo = exports.getPOById(po.ID)
+    poAuditLogService.recordPOAction({
+      action: AUDIT_ACTIONS.CREATE,
+      poId: po.ID,
+      eventData: { category: "unified", itemCount: lines.length, soId },
+      before: null,
+      after: fullPo,
+      ctx,
+    })
+
+    return fullPo
+  })
+
+  return runTx()
+}
+
+exports.updateUnifiedPO = (id, payload = {}, ctx) => {
+  const normalizedId = normalizeId(id, "ID")
+  const existing = poRepo.getPOById(normalizedId)
+  if (!existing) throw new Error("PO not found")
+  if (existing.StatusCode !== STATUS_CODES.PENDING) {
+    throw new Error("Only Pending POs can be edited")
+  }
+
+  const lines = normalizeUnifiedPOItems(payload.Items || payload.Lines)
+  const pendingStatusId = getStatusIdByCode(STATUS_CODES.PENDING)
+  const date = payload.Date ? String(payload.Date).trim() : existing.Date
+
+  const runTx = db.transaction(() => {
+    const before = exports.getPOById(normalizedId)
+
+    poRepo.updateStandalonePO(normalizedId, {
+      Category: "unified",
+      IsAdminApproved: payload.IsAdminApproved !== undefined ? (payload.IsAdminApproved ? 1 : 0) : existing.IsAdminApproved,
+      IsSupplierApproved: existing.IsSupplierApproved,
+      Date: date,
+      StatusID: existing.StatusID,
+    })
+
+    poItemAllocationsRepo.deleteByPOId(normalizedId)
+    poItemsRepo.deleteByPOId(normalizedId)
+
+    for (const line of lines) {
+      const createdItem = poItemsRepo.create({
+        POId: normalizedId,
+        ProductId: line.ProductId,
+        ProductTypeId: line.ProductTypeId,
+        Qty: line.Qty,
+        UnitPrice: line.UnitPrice,
+        DiscountPercent: line.DiscountPercent,
+        LineTotal: line.LineTotal,
+        IsAdminApproved: payload.IsAdminApproved ? 1 : 0,
+        StatusId: pendingStatusId,
+        Notes: line.Notes,
+      })
+
+      for (const s of line.Suppliers) {
+        poItemSuppliersRepo.create({
+          POItemId: createdItem.Id,
+          SupplierId: s.SupplierId,
+          Qty: s.Qty,
+          UnitCost: s.UnitCost,
+          IsApproved: s.IsApproved,
+          ExpectedDeliveryDate: s.ExpectedDeliveryDate,
+        })
+      }
+
+      if (line.LocationId) {
+        const loc = storageLocationRepo.getStorageLocationById(line.LocationId)
+        if (!loc) throw new Error(`Storage location ${line.LocationId} not found`)
+        if (loc.AllowedProductTypeId != null && Number(loc.AllowedProductTypeId) !== line.ProductTypeId) {
+          throw new Error(`Location "${loc.LocationName}" does not accept this product type`)
+        }
+        poItemAllocationsRepo.upsert({
+          POId: normalizedId,
+          POItemId: createdItem.Id,
+          LocationId: line.LocationId,
+        })
+      }
+    }
+
+    const after = exports.getPOById(normalizedId)
+    poAuditLogService.recordPOAction({
+      action: AUDIT_ACTIONS.UPDATE,
+      poId: normalizedId,
+      eventData: { category: "unified", itemCount: lines.length },
+      before,
+      after,
+      ctx,
+    })
+    return after
+  })
+
+  return runTx()
+}
+
+exports.allocatePOItemLocations = (payloads = [], ctx) => {
+  if (!Array.isArray(payloads) || payloads.length === 0) {
+    throw new Error("allocatePOItemLocations expects a non-empty array")
+  }
+
+  const runTx = db.transaction(() => {
+    const results = []
+    const touchedPoIds = new Set()
+
+    for (const p of payloads) {
+      const poId = normalizeId(p.POId ?? p.POID, "POId")
+      const poItemId = normalizeId(p.POItemId, "POItemId")
+      const locationId = normalizeId(p.LocationId, "LocationId")
+
+      const item = poItemsRepo.getById(poItemId)
+      if (!item || Number(item.POId) !== poId) {
+        throw new Error(`PO item ${poItemId} not found on PO ${poId}`)
+      }
+
+      const loc = storageLocationRepo.getStorageLocationById(locationId)
+      if (!loc) {
+        throw new Error(`Storage location ${locationId} not found`)
+      }
+      if (loc.AllowedProductTypeId != null && Number(loc.AllowedProductTypeId) !== Number(item.ProductTypeId)) {
+        throw new Error(`Location "${loc.LocationName}" does not accept product type "${item.ProductTypeName}"`)
+      }
+
+      results.push(poItemAllocationsRepo.upsert({ POId: poId, POItemId: poItemId, LocationId: locationId }))
+      touchedPoIds.add(poId)
+    }
+
+    for (const poId of touchedPoIds) {
+      poAuditLogService.recordPOAction({
+        action: AUDIT_ACTIONS.UPDATE,
+        poId,
+        eventData: { category: "unified", locationAllocationCount: payloads.length },
+        before: null,
+        after: exports.getPOById(poId),
+        ctx,
+      })
+    }
+
+    return results
+  })
+
+  return runTx()
+}
+
+exports.updateItemSupplierApproval = (id, isApproved, ctx) => {
+  const supplierId = normalizeId(id, "POItemSupplierId")
+  const flag = isApproved === null || isApproved === undefined ? null : (isApproved ? 1 : 0)
+
+  const runTx = db.transaction(() => {
+    const existing = poItemSuppliersRepo.getById(supplierId)
+    if (!existing) throw new Error("PO supplier allocation not found")
+
+    const before = exports.getPOById(existing.POId)
+    const updated = poItemSuppliersRepo.updateApproval(supplierId, flag)
+
+    const itemSuppliers = poItemSuppliersRepo.getByPOItemId(existing.POItemId)
+    const allItemSuppliersDecided = itemSuppliers.length > 0 && itemSuppliers.every((s) => s.IsApproved !== null)
+    const anyItemSupplierApproved = itemSuppliers.some((s) => Number(s.IsApproved) === 1)
+
+    if (allItemSuppliersDecided && anyItemSupplierApproved) {
+      const arrivingStatusId = getStatusIdByCode(STATUS_CODES.ARRIVING)
+      if (arrivingStatusId) {
+        poItemsRepo.updateStatus(existing.POItemId, arrivingStatusId)
+      }
+    }
+
+    const allItems = poItemsRepo.getByPOId(existing.POId)
+    const allPoSuppliers = poItemSuppliersRepo.getByPOItemIds(allItems.map((i) => i.Id))
+    const allPoFeedbackDone = allPoSuppliers.length > 0 && allPoSuppliers.every((s) => s.IsApproved !== null)
+    const anyPoApproved = allPoSuppliers.some((s) => Number(s.IsApproved) === 1)
+
+    if (allPoFeedbackDone && anyPoApproved) {
+      const arrivingStatusId = getStatusIdByCode(STATUS_CODES.ARRIVING)
+      const currentPo = poRepo.getPOById(existing.POId)
+      if (currentPo && currentPo.StatusCode === STATUS_CODES.PENDING && arrivingStatusId) {
+        poRepo.updateStandalonePO(existing.POId, {
+          Category: "unified",
+          IsAdminApproved: 1,
+          IsSupplierApproved: 1,
+          Date: currentPo.Date,
+          StatusID: arrivingStatusId,
+        })
+      }
+    }
+
+    const after = exports.getPOById(existing.POId)
+    poAuditLogService.recordPOAction({
+      action: AUDIT_ACTIONS.STATUS,
+      poId: existing.POId,
+      eventData: { poItemSupplierId: supplierId, isApproved: flag },
+      before,
+      after,
+      ctx,
+    })
+    return updated
+  })
+
+  return runTx()
+}
+
+exports.updateItemSupplierDeliveryDates = (id, dates = {}, ctx) => {
+  const supplierId = normalizeId(id, "POItemSupplierId")
+  const existing = poItemSuppliersRepo.getById(supplierId)
+  if (!existing) throw new Error("PO supplier allocation not found")
+
+  const updated = poItemSuppliersRepo.updateDeliveryDates(supplierId, {
+    ExpectedDeliveryDate: dates.ExpectedDeliveryDate,
+    ActualDeliveryDate: dates.ActualDeliveryDate,
+  })
+  poAuditLogService.recordPOAction({
+    action: AUDIT_ACTIONS.UPDATE,
+    poId: existing.POId,
+    eventData: { poItemSupplierId: supplierId, ...dates },
+    before: existing,
+    after: updated,
+    ctx,
+  })
+  return updated
+}
+
+exports.allocateArrivedUnifiedStockToSo = (soId, poId, targetProductId = null) => {
+  const normalizedSoId = normalizeId(soId, "SoID")
+  const normalizedPoId = normalizeId(poId, "POId")
+
+  const soItems = soItemsRepo.getBySoId(normalizedSoId)
+  if (soItems.length === 0) return
+
+  const existingAllocs = soItemAllocationRepo.getBySoItemIds(soItems.map((i) => i.Id))
+  const allocatedBySoItem = new Map()
+  for (const a of existingAllocs) {
+    allocatedBySoItem.set(a.SOItemId, (allocatedBySoItem.get(a.SOItemId) || 0) + Number(a.AllocatedQty || 0))
+  }
+
+  const poAllocations = poItemAllocationsRepo.getByPOId(normalizedPoId)
+  const poItems = poItemsRepo.getByPOId(normalizedPoId)
+  const preferredLocationByProduct = new Map()
+  for (const pi of poItems) {
+    const alloc = poAllocations.find((a) => Number(a.POItemId) === Number(pi.Id))
+    if (alloc) {
+      preferredLocationByProduct.set(Number(pi.ProductId), Number(alloc.LocationId))
+    }
+  }
+
+  const matchingSoItems = soItems.filter((item) =>
+    targetProductId ? Number(item.ProductId) === Number(targetProductId) : true,
+  )
+  if (matchingSoItems.length === 0) return
+
+  const productIds = matchingSoItems.map((i) => Number(i.ProductId))
+  const storageSummaries = productStorageRepo.getStockByProductIds(productIds)
+  const storages = storageSummaries.flatMap((entry) => entry.Locations || [])
+
+  for (const soItem of matchingSoItems) {
+    const alreadyAllocated = allocatedBySoItem.get(soItem.Id) || 0
+    let needed = Math.max(0, Number(soItem.Quantity || 0) - alreadyAllocated)
+    if (needed <= 0) continue
+
+    const preferredLocId = preferredLocationByProduct.get(Number(soItem.ProductId))
+    const candidateStorages = storages
+      .filter((s) => Number(s.ProductId) === Number(soItem.ProductId) && Number(s.AvailableQuantity || 0) > 0)
+      .sort((a, b) => {
+        if (preferredLocId) {
+          if (Number(a.LocationId) === preferredLocId && Number(b.LocationId) !== preferredLocId) return -1
+          if (Number(b.LocationId) === preferredLocId && Number(a.LocationId) !== preferredLocId) return 1
+        }
+        return Number(b.AvailableQuantity) - Number(a.AvailableQuantity)
+      })
+
+    for (const storage of candidateStorages) {
+      if (needed <= 0) break
+      const available = Number(storage.Quantity || 0) - Number(storage.ReservedQuantity || 0)
+      if (available <= 0) continue
+      const take = Math.min(available, needed)
+
+      productStorageService.reserveStock({
+        productId: Number(soItem.ProductId),
+        locationId: Number(storage.LocationId),
+        quantity: take,
+      })
+
+      soItemAllocationRepo.createAllocation({
+        SOItemId: soItem.Id,
+        ProductStorageId: storage.Id,
+        BatchId: null,
+        AllocatedQty: take,
+      })
+
+      storage.ReservedQuantity = Number(storage.ReservedQuantity || 0) + take
+      storage.AvailableQuantity = Number(storage.Quantity || 0) - storage.ReservedQuantity
+      needed -= take
+    }
+  }
 }

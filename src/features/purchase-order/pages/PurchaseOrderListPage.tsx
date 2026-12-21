@@ -8,7 +8,7 @@ import { LoadingState } from "../../../shared/ui/progress"
 
 export default function PurchaseOrderListPage() {
   const navigate = useNavigate()
-  const [categoryFilter, setCategoryFilter] = useState<"all" | "tyre" | "battery">("all")
+  const [categoryFilter, setCategoryFilter] = useState<"all" | "tyre" | "battery" | "unified">("all")
   const [statusFilter, setStatusFilter] = useState("all")
   const [dateFilter, setDateFilter] = useState("")
   const [searchQuery, setSearchQuery] = useState("")
@@ -17,9 +17,11 @@ export default function PurchaseOrderListPage() {
   const categoryTabs = useMemo(() => {
     const tyreCount = purchaseOrders.filter((po) => (po.Category || "tyre") === "tyre").length
     const batteryCount = purchaseOrders.filter((po) => po.Category === "battery").length
+    const unifiedCount = purchaseOrders.filter((po) => po.Category === "unified").length
 
     return [
       { key: "all", label: "All Categories", badge: purchaseOrders.length },
+      { key: "unified", label: "Unified Products", badge: unifiedCount },
       { key: "tyre", label: "Tyres", badge: tyreCount },
       { key: "battery", label: "Batteries", badge: batteryCount },
     ]
@@ -82,8 +84,11 @@ export default function PurchaseOrderListPage() {
           <p className="hero-text">View and manage all supplier purchase orders and procurement logs.</p>
         </div>
         <div className="header-actions">
-          <button className="primary-action" onClick={() => navigate("/purchase-orders/new")}>
-            New PO
+          <button className="primary-action" onClick={() => navigate("/purchase-orders/new-unified")}>
+            New Unified PO
+          </button>
+          <button className="secondary-action" onClick={() => navigate("/purchase-orders/new")}>
+            New Legacy PO
           </button>
         </div>
       </section>
@@ -93,7 +98,7 @@ export default function PurchaseOrderListPage() {
           <h2>Purchase Order List</h2>
         </div>
 
-        <div style={{ marginBottom: "0.75rem" }}>
+        <div className="filter-tabs-spacing">
           <FilterTabs tabs={categoryTabs} activeKey={categoryFilter} onChange={(key) => setCategoryFilter(key as any)} />
         </div>
 

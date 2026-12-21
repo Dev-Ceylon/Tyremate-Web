@@ -422,3 +422,16 @@ CREATE INDEX IF NOT EXISTS idx_so_delivery_line_so_item ON SODeliveryLine (SOIte
 CREATE INDEX IF NOT EXISTS idx_so_delivery_line_product ON SODeliveryLine (ProductId);
 CREATE INDEX IF NOT EXISTS idx_invoice_line_so_item ON InvoiceLine (SOItemId);
 CREATE INDEX IF NOT EXISTS idx_invoice_line_product ON InvoiceLine (ProductId);
+
+-- 11. Unified Purchase Orders & GRN line extensions (Phase 5)
+ALTER TABLE POGoodsReceiptLines ADD COLUMN POItemId INTEGER REFERENCES POItems(Id);
+ALTER TABLE POGoodsReceiptLines ADD COLUMN POItemSupplierId INTEGER REFERENCES POItemSuppliers(Id);
+ALTER TABLE POGoodsReceiptLines ADD COLUMN ProductId INTEGER REFERENCES ProductM(Id);
+
+ALTER TABLE POGoodsReceiptBatches ADD COLUMN DotOrSerial TEXT;
+ALTER TABLE POGoodsReceiptBatches ADD COLUMN ManufactureDate TEXT;
+ALTER TABLE POGoodsReceiptBatches ADD COLUMN ExpiryDate TEXT;
+
+CREATE INDEX IF NOT EXISTS idx_po_grn_lines_po_item ON POGoodsReceiptLines (POItemId, GoodsReceiptID);
+CREATE INDEX IF NOT EXISTS idx_po_grn_lines_po_item_supplier ON POGoodsReceiptLines (POItemSupplierId, GoodsReceiptID);
+CREATE INDEX IF NOT EXISTS idx_po_grn_lines_product ON POGoodsReceiptLines (ProductId);

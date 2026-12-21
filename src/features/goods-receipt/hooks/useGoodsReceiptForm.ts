@@ -4,6 +4,9 @@ import type { GoodsReceiptBatchPayload, GoodsReceiptPayload } from "../models/go
 type BatchDraft = {
   key: number
   DOT: string
+  BatchCode: string
+  ManufactureDate: string
+  ExpiryDate: string
   ReceivedQty: string
   AcceptedQty: string
 }
@@ -11,7 +14,9 @@ type BatchDraft = {
 type UseGoodsReceiptFormOptions = {
   isOpen: boolean
   poId: number
-  category?: "tyre" | "battery"
+  category?: "tyre" | "battery" | "unified"
+  trackBatch?: boolean
+  trackExpiry?: boolean
   supplierAllocationId: number | null
   allocationQty: number
   receivedToDate: number
@@ -28,6 +33,9 @@ const today = () => {
 const emptyBatch = (key: number): BatchDraft => ({
   key,
   DOT: "",
+  BatchCode: "",
+  ManufactureDate: "",
+  ExpiryDate: "",
   ReceivedQty: "",
   AcceptedQty: "",
 })
@@ -36,6 +44,8 @@ export function useGoodsReceiptForm({
   isOpen,
   poId,
   category,
+  trackBatch,
+  trackExpiry,
   supplierAllocationId,
   allocationQty,
   receivedToDate,
@@ -55,6 +65,8 @@ export function useGoodsReceiptForm({
   const [validationMessage, setValidationMessage] = useState<string | null>(null)
 
   const isBattery = category === "battery"
+  const isUnified = category === "unified"
+  const usesScalarQty = isBattery || (isUnified && trackBatch === false)
 
   useEffect(() => {
     if (!isOpen) return
@@ -71,10 +83,10 @@ export function useGoodsReceiptForm({
     setValidationMessage(null)
   }, [isOpen, supplierAllocationId, allocationQty, receivedToDate])
 
-  const receivedTotal = isBattery
+  const receivedTotal = usesScalarQty
     ? (Number(receivedQty) || 0)
     : batches.reduce((total, batch) => total + (Number(batch.ReceivedQty) || 0), 0)
-  const acceptedTotal = isBattery
+  const acceptedTotal = usesScalarQty
     ? (Number(acceptedQty) || 0)
     : batches.reduce((total, batch) => total + (Number(batch.AcceptedQty) || 0), 0)
   const shortage = Math.max((Number(dispatchedQty) || 0) - receivedTotal, 0)
@@ -98,6 +110,8 @@ export function useGoodsReceiptForm({
     setValidationMessage(null)
     if (!supplierAllocationId) return
     const isBattery = category === "battery"
+  const isUnified = category === "unified"
+  const usesScalarQty = isBattery || (isUnified && trackBatch === false)
     if (!locationName) {
       setValidationMessage(`Allocate a storage location to this ${isBattery ? "battery" : "tyre"} line before posting a receipt.`)
       return
@@ -106,7 +120,7 @@ export function useGoodsReceiptForm({
       setValidationMessage("Select the receipt date.")
       return
     }
-    if (isBattery) {
+    if (usesScalarQty) {
       if (!Number.isInteger(Number(receivedQty)) || Number(receivedQty) <= 0) {
         setValidationMessage("Enter a positive received quantity.")
         return
@@ -139,18 +153,22 @@ export function useGoodsReceiptForm({
     }
 
     try {
-      const receiptBatches: GoodsReceiptBatchPayload[] = isBattery
+      const receiptBatches: GoodsReceiptBatchPayload[] = usesScalarQty
         ? []
-        : batches.map(({ DOT, ReceivedQty, AcceptedQty }) => ({
+        : batches.map(({ DOT, BatchCode, ManufactureDate, ExpiryDate, ReceivedQty, AcceptedQty }) => ({
             DOT: DOT.trim() || null,
-            BatchCode: null,
+            BatchCode: (BatchCode || DOT).trim() || null,
+            DotOrSerial: DOT.trim() || null,
+            ManufactureDate: trackExpiry && ManufactureDate ? ManufactureDate : null,
+            ExpiryDate: trackExpiry && ExpiryDate ? ExpiryDate : null,
             ReceivedQty: Number(ReceivedQty),
             AcceptedQty: Number(AcceptedQty),
           }))
       await onPost({
         POID: poId,
-        PoTyresSupplierID: isBattery ? null : supplierAllocationId,
+        PoTyresSupplierID: isBattery || isUnified ? null : supplierAllocationId,
         PoBatterySupplierID: isBattery ? supplierAllocationId : null,
+        POItemSupplierId: isUnified ? supplierAllocationId : null,
         Category: category,
         ReceiptDate: receiptDate,
         DeliveryNoteNumber: deliveryNoteNumber.trim() || null,

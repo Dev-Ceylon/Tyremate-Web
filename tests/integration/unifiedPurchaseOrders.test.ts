@@ -1,0 +1,243 @@
+import { describe, expect, it } from "vitest"
+import Database from "better-sqlite3"
+import { bootBackend, createSqlJsDriver, resetBackendModules } from "../helpers/backend"
+
+describe.each([
+  { name: "sql.js", getTarget: () => createSqlJsDriver() },
+  { name: "better-sqlite3", getTarget: () => Promise.resolve({ native: new Database(":memory:") as any }) },
+])("Unified Purchase Orders, GRN & Supplier Payables ($name)", ({ getTarget }) => {
+  it("runs PO -> Approve -> GRN -> Stock Batch -> SO Backorder Allocation -> Supplier Payables", async () => {
+    resetBackendModules()
+    const backend = await bootBackend(await getTarget())
+    await backend.login()
+    await backend.invoke("admin:seedSampleData", { includeStock: false })
+
+    const customers = await backend.invoke("customers:getAll")
+    const customer = customers[0]
+    const suppliers = await backend.invoke("suppliers:getAll")
+    const supplier = suppliers[0]
+    const locations = await backend.invoke("storageLocations:getAll")
+    const loc = locations[0]
+
+    // 1. Custom Product Type with TrackBatch & TrackExpiry
+    const lubType = await backend.invoke("productTypes:create", {
+      code: "LUBRICANT_PO",
+      name: "Lubricant",
+      defaultUnit: "Liters",
+      trackStock: true,
+      trackBatch: true,
+      trackExpiry: true,
+      attributeSchema: [{ key: "viscosity", label: "Viscosity", type: "text", required: true, searchable: true }],
+    })
+
+    const lubProd = await backend.invoke("products:create", {
+      productTypeId: lubType.Id,
+      code: "LUB-PO1",
+      name: "Castrol Edge 5W-40",
+      brand: "Castrol",
+      model: "Edge",
+      unitPrice: 6000,
+      costPrice: 4000,
+      maxDiscountPercent: 10,
+      attributes: { viscosity: "5W-40" },
+    })
+
+    // 2. Create a Unified Sales Order needing 5 units via PO (not yet in stock)
+    const so = await backend.invoke("so:create", {
+      Date: "2026-12-21",
+      Category: "unified",
+      CustomerID: customer.CustomerID,
+      items: [
+        {
+          ProductId: lubProd.Id,
+          Quantity: 5,
+          UnitPrice: 6000,
+          DiscountPercent: 0,
+        },
+      ],
+    })
+    expect(so.SoID).toBeGreaterThan(0)
+
+    // 3. Create Unified PO linked to the SO
+    const po = await backend.invoke("po:createUnified", {
+      SoID: so.SoID,
+      Date: "2026-12-21",
+      IsAdminApproved: true,
+      Items: [
+        {
+          ProductId: lubProd.Id,
+          Qty: 5,
+          UnitPrice: 4200,
+          DiscountPercent: 0,
+          LocationId: loc.Id,
+          Suppliers: [
+            {
+              SupplierId: supplier.SupplierID,
+              Qty: 5,
+              UnitCost: 4200,
+              ExpectedDeliveryDate: "2026-12-25",
+            },
+          ],
+        },
+      ],
+    })
+    expect(po.ID).toBeGreaterThan(0)
+    expect(po.Category).toBe("unified")
+    expect(po.Items).toHaveLength(1)
+    expect(po.isStoragesAllocated).toBe(true)
+
+    const poItemSupplierId = po.Items[0].Suppliers[0].Id
+
+    // 4. Approve supplier allocation -> transitions PO & item to ARRIVING
+    await backend.invoke("po:updateItemSupplierApproval", poItemSupplierId, true)
+
+    const pendingPaged = await backend.invoke("goodsReceipts:getPendingPaged", {
+      POID: po.ID,
+      ProductTypeId: lubType.Id,
+      page: 1,
+      limit: 10,
+    })
+    expect(pendingPaged.items).toHaveLength(1)
+    expect(pendingPaged.items[0].POItemSupplierId).toBe(poItemSupplierId)
+    expect(pendingPaged.items[0].TrackBatch).toBe(1)
+    expect(pendingPaged.items[0].TrackExpiry).toBe(1)
+
+    // 5. Post GRN with BatchCode, ManufactureDate, ExpiryDate
+    const grn = await backend.invoke("goodsReceipts:post", {
+      POID: po.ID,
+      POItemSupplierId: poItemSupplierId,
+      Category: "unified",
+      ReceiptDate: "2026-12-21",
+      DeliveryNoteNumber: "DN-UNIFIED-001",
+      DispatchedQty: 5,
+      DamagedQty: 0,
+      Batches: [
+        {
+          BatchCode: "LOT-2026-A",
+          DotOrSerial: "LOT-2026-A",
+          ManufactureDate: "2026-06-01",
+          ExpiryDate: "2028-06-01",
+          ReceivedQty: 5,
+          AcceptedQty: 5,
+        },
+      ],
+    })
+    expect(grn.ID).toBeGreaterThan(0)
+    expect(grn.AcceptedQty).toBe(5)
+
+    // 6. Verify Stock + Batch + Reservation for linked SO + ProductSupplier.LastCostPrice
+    const stockPaged = await backend.invoke("productStorage:getPaged", {
+      productTypeId: lubType.Id,
+      page: 1,
+      limit: 10,
+    })
+    expect(stockPaged.items).toHaveLength(1)
+    expect(stockPaged.items[0].Quantity).toBe(5)
+    expect(stockPaged.items[0].ReservedQuantity).toBe(5)
+
+    const batches = await backend.invoke("productStorage:listBatches", stockPaged.items[0].Id, { page: 1, limit: 10 })
+    expect(batches.items).toHaveLength(1)
+    expect(batches.items[0].BatchCode).toBe("LOT-2026-A")
+    expect(batches.items[0].ManufactureDate).toBe("2026-06-01")
+    expect(batches.items[0].ExpiryDate).toBe("2028-06-01")
+    expect(batches.items[0].UnitCost).toBe(4200)
+
+    const supplierLinks = await backend.invoke("productSuppliers:listByProduct", lubProd.Id, { page: 1, limit: 10 })
+    expect(supplierLinks.items).toHaveLength(1)
+    expect(supplierLinks.items[0].LastCostPrice).toBe(4200)
+
+    const updatedSo = await backend.invoke("so:getById", so.SoID)
+    expect(updatedSo.items[0].Allocations).toHaveLength(1)
+    expect(updatedSo.items[0].Allocations[0].AllocatedQty).toBe(5)
+
+    const updatedPo = await backend.invoke("po:getById", po.ID)
+    expect(updatedPo.StatusCode).toBe("cmp")
+
+    // 7. Verify Supplier Payables (Unbilled GRN -> Create Bill)
+    const unbilled = await backend.invoke("supplierPayables:getUnbilledGrns", { poId: po.ID })
+    expect(unbilled).toHaveLength(1)
+    expect(unbilled[0].EstimatedAmount).toBe(21000)
+
+    const bill = await backend.invoke("supplierPayables:createBillFromGrn", {
+      GoodsReceiptID: grn.ID,
+      SupplierInvoiceNumber: "SINV-5001",
+      BillDate: "2026-12-21",
+    })
+    expect(bill.ID).toBeGreaterThan(0)
+    expect(bill.TotalAmount).toBe(21000)
+    expect(bill.Lines).toHaveLength(1)
+    expect(bill.Lines[0].Description).toContain("Castrol Edge 5W-40")
+  })
+
+  it("supports non-batch product types (TrackBatch = 0) and paginated PO list", async () => {
+    resetBackendModules()
+    const backend = await bootBackend(await getTarget())
+    await backend.login()
+    await backend.invoke("admin:seedSampleData", { includeStock: false })
+
+    const suppliers = await backend.invoke("suppliers:getAll")
+    const supplier = suppliers[0]
+    const locations = await backend.invoke("storageLocations:getAll")
+    const loc = locations[0]
+
+    const valveType = await backend.invoke("productTypes:create", {
+      code: "VALVE_NO_BATCH",
+      name: "Valve Stem",
+      defaultUnit: "Pcs",
+      trackStock: true,
+      trackBatch: false,
+      trackExpiry: false,
+      attributeSchema: [],
+    })
+
+    const valveProd = await backend.invoke("products:create", {
+      productTypeId: valveType.Id,
+      code: "VLV-01",
+      name: "Brass Valve Stem",
+      brand: "Generic",
+      unitPrice: 350,
+      costPrice: 180,
+      maxDiscountPercent: 5,
+      attributes: {},
+    })
+
+    const po = await backend.invoke("po:createUnified", {
+      Date: "2026-12-21",
+      IsAdminApproved: true,
+      Items: [
+        {
+          ProductId: valveProd.Id,
+          Qty: 20,
+          UnitPrice: 180,
+          DiscountPercent: 0,
+          LocationId: loc.Id,
+          Suppliers: [{ SupplierId: supplier.SupplierID, Qty: 20 }],
+        },
+      ],
+    })
+
+    const supplierAllocId = po.Items[0].Suppliers[0].Id
+    await backend.invoke("po:updateItemSupplierApproval", supplierAllocId, true)
+
+    const grn = await backend.invoke("goodsReceipts:post", {
+      POID: po.ID,
+      POItemSupplierId: supplierAllocId,
+      Category: "unified",
+      ReceiptDate: "2026-12-21",
+      DispatchedQty: 20,
+      ReceivedQty: 20,
+      AcceptedQty: 20,
+      DamagedQty: 0,
+    })
+    expect(grn.AcceptedQty).toBe(20)
+
+    const pagedPos = await backend.invoke("po:getPaged", {
+      category: "unified",
+      productTypeId: valveType.Id,
+      page: 1,
+      limit: 10,
+    })
+    expect(pagedPos.items).toHaveLength(1)
+    expect(pagedPos.items[0].ID).toBe(po.ID)
+  })
+})

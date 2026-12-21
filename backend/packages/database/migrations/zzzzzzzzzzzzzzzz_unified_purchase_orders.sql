@@ -1,0 +1,68 @@
+-- Phase 5: Unified Purchase Orders (POItems, POItemSuppliers, POItemAllocations, POItemBatches)
+
+CREATE TABLE IF NOT EXISTS POItems (
+  Id INTEGER PRIMARY KEY AUTOINCREMENT,
+  POId INTEGER NOT NULL,
+  ProductId INTEGER NOT NULL,
+  ProductTypeId INTEGER NOT NULL,
+  Qty INTEGER NOT NULL DEFAULT 1 CHECK (Qty > 0),
+  UnitPrice REAL NOT NULL DEFAULT 0,
+  DiscountPercent REAL NOT NULL DEFAULT 0,
+  LineTotal REAL NOT NULL DEFAULT 0,
+  IsAdminApproved INTEGER NOT NULL DEFAULT 0 CHECK (IsAdminApproved IN (0, 1)),
+  StatusId INTEGER,
+  Notes TEXT,
+  CreatedAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UpdatedAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (POId) REFERENCES PO(ID) ON DELETE CASCADE,
+  FOREIGN KEY (ProductId) REFERENCES ProductM(Id),
+  FOREIGN KEY (ProductTypeId) REFERENCES ProductTypeM(Id),
+  FOREIGN KEY (StatusId) REFERENCES StatusM(Id),
+  UNIQUE (POId, ProductId)
+);
+
+CREATE TABLE IF NOT EXISTS POItemSuppliers (
+  Id INTEGER PRIMARY KEY AUTOINCREMENT,
+  POItemId INTEGER NOT NULL,
+  SupplierId INTEGER NOT NULL,
+  Qty INTEGER NOT NULL DEFAULT 1 CHECK (Qty > 0),
+  UnitCost REAL,
+  IsApproved INTEGER CHECK (IsApproved IN (0, 1)),
+  ExpectedDeliveryDate TEXT,
+  ActualDeliveryDate TEXT,
+  CreatedAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (POItemId) REFERENCES POItems(Id) ON DELETE CASCADE,
+  FOREIGN KEY (SupplierId) REFERENCES SupplierM(SupplierID)
+);
+
+CREATE TABLE IF NOT EXISTS POItemAllocations (
+  Id INTEGER PRIMARY KEY AUTOINCREMENT,
+  POId INTEGER NOT NULL,
+  POItemId INTEGER NOT NULL,
+  LocationId INTEGER NOT NULL,
+  FOREIGN KEY (POId) REFERENCES PO(ID) ON DELETE CASCADE,
+  FOREIGN KEY (POItemId) REFERENCES POItems(Id) ON DELETE CASCADE,
+  FOREIGN KEY (LocationId) REFERENCES StorageLocationM(Id),
+  UNIQUE (POId, POItemId)
+);
+
+CREATE TABLE IF NOT EXISTS POItemBatches (
+  Id INTEGER PRIMARY KEY AUTOINCREMENT,
+  POItemId INTEGER NOT NULL,
+  BatchCode TEXT,
+  DotOrSerial TEXT,
+  ManufactureDate TEXT,
+  ExpiryDate TEXT,
+  Qty INTEGER NOT NULL CHECK (Qty > 0),
+  CreatedBy TEXT,
+  CreatedAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (POItemId) REFERENCES POItems(Id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_po_items_po_id ON POItems (POId);
+CREATE INDEX IF NOT EXISTS idx_po_items_product_id ON POItems (ProductId);
+CREATE INDEX IF NOT EXISTS idx_po_items_type_id ON POItems (ProductTypeId);
+CREATE INDEX IF NOT EXISTS idx_po_item_suppliers_item_id ON POItemSuppliers (POItemId);
+CREATE INDEX IF NOT EXISTS idx_po_item_suppliers_supplier_id ON POItemSuppliers (SupplierId, IsApproved);
+CREATE INDEX IF NOT EXISTS idx_po_item_allocations_po_item ON POItemAllocations (POId, POItemId);
+CREATE INDEX IF NOT EXISTS idx_po_item_batches_item_id ON POItemBatches (POItemId);

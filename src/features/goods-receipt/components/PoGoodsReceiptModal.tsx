@@ -5,7 +5,9 @@ import type { GoodsReceiptPayload } from "../models/goodsReceipt"
 type PoGoodsReceiptModalProps = {
   isOpen: boolean
   poId: number
-  category?: "tyre" | "battery"
+  category?: "tyre" | "battery" | "unified"
+  trackBatch?: boolean
+  trackExpiry?: boolean
   supplierAllocationId: number | null
   supplierName: string
   tyreLabel: string
@@ -21,6 +23,8 @@ export function PoGoodsReceiptModal({
   isOpen,
   poId,
   category,
+  trackBatch,
+  trackExpiry,
   supplierAllocationId,
   supplierName,
   tyreLabel,
@@ -32,6 +36,8 @@ export function PoGoodsReceiptModal({
   onPost,
 }: PoGoodsReceiptModalProps) {
   const isBattery = category === "battery"
+  const isUnified = category === "unified"
+  const usesScalarQty = isBattery || (isUnified && trackBatch === false)
   const {
     receiptDate,
     setReceiptDate,
@@ -58,6 +64,8 @@ export function PoGoodsReceiptModal({
     isOpen,
     poId,
     category,
+    trackBatch,
+    trackExpiry,
     supplierAllocationId,
     allocationQty,
     receivedToDate,
@@ -129,7 +137,7 @@ export function PoGoodsReceiptModal({
               <span>Dispatched quantity</span>
               <input className="text-input" type="number" min="0" step="1" value={dispatchedQty} onChange={(event) => setDispatchedQty(event.target.value)} />
             </label>
-            {isBattery && (
+            {usesScalarQty && (
               <>
                 <label className="goods-receipt-field">
                   <span>Received quantity</span>
@@ -148,8 +156,8 @@ export function PoGoodsReceiptModal({
           </div>
         </section>
 
-        {isBattery ? (
-          <div className="goods-receipt-reconciliation" style={{ marginTop: "1rem" }}>
+        {usesScalarQty ? (
+          <div className="goods-receipt-reconciliation">
             <div><span>Received</span><strong>{receivedTotal}</strong></div>
             <div><span>Accepted</span><strong>{acceptedTotal}</strong></div>
             <div><span>Shortage</span><strong>{shortage}</strong></div>
@@ -159,7 +167,7 @@ export function PoGoodsReceiptModal({
           <section className="goods-receipt-section goods-receipt-batches">
             <div className="goods-receipt-section-heading">
               <div>
-                <h3>DOT batch breakdown</h3>
+                <h3>{isUnified ? "Batch / Serial breakdown" : "DOT batch breakdown"}</h3>
                 <p>Accepted units are added to stock; rejected units stay out of inventory.</p>
               </div>
               <button type="button" className="secondary-action" onClick={actions.addBatch}>Add batch</button>
@@ -168,7 +176,9 @@ export function PoGoodsReceiptModal({
               <table className="product-table goods-receipt-batch-table">
                 <thead>
                   <tr>
-                    <th>DOT code</th>
+                    <th>{isUnified ? "Batch / Serial / DOT" : "DOT code"}</th>
+                    {isUnified && trackExpiry && <th>Mfg Date</th>}
+                    {isUnified && trackExpiry && <th>Expiry Date</th>}
                     <th>Received</th>
                     <th>Accepted</th>
                     <th></th>
@@ -178,8 +188,18 @@ export function PoGoodsReceiptModal({
                   {batches.map((batch) => (
                     <tr key={batch.key}>
                       <td>
-                        <input className="text-input" value={batch.DOT} onChange={(event) => actions.updateBatch(batch.key, { DOT: event.target.value })} placeholder="DOT code" />
+                        <input className="text-input" value={batch.DOT} onChange={(event) => actions.updateBatch(batch.key, { DOT: event.target.value })} placeholder={isUnified ? "Batch or Serial" : "DOT code"} />
                       </td>
+                      {isUnified && trackExpiry && (
+                        <td>
+                          <input className="text-input" type="date" value={batch.ManufactureDate} onChange={(event) => actions.updateBatch(batch.key, { ManufactureDate: event.target.value })} />
+                        </td>
+                      )}
+                      {isUnified && trackExpiry && (
+                        <td>
+                          <input className="text-input" type="date" value={batch.ExpiryDate} onChange={(event) => actions.updateBatch(batch.key, { ExpiryDate: event.target.value })} />
+                        </td>
+                      )}
                       <td>
                         <input className="text-input" type="number" min="0" value={batch.ReceivedQty} onChange={(event) => actions.updateBatch(batch.key, { ReceivedQty: event.target.value })} />
                       </td>

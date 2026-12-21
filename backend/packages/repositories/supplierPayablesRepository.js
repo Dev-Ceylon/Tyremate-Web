@@ -481,6 +481,8 @@ exports.getUnbilledGoodsReceipts = (filters = {}) => {
          COALESCE(SUM(grl.AcceptedQty), 0) AS TotalAcceptedQty,
          COALESCE(SUM(
            CASE
+             WHEN grl.POItemId IS NOT NULL THEN
+               grl.AcceptedQty * COALESCE(pis.UnitCost, pi.UnitPrice, 0) * (1 - COALESCE(pi.DiscountPercent, 0) / 100.0)
              WHEN grl.PoBatteriesID IS NOT NULL THEN
                grl.AcceptedQty * COALESCE(pb.Price, 0) * (1 - COALESCE(pb.Discount, 0) / 100.0)
              ELSE
@@ -492,6 +494,8 @@ exports.getUnbilledGoodsReceipts = (filters = {}) => {
        INNER JOIN SupplierM s ON s.SupplierID = gr.SupplierID
        LEFT JOIN SupplierCreditProfile scp ON scp.SupplierID = s.SupplierID
        INNER JOIN POGoodsReceiptLines grl ON grl.GoodsReceiptID = gr.ID
+       LEFT JOIN POItems pi ON pi.Id = grl.POItemId
+       LEFT JOIN POItemSuppliers pis ON pis.Id = grl.POItemSupplierId
        LEFT JOIN POTyres pt ON pt.ID = grl.PoTyresID
        LEFT JOIN POBatteries pb ON pb.ID = grl.PoBatteriesID
        WHERE ${conditions.join(" AND ")}
@@ -541,13 +545,20 @@ exports.getGoodsReceiptForBilling = (goodsReceiptId) => {
          grl.ID AS GoodsReceiptLineID,
          grl.PoTyresID,
          grl.PoBatteriesID,
+         grl.POItemId,
+         grl.POItemSupplierId,
          grl.AcceptedQty,
          grl.ReceivedQty,
          grl.DamagedQty,
          pt.TyreID,
          pb.BatteryID,
-         COALESCE(pb.Price, pt.Price, 0) AS UnitPrice,
-         COALESCE(pb.Discount, pt.Discount, 0) AS DiscountPct,
+         COALESCE(grl.ProductId, pi.ProductId) AS ProductId,
+         pm.Code AS ProductCode,
+         pm.Name AS ProductName,
+         pm.Brand AS ProductBrand,
+         pm.Model AS ProductModel,
+         COALESCE(pis.UnitCost, pi.UnitPrice, pb.Price, pt.Price, 0) AS UnitPrice,
+         COALESCE(pi.DiscountPercent, pb.Discount, pt.Discount, 0) AS DiscountPct,
          t.Brand AS TyreBrand,
          t.Size AS TyreSize,
          t.Pattern AS TyrePattern,
@@ -556,6 +567,9 @@ exports.getGoodsReceiptForBilling = (goodsReceiptId) => {
          b.Capacity AS BatteryCapacity,
          b.Voltage AS BatteryVoltage
        FROM POGoodsReceiptLines grl
+       LEFT JOIN POItems pi ON pi.Id = grl.POItemId
+       LEFT JOIN POItemSuppliers pis ON pis.Id = grl.POItemSupplierId
+       LEFT JOIN ProductM pm ON pm.Id = COALESCE(grl.ProductId, pi.ProductId)
        LEFT JOIN POTyres pt ON pt.ID = grl.PoTyresID
        LEFT JOIN TyreM t ON t.Id = pt.TyreID
        LEFT JOIN POBatteries pb ON pb.ID = grl.PoBatteriesID

@@ -66,22 +66,24 @@ export const PendingGoodsReceiptTable = ({
                   <div className="secondary-text">{row.SupplierName}</div>
                 </td>
                 <td>
-                  <div style={{ display: "inline-flex", alignItems: "center", gap: "0.5rem" }}>
-                    <span
-                      title={row.Category === "battery" ? "Battery" : "Tyre"}
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        color: row.Category === "battery" ? "#3b82f6" : "#64748b",
-                        width: 18,
-                        height: 18,
-                        flexShrink: 0,
-                      }}
-                    >
-                      {row.Category === "battery" ? <BatteryIcon /> : <TyreIcon />}
+                  <div className="pending-grn-item-cell">
+                    {row.Category === "unified" ? (
+                      <span className="status-badge status-badge-neutral">
+                        {row.ProductTypeName || row.ProductTypeCode || "Product"}
+                      </span>
+                    ) : (
+                      <span
+                        title={row.Category === "battery" ? "Battery" : "Tyre"}
+                        className={`pending-grn-item-icon ${row.Category === "battery" ? "pending-grn-item-icon-battery" : ""}`}
+                      >
+                        {row.Category === "battery" ? <BatteryIcon /> : <TyreIcon />}
+                      </span>
+                    )}
+                    <span>
+                      {row.Category === "unified"
+                        ? `${row.ProductCode ?? ""} — ${row.ProductName ?? ""}`
+                        : formatOrderItemLabel(row)}
                     </span>
-                    <span>{formatOrderItemLabel(row)}</span>
                   </div>
                 </td>
                 <td className="text-center mono-text">{row.AllocatedQty}</td>

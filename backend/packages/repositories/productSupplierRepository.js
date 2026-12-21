@@ -141,3 +141,29 @@ exports.remove = (id) => {
   const info = db.prepare("DELETE FROM ProductSupplier WHERE Id = ?").run(Number(id))
   return { success: info.changes > 0 }
 }
+
+exports.upsertLastCostPrice = (productId, supplierId, lastCostPrice) => {
+  const pId = Number(productId)
+  const sId = Number(supplierId)
+  const cost = Number(lastCostPrice || 0)
+  const existing = db
+    .prepare("SELECT Id FROM ProductSupplier WHERE ProductId = ? AND SupplierId = ?")
+    .get(pId, sId)
+
+  if (existing) {
+    db.prepare(`
+      UPDATE ProductSupplier
+      SET LastCostPrice = ?, UpdatedAt = datetime('now')
+      WHERE Id = ?
+    `).run(cost, existing.Id)
+    return exports.getById(existing.Id)
+  }
+
+  const info = db
+    .prepare(`
+      INSERT INTO ProductSupplier (ProductId, SupplierId, LastCostPrice, IsPreferred)
+      VALUES (?, ?, ?, 0)
+    `)
+    .run(pId, sId, cost)
+  return exports.getById(Number(info.lastInsertRowid))
+}

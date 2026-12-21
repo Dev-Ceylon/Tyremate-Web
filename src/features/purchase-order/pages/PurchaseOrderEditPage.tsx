@@ -112,7 +112,7 @@ export default function PurchaseOrderEditPage() {
           <SupplierSelectionModal
             isOpen={!!activeLineId}
             onClose={() => setActiveLineId(null)}
-            category={category}
+            category={category === "battery" ? "battery" : "tyre"}
             itemId={activeLine.BatteryID || activeLine.TyreID}
             itemLabel={itemLabel}
             tyreId={activeLine.TyreID}

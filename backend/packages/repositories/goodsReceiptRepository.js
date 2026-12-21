@@ -22,16 +22,20 @@ exports.createGoodsReceipt = (receipt) => {
 exports.createGoodsReceiptLine = (line) => {
   const result = db.prepare(`
     INSERT INTO POGoodsReceiptLines (
-      GoodsReceiptID, PoTyresID, PoTyresSupplierID, PoBatteriesID, PoBatterySupplierID, LocationID,
+      GoodsReceiptID, PoTyresID, PoTyresSupplierID, PoBatteriesID, PoBatterySupplierID,
+      POItemId, POItemSupplierId, ProductId, LocationID,
       DispatchedQty, ReceivedQty, AcceptedQty, DamagedQty,
       ShortageQty, OverReceiptQty, DiscrepancyReason
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     line.GoodsReceiptID,
     line.PoTyresID ?? null,
     line.PoTyresSupplierID ?? null,
     line.PoBatteriesID ?? null,
     line.PoBatterySupplierID ?? null,
+    line.POItemId ?? null,
+    line.POItemSupplierId ?? null,
+    line.ProductId ?? null,
     line.LocationID,
     line.DispatchedQty,
     line.ReceivedQty,
@@ -46,14 +50,18 @@ exports.createGoodsReceiptLine = (line) => {
 }
 
 exports.createGoodsReceiptBatch = (batch) => {
+  const dotOrSerial = batch.DotOrSerial ?? batch.DOT ?? batch.BatchCode ?? null
   const result = db.prepare(`
     INSERT INTO POGoodsReceiptBatches (
-      GoodsReceiptLineID, DOT, BatchCode, ReceivedQty, AcceptedQty
-    ) VALUES (?, ?, ?, ?, ?)
+      GoodsReceiptLineID, DOT, BatchCode, DotOrSerial, ManufactureDate, ExpiryDate, ReceivedQty, AcceptedQty
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     batch.GoodsReceiptLineID,
-    batch.DOT ?? batch.BatchCode ?? null,
-    batch.BatchCode ?? batch.DOT ?? null,
+    batch.DOT ?? dotOrSerial,
+    batch.BatchCode ?? dotOrSerial,
+    dotOrSerial,
+    batch.ManufactureDate ?? null,
+    batch.ExpiryDate ?? null,
     batch.ReceivedQty,
     batch.AcceptedQty
   )
@@ -94,6 +102,28 @@ exports.getPostedAcceptedQtyByPoBatteriesId = (poBatteriesId) => {
   return Number(row?.AcceptedQty ?? 0)
 }
 
+exports.getPostedAcceptedQtyByPOItemId = (poItemId) => {
+  const row = db.prepare(`
+    SELECT COALESCE(SUM(grl.AcceptedQty), 0) AS AcceptedQty
+    FROM POGoodsReceiptLines grl
+    INNER JOIN POGoodsReceipts gr ON gr.ID = grl.GoodsReceiptID
+    WHERE grl.POItemId = ? AND gr.Status = 'Posted'
+  `).get(Number(poItemId))
+
+  return Number(row?.AcceptedQty ?? 0)
+}
+
+exports.getPostedReceivedQtyByPOItemSupplierId = (poItemSupplierId) => {
+  const row = db.prepare(`
+    SELECT COALESCE(SUM(grl.ReceivedQty), 0) AS ReceivedQty
+    FROM POGoodsReceiptLines grl
+    INNER JOIN POGoodsReceipts gr ON gr.ID = grl.GoodsReceiptID
+    WHERE grl.POItemSupplierId = ? AND gr.Status = 'Posted'
+  `).get(Number(poItemSupplierId))
+
+  return Number(row?.ReceivedQty ?? 0)
+}
+
 exports.getGoodsReceiptsByPoId = (poId) => {
   return db.prepare(`
     SELECT
@@ -113,7 +143,16 @@ exports.getGoodsReceiptsByPoId = (poId) => {
       grl.PoTyresSupplierID,
       grl.PoBatteriesID,
       grl.PoBatterySupplierID,
-      COALESCE(grl.PoBatterySupplierID, grl.PoTyresSupplierID) AS SupplierAllocationID,
+      grl.POItemId,
+      grl.POItemSupplierId,
+      COALESCE(grl.ProductId, pi.ProductId) AS ProductId,
+      pm.Code AS ProductCode,
+      pm.Name AS ProductName,
+      ptm.Code AS ProductTypeCode,
+      ptm.Name AS ProductTypeName,
+      ptm.TrackBatch,
+      ptm.TrackExpiry,
+      COALESCE(grl.POItemSupplierId, grl.PoBatterySupplierID, grl.PoTyresSupplierID) AS SupplierAllocationID,
       grl.LocationID,
       COALESCE(blm.LocationName, slm.LocationName) AS LocationName,
       COALESCE(blm.LocationCode, slm.LocationCode) AS LocationCode,
@@ -124,16 +163,19 @@ exports.getGoodsReceiptsByPoId = (poId) => {
       grl.ShortageQty,
       grl.OverReceiptQty,
       grl.DiscrepancyReason,
-      COALESCE(t.Brand, b.Brand) AS Brand,
+      COALESCE(pm.Brand, t.Brand, b.Brand) AS Brand,
       t.Size,
       t.Pattern,
-      b.Model,
+      COALESCE(pm.Model, b.Model) AS Model,
       b.Capacity,
       b.Voltage
     FROM POGoodsReceipts gr
     INNER JOIN PO po ON po.ID = gr.POID
     INNER JOIN SupplierM sm ON sm.SupplierID = gr.SupplierID
     INNER JOIN POGoodsReceiptLines grl ON grl.GoodsReceiptID = gr.ID
+    LEFT JOIN POItems pi ON pi.Id = grl.POItemId
+    LEFT JOIN ProductM pm ON pm.Id = COALESCE(grl.ProductId, pi.ProductId)
+    LEFT JOIN ProductTypeM ptm ON ptm.Id = COALESCE(pi.ProductTypeId, pm.ProductTypeId)
     LEFT JOIN POTyres pt ON pt.ID = grl.PoTyresID
     LEFT JOIN TyreM t ON t.Id = pt.TyreID
     LEFT JOIN POBatteries pb ON pb.ID = grl.PoBatteriesID
@@ -152,10 +194,40 @@ exports.getGoodsReceiptBatchesByLineId = (lineId) => {
       GoodsReceiptLineID,
       DOT,
       COALESCE(BatchCode, DOT) AS BatchCode,
+      COALESCE(DotOrSerial, DOT, BatchCode) AS DotOrSerial,
+      ManufactureDate,
+      ExpiryDate,
       ReceivedQty,
       AcceptedQty
     FROM POGoodsReceiptBatches
     WHERE GoodsReceiptLineID = ?
     ORDER BY ID ASC
   `).all(lineId)
+}
+
+exports.getGoodsReceiptBatchesByLineIds = (lineIds = []) => {
+  const cleanIds = Array.from(
+    new Set(
+      (lineIds || [])
+        .map((id) => Number(id))
+        .filter((id) => Number.isInteger(id) && id > 0),
+    ),
+  )
+  if (cleanIds.length === 0) return []
+  const placeholders = cleanIds.map(() => "?").join(", ")
+  return db.prepare(`
+    SELECT
+      ID,
+      GoodsReceiptLineID,
+      DOT,
+      COALESCE(BatchCode, DOT) AS BatchCode,
+      COALESCE(DotOrSerial, DOT, BatchCode) AS DotOrSerial,
+      ManufactureDate,
+      ExpiryDate,
+      ReceivedQty,
+      AcceptedQty
+    FROM POGoodsReceiptBatches
+    WHERE GoodsReceiptLineID IN (${placeholders})
+    ORDER BY GoodsReceiptLineID ASC, ID ASC
+  `).all(...cleanIds)
 }

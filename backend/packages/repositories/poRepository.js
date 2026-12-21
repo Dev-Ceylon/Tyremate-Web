@@ -15,7 +15,7 @@ const ensurePoCategoryColumn = () => {
 ensurePoCategoryColumn()
 
 exports.getAllPOs = (category) => {
-  if (category && (category === "tyre" || category === "battery")) {
+  if (category && (category === "tyre" || category === "battery" || category === "unified")) {
     return db
       .prepare(`
         SELECT
@@ -51,6 +51,86 @@ exports.getAllPOs = (category) => {
       ORDER BY p.ID DESC
     `)
     .all()
+}
+
+exports.getPaged = (filters = {}) => {
+  const safeLimit = Math.max(1, Math.min(Number(filters.limit ?? filters.Limit) || 25, 100))
+  const safePage = Math.max(1, Number(filters.page ?? filters.Page) || 1)
+  const offset = (safePage - 1) * safeLimit
+
+  const conditions = ["1 = 1"]
+  const params = []
+
+  const category = filters.category ?? filters.Category
+  if (category && category !== "all") {
+    conditions.push("COALESCE(p.Category, 'tyre') = ?")
+    params.push(String(category).trim().toLowerCase())
+  }
+
+  const statusCode = filters.statusCode ?? filters.StatusCode
+  if (statusCode && statusCode !== "all") {
+    conditions.push("s.StatusCode = ?")
+    params.push(String(statusCode).trim().toLowerCase())
+  }
+
+  const productTypeId = filters.productTypeId ?? filters.ProductTypeId
+  if (productTypeId !== undefined && productTypeId !== null && productTypeId !== "") {
+    conditions.push("EXISTS (SELECT 1 FROM POItems pi WHERE pi.POId = p.ID AND pi.ProductTypeId = ?)")
+    params.push(Number(productTypeId))
+  }
+
+  const search = String(filters.search ?? filters.Search ?? "").trim()
+  if (search) {
+    const like = `%${search.toLowerCase()}%`
+    conditions.push(`(
+      CAST(p.ID AS TEXT) LIKE ?
+      OR CAST(COALESCE(p.SoID, '') AS TEXT) LIKE ?
+      OR EXISTS (
+        SELECT 1 FROM POItems pi
+        INNER JOIN ProductM pm ON pm.Id = pi.ProductId
+        WHERE pi.POId = p.ID AND LOWER(pm.SearchText) LIKE ?
+      )
+    )`)
+    params.push(like, like, like)
+  }
+
+  const whereSql = conditions.join(" AND ")
+  const countRow = db
+    .prepare(`
+      SELECT COUNT(*) AS total
+      FROM PO p
+      LEFT JOIN StatusM s ON s.Id = p.StatusID
+      WHERE ${whereSql}
+    `)
+    .get(...params)
+
+  const items = db
+    .prepare(`
+      SELECT
+        p.ID,
+        p.SoID,
+        p.StatusID,
+        s.StatusCode,
+        p.IsAdminApproved,
+        p.IsSupplierApproved,
+        p.Date,
+        COALESCE(p.Category, 'tyre') AS Category
+      FROM PO p
+      LEFT JOIN StatusM s ON s.Id = p.StatusID
+      WHERE ${whereSql}
+      ORDER BY p.ID DESC
+      LIMIT ? OFFSET ?
+    `)
+    .all(...params, safeLimit, offset)
+
+  const total = Number(countRow?.total || 0)
+  return {
+    items,
+    total,
+    page: safePage,
+    limit: safeLimit,
+    totalPages: Math.max(1, Math.ceil(total / safeLimit)),
+  }
 }
 
 exports.getPOById = (id) => {
@@ -212,7 +292,7 @@ exports.updateStatus = (id, statusId) => {
 }
 
 exports.getPendingPOCount = (category) => {
-  if (category && (category === "tyre" || category === "battery")) {
+  if (category && (category === "tyre" || category === "battery" || category === "unified")) {
     return db
       .prepare(`
         SELECT COUNT(*) AS Count

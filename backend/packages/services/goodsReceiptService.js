@@ -9,6 +9,11 @@ const poBatterySuppliersRepo = require("../repositories/poBatterySuppliersReposi
 const poTyreAllocationsRepo = require("../repositories/poTyreAllocationsRepository")
 const poBatteryAllocationsRepo = require("../repositories/poBatteryAllocationsRepository")
 const poBatteriesRepo = require("../repositories/poBatteriesRepository")
+const poItemsRepo = require("../repositories/poItemsRepository")
+const poItemSuppliersRepo = require("../repositories/poItemSuppliersRepository")
+const poItemAllocationsRepo = require("../repositories/poItemAllocationsRepository")
+const productSupplierRepo = require("../repositories/productSupplierRepository")
+const productStorageService = require("./productStorageService")
 const storageManagerService = require("./storageManagerService")
 const batteryStorageManagerService = require("./batteryStorageManagerService")
 const poTyresService = require("./poTyresService")
@@ -87,9 +92,19 @@ exports.getGoodsReceiptsByPoId = (poId) => {
   const normalizedPoId = normalizeId(poId, "POID")
   if (!poRepo.getPOById(normalizedPoId)) throw new Error("PO not found")
 
-  return goodsReceiptRepo.getGoodsReceiptsByPoId(normalizedPoId).map((line) => ({
+  const lines = goodsReceiptRepo.getGoodsReceiptsByPoId(normalizedPoId)
+  const lineIds = lines.map((line) => line.GoodsReceiptLineID)
+  const allBatches = goodsReceiptRepo.getGoodsReceiptBatchesByLineIds(lineIds)
+  const batchesByLineId = new Map()
+  for (const batch of allBatches) {
+    const list = batchesByLineId.get(batch.GoodsReceiptLineID) || []
+    list.push(batch)
+    batchesByLineId.set(batch.GoodsReceiptLineID, list)
+  }
+
+  return lines.map((line) => ({
     ...line,
-    Batches: goodsReceiptRepo.getGoodsReceiptBatchesByLineId(line.GoodsReceiptLineID),
+    Batches: batchesByLineId.get(line.GoodsReceiptLineID) || [],
   }))
 }
 
@@ -100,6 +115,10 @@ exports.getPendingGoodsReceipts = (filters = {}) => {
   if (filters.SupplierID != null) normalized.SupplierID = normalizeId(filters.SupplierID, "SupplierID")
   if (filters.PoTyresID != null) normalized.PoTyresID = normalizeId(filters.PoTyresID, "PoTyresID")
   if (filters.PoBatteriesID != null) normalized.PoBatteriesID = normalizeId(filters.PoBatteriesID, "PoBatteriesID")
+  if (filters.POItemId != null) normalized.POItemId = normalizeId(filters.POItemId, "POItemId")
+  if (filters.ProductTypeId != null && filters.ProductTypeId !== "") {
+    normalized.ProductTypeId = normalizeId(filters.ProductTypeId, "ProductTypeId")
+  }
   if (filters.Category != null) normalized.Category = String(filters.Category).trim().toLowerCase()
 
   if (filters.ExpectedFrom != null) normalized.ExpectedFrom = normalizeReceiptDate(filters.ExpectedFrom)
@@ -119,13 +138,38 @@ exports.getPendingGoodsReceipts = (filters = {}) => {
   return pendingGoodsReceiptRepo.getPendingGoodsReceipts(normalized)
 }
 
+exports.getPendingGoodsReceiptsPaged = (filters = {}) => {
+  const normalized = {
+    page: filters.page ?? filters.Page ?? 1,
+    limit: filters.limit ?? filters.Limit ?? 25,
+    search: filters.search ?? filters.Search ?? "",
+  }
+
+  if (filters.POID != null && filters.POID !== "") normalized.POID = normalizeId(filters.POID, "POID")
+  if (filters.SupplierID != null && filters.SupplierID !== "") normalized.SupplierID = normalizeId(filters.SupplierID, "SupplierID")
+  if (filters.POItemId != null && filters.POItemId !== "") normalized.POItemId = normalizeId(filters.POItemId, "POItemId")
+  if (filters.ProductTypeId != null && filters.ProductTypeId !== "") {
+    normalized.ProductTypeId = normalizeId(filters.ProductTypeId, "ProductTypeId")
+  }
+  if (filters.Category != null) normalized.Category = String(filters.Category).trim().toLowerCase()
+  if (filters.ExpectedFrom != null && filters.ExpectedFrom !== "") {
+    normalized.ExpectedFrom = normalizeReceiptDate(filters.ExpectedFrom)
+  }
+  if (filters.ExpectedTo != null && filters.ExpectedTo !== "") {
+    normalized.ExpectedTo = normalizeReceiptDate(filters.ExpectedTo)
+  }
+  normalized.OverdueOnly = Boolean(filters.OverdueOnly)
+  if (normalized.OverdueOnly) normalized.TodayDate = localToday()
+
+  return pendingGoodsReceiptRepo.getPendingGoodsReceiptsPaged(normalized)
+}
+
 exports.countPendingGoodsReceipts = (filters = {}) => {
   return exports.getPendingGoodsReceipts(filters).length
 }
 
 exports.postGoodsReceipt = (payload = {}, ctx) => {
   const poId = normalizeId(payload.POID, "POID")
-  const allocationId = normalizeId(payload.PoBatterySupplierID || payload.PoTyresSupplierID, "Supplier Allocation ID")
   const receiptDate = normalizeReceiptDate(payload.ReceiptDate)
   const dispatchedQty = normalizeQty(payload.DispatchedQty ?? 0, "DispatchedQty")
   const damagedQty = normalizeQty(payload.DamagedQty ?? 0, "DamagedQty")
@@ -134,6 +178,184 @@ exports.postGoodsReceipt = (payload = {}, ctx) => {
   if (!po || (po.StatusCode !== STATUS_CODES.PENDING && po.StatusCode !== STATUS_CODES.ARRIVING)) {
     throw new Error("Goods can only be received while the PO is Pending or Arriving; completion is automatic after all lines arrive")
   }
+
+  if (po.Category === "unified" || payload.POItemSupplierId != null) {
+    const itemSupplierId = normalizeId(payload.POItemSupplierId ?? payload.PoTyresSupplierID, "POItemSupplierId")
+    const allocation = poItemSuppliersRepo.getById(itemSupplierId)
+    if (!allocation) throw new Error("PO supplier allocation not found")
+    if (Number(allocation.IsApproved) !== 1) throw new Error("Only approved supplier allocations can receive goods")
+
+    const poItem = poItemsRepo.getById(allocation.POItemId)
+    if (!poItem || Number(poItem.POId) !== poId) throw new Error("Supplier allocation does not belong to this PO")
+    if (poItem.StatusCode !== STATUS_CODES.ARRIVING) throw new Error("The PO item line must be Arriving before goods can be received")
+
+    const location = poItemAllocationsRepo.getByPOAndItemId(poId, poItem.Id)
+    if (!location) throw new Error("Allocate a storage location to this PO item before posting its GRN")
+
+    const trackBatch = Number(poItem.TrackBatch) === 1
+    const trackExpiry = Number(poItem.TrackExpiry) === 1
+    const isTyreType = String(poItem.ProductTypeCode || "").toUpperCase() === "TYRE"
+
+    let batches = []
+    let receivedQty = 0
+    let acceptedQty = 0
+
+    if (Array.isArray(payload.Batches) && payload.Batches.length > 0) {
+      batches = payload.Batches.map((batch, index) => {
+        const bReceived = normalizeQty(batch.ReceivedQty, `Batches[${index}].ReceivedQty`, false)
+        const bAccepted = normalizeQty(batch.AcceptedQty, `Batches[${index}].AcceptedQty`)
+        if (bAccepted > bReceived) {
+          throw new Error(`Batches[${index}].AcceptedQty cannot exceed its received quantity`)
+        }
+        const dotOrSerial = batch.DotOrSerial ?? batch.DOT ?? batch.BatchCode ?? null
+        const trimmedDotOrSerial = dotOrSerial !== null && dotOrSerial !== undefined ? String(dotOrSerial).trim() || null : null
+        if (isTyreType && trimmedDotOrSerial && (!/^\d{4}$/.test(trimmedDotOrSerial) || Number(trimmedDotOrSerial.slice(0, 2)) < 1 || Number(trimmedDotOrSerial.slice(0, 2)) > 53)) {
+          throw new Error(`Batches[${index}].DotOrSerial must be a valid WWYY code for tyres`)
+        }
+        const manufactureDate = batch.ManufactureDate ? normalizeReceiptDate(batch.ManufactureDate) : null
+        const expiryDate = batch.ExpiryDate ? normalizeReceiptDate(batch.ExpiryDate) : null
+        return {
+          BatchCode: batch.BatchCode ? String(batch.BatchCode).trim() : trimmedDotOrSerial,
+          DotOrSerial: trimmedDotOrSerial,
+          DOT: trimmedDotOrSerial,
+          ManufactureDate: manufactureDate,
+          ExpiryDate: expiryDate,
+          ReceivedQty: bReceived,
+          AcceptedQty: bAccepted,
+        }
+      })
+      receivedQty = batches.reduce((sum, b) => sum + b.ReceivedQty, 0)
+      acceptedQty = batches.reduce((sum, b) => sum + b.AcceptedQty, 0)
+    } else if (trackBatch) {
+      throw new Error("Enter at least one batch row for batch-tracked products")
+    } else {
+      receivedQty = normalizeQty(payload.ReceivedQty ?? payload.DispatchedQty ?? 0, "ReceivedQty", false)
+      acceptedQty = payload.AcceptedQty != null ? normalizeQty(payload.AcceptedQty, "AcceptedQty") : receivedQty
+      if (acceptedQty > receivedQty) throw new Error("AcceptedQty cannot exceed ReceivedQty")
+    }
+
+    const rejectedQty = receivedQty - acceptedQty
+    if (receivedQty <= 0) throw new Error("Received quantity must be greater than zero")
+    if (damagedQty > rejectedQty) throw new Error("Damaged quantity cannot exceed the rejected quantity")
+
+    const shortageQty = Math.max(dispatchedQty - receivedQty, 0)
+    const overReceiptQty = Math.max(receivedQty - dispatchedQty, 0)
+    const discrepancyReason = String(payload.DiscrepancyReason ?? "").trim() || null
+    if ((shortageQty > 0 || overReceiptQty > 0 || damagedQty > 0) && !discrepancyReason) {
+      throw new Error("Add a discrepancy reason for shortages, over-receipts, or damaged goods")
+    }
+
+    const allocationReceivedToDate = goodsReceiptRepo.getPostedReceivedQtyByPOItemSupplierId(itemSupplierId)
+    const acceptedForLineBeforeReceipt = goodsReceiptRepo.getPostedAcceptedQtyByPOItemId(poItem.Id)
+    const effectiveUnitCost = Number(allocation.UnitCost ?? poItem.UnitPrice ?? 0) * (1 - Number(poItem.DiscountPercent || 0) / 100)
+
+    return db.transaction(() => {
+      const receipt = goodsReceiptRepo.createGoodsReceipt({
+        POID: poId,
+        SupplierID: allocation.SupplierId,
+        ReceiptDate: receiptDate,
+        DeliveryNoteNumber: String(payload.DeliveryNoteNumber ?? "").trim() || null,
+        CreatedBy: resolveCreatedBy(ctx),
+      })
+
+      const lineId = goodsReceiptRepo.createGoodsReceiptLine({
+        GoodsReceiptID: receipt.ID,
+        POItemId: poItem.Id,
+        POItemSupplierId: itemSupplierId,
+        ProductId: poItem.ProductId,
+        LocationID: location.LocationId,
+        DispatchedQty: dispatchedQty,
+        ReceivedQty: receivedQty,
+        AcceptedQty: acceptedQty,
+        DamagedQty: damagedQty,
+        ShortageQty: shortageQty,
+        OverReceiptQty: overReceiptQty,
+        DiscrepancyReason: discrepancyReason,
+      })
+
+      for (const batch of batches) {
+        goodsReceiptRepo.createGoodsReceiptBatch({
+          GoodsReceiptLineID: lineId,
+          DOT: batch.DOT,
+          BatchCode: batch.BatchCode,
+          DotOrSerial: batch.DotOrSerial,
+          ManufactureDate: batch.ManufactureDate,
+          ExpiryDate: batch.ExpiryDate,
+          ReceivedQty: batch.ReceivedQty,
+          AcceptedQty: batch.AcceptedQty,
+        })
+      }
+
+      if (acceptedQty > 0) {
+        if (batches.length > 0) {
+          for (const batch of batches) {
+            if (batch.AcceptedQty <= 0) continue
+            productStorageService.stockIn({
+              productId: poItem.ProductId,
+              locationId: location.LocationId,
+              quantity: batch.AcceptedQty,
+              batchCode: batch.BatchCode || `GRN-${String(receipt.ID).padStart(4, "0")}`,
+              dotOrSerial: batch.DotOrSerial,
+              manufactureDate: trackExpiry ? batch.ManufactureDate : batch.ManufactureDate,
+              expiryDate: trackExpiry ? batch.ExpiryDate : batch.ExpiryDate,
+              unitCost: effectiveUnitCost,
+            })
+          }
+        } else {
+          productStorageService.stockIn({
+            productId: poItem.ProductId,
+            locationId: location.LocationId,
+            quantity: acceptedQty,
+            unitCost: effectiveUnitCost,
+          })
+        }
+
+        productSupplierRepo.upsertLastCostPrice(poItem.ProductId, allocation.SupplierId, effectiveUnitCost)
+
+        if (po.SoID) {
+          poService.allocateArrivedUnifiedStockToSo(po.SoID, poId, poItem.ProductId)
+        }
+      }
+
+      const receivedForAllocation = allocationReceivedToDate + receivedQty
+      if (receivedForAllocation >= Number(allocation.Qty) && !allocation.ActualDeliveryDate) {
+        poItemSuppliersRepo.setActualDeliveryDate(itemSupplierId, localToday())
+      }
+
+      const acceptedForLine = acceptedForLineBeforeReceipt + acceptedQty
+      if (acceptedForLine >= Number(poItem.Qty)) {
+        const arrivedStatusId = getStatusIdByCode(STATUS_CODES.ARRIVED)
+        if (arrivedStatusId) {
+          poItemsRepo.updateStatus(poItem.Id, arrivedStatusId)
+        }
+      }
+
+      poService.completePOWhenAllTyreLinesArrived(poId, ctx)
+      poAuditLogService.recordPOAction({
+        action: AUDIT_ACTIONS.CREATE,
+        poId,
+        eventData: {
+          goodsReceiptId: receipt.ID,
+          grnNumber: receipt.GRNNumber,
+          poItemId: poItem.Id,
+          poItemSupplierId: itemSupplierId,
+          productId: poItem.ProductId,
+          receivedQty,
+          acceptedQty,
+          damagedQty,
+          shortageQty,
+          overReceiptQty,
+        },
+        before: null,
+        after: { ...receipt, GoodsReceiptLineID: lineId },
+        ctx,
+      })
+
+      return { ...receipt, GoodsReceiptLineID: lineId, ReceivedQty: receivedQty, AcceptedQty: acceptedQty }
+    })()
+  }
+
+  const allocationId = normalizeId(payload.PoBatterySupplierID || payload.PoTyresSupplierID, "Supplier Allocation ID")
 
   const isBattery = po.Category === "battery"
   let receivedQty = 0

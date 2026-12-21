@@ -1,6 +1,9 @@
 export interface GoodsReceiptBatchPayload {
   DOT?: string | null
   BatchCode?: string | null
+  DotOrSerial?: string | null
+  ManufactureDate?: string | null
+  ExpiryDate?: string | null
   ReceivedQty: number
   AcceptedQty: number
 }
@@ -9,7 +12,8 @@ export interface GoodsReceiptPayload {
   POID: number
   PoTyresSupplierID?: number | null
   PoBatterySupplierID?: number | null
-  Category?: "tyre" | "battery"
+  POItemSupplierId?: number | null
+  Category?: "tyre" | "battery" | "unified"
   ReceiptDate: string
   DeliveryNoteNumber?: string | null
   DispatchedQty: number
@@ -64,10 +68,15 @@ export interface PendingGoodsReceiptFilters {
   SupplierID?: number | null
   PoTyresID?: number | null
   PoBatteriesID?: number | null
-  Category?: "all" | "tyre" | "battery" | null
+  POItemId?: number | null
+  ProductTypeId?: number | null
+  Category?: "all" | "tyre" | "battery" | "unified" | null
   ExpectedFrom?: string | null
   ExpectedTo?: string | null
   OverdueOnly?: boolean
+  page?: number
+  limit?: number
+  search?: string
 }
 
 export interface PendingGoodsReceiptRecord {
@@ -75,7 +84,17 @@ export interface PendingGoodsReceiptRecord {
   PoBatterySupplierID?: number | null
   PoTyresID?: number | null
   PoBatteriesID?: number | null
-  Category?: "tyre" | "battery"
+  POItemId?: number | null
+  POItemSupplierId?: number | null
+  ProductId?: number | null
+  ProductTypeId?: number | null
+  ProductCode?: string | null
+  ProductName?: string | null
+  ProductTypeCode?: string | null
+  ProductTypeName?: string | null
+  TrackBatch?: number | boolean | null
+  TrackExpiry?: number | boolean | null
+  Category?: "tyre" | "battery" | "unified"
   AllocatedQty: number
   AcceptedToDateQty: number
   PendingQty: number

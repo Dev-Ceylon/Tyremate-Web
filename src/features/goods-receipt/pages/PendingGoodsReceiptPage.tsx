@@ -21,7 +21,7 @@ import type {
 export default function PendingGoodsReceiptPage() {
   const navigate = useNavigate()
   const [source, setSource] = useState<GoodsReceiptSource>("po")
-  const [poCategoryFilter, setPoCategoryFilter] = useState<"all" | "tyre" | "battery">("all")
+  const [poCategoryFilter, setPoCategoryFilter] = useState<"all" | "tyre" | "battery" | "unified">("all")
 
   const [overdueOnly, setOverdueOnly] = useState(false)
   const [expectedFrom, setExpectedFrom] = useState("")
@@ -58,8 +58,10 @@ export default function PendingGoodsReceiptPage() {
 
   const visiblePoRows = useMemo(() => {
     let list = poRows
-    if (poCategoryFilter === "tyre") {
-      list = list.filter((r) => r.Category !== "battery")
+    if (poCategoryFilter === "unified") {
+      list = list.filter((r) => r.Category === "unified")
+    } else if (poCategoryFilter === "tyre") {
+      list = list.filter((r) => r.Category !== "battery" && r.Category !== "unified")
     } else if (poCategoryFilter === "battery") {
       list = list.filter((r) => r.Category === "battery")
     }
@@ -72,6 +74,9 @@ export default function PendingGoodsReceiptPage() {
         String(row.POID),
         row.SupplierCode,
         row.SupplierName,
+        row.ProductCode ?? "",
+        row.ProductName ?? "",
+        row.ProductTypeName ?? "",
         row.Brand ?? "",
         row.Size ?? "",
         row.Pattern ?? "",
@@ -183,6 +188,15 @@ export default function PendingGoodsReceiptPage() {
                   <button
                     type="button"
                     role="radio"
+                    aria-checked={poCategoryFilter === "unified"}
+                    className={`po-category-pill ${poCategoryFilter === "unified" ? "po-category-pill-active" : ""}`}
+                    onClick={() => setPoCategoryFilter("unified")}
+                  >
+                    <span>Unified</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
                     aria-checked={poCategoryFilter === "tyre"}
                     className={`po-category-pill ${poCategoryFilter === "tyre" ? "po-category-pill-active" : ""}`}
                     onClick={() => setPoCategoryFilter("tyre")}
@@ -285,9 +299,15 @@ export default function PendingGoodsReceiptPage() {
           isOpen
           poId={selectedPo.POID}
           category={selectedPo.Category}
-          supplierAllocationId={selectedPo.PoBatterySupplierID ?? selectedPo.PoTyresSupplierID}
+          trackBatch={selectedPo.TrackBatch !== undefined && selectedPo.TrackBatch !== null ? Boolean(selectedPo.TrackBatch) : undefined}
+          trackExpiry={selectedPo.TrackExpiry !== undefined && selectedPo.TrackExpiry !== null ? Boolean(selectedPo.TrackExpiry) : undefined}
+          supplierAllocationId={selectedPo.POItemSupplierId ?? selectedPo.PoBatterySupplierID ?? selectedPo.PoTyresSupplierID}
           supplierName={selectedPo.SupplierName}
-          tyreLabel={formatOrderItemLabel(selectedPo)}
+          tyreLabel={
+            selectedPo.Category === "unified"
+              ? `${selectedPo.ProductCode ?? ""} — ${selectedPo.ProductName ?? ""}`
+              : formatOrderItemLabel(selectedPo)
+          }
           allocationQty={selectedPo.AllocatedQty}
           receivedToDate={selectedPo.AcceptedToDateQty}
           locationName={selectedPo.AllocatedLocationName ?? "-"}

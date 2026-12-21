@@ -27,6 +27,10 @@ export const goodsReceiptClient = {
     return window.api.goodsReceipts.getPending(filters)
   },
 
+  getPendingPaged(filters?: PendingGoodsReceiptFilters): Promise<{ items: PendingGoodsReceiptRecord[]; total: number; page: number; limit: number; totalPages: number }> {
+    return window.api.goodsReceipts.getPendingPaged(filters)
+  },
+
   /**
    * Posts a goods receipt, creating the GRN header, lines and stock batches.
    */

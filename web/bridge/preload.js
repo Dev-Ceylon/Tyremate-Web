@@ -508,19 +508,25 @@ const api = {
 
   po: {
     getPOs: (category) => ipcRenderer.invoke("po:getAll", category),
+    getPaged: (filters) => ipcRenderer.invoke("po:getPaged", filters ?? {}),
     getPendingPOCount: (category) => ipcRenderer.invoke("po:getPendingPOCount", category),
     getPOById: (id) => ipcRenderer.invoke("po:getById", id),
     createPO: (data) => ipcRenderer.invoke("po:create", data),
     createStandalonePO: (data) => ipcRenderer.invoke("po:createStandalone", data),
+    createUnified: (data) => ipcRenderer.invoke("po:createUnified", data),
     updatePO: (id, data) => ipcRenderer.invoke("po:update", id, data),
     updateStandalonePO: (id, data) => ipcRenderer.invoke("po:updateStandalone", id, data),
+    updateUnified: (id, data) => ipcRenderer.invoke("po:updateUnified", id, data),
     deletePO: (id) => ipcRenderer.invoke("po:delete", id),
     updateSupplierApproval: (id, isApproved) => ipcRenderer.invoke("po:updateSupplierApproval", id, isApproved),
+    updateItemSupplierApproval: (id, isApproved) => ipcRenderer.invoke("po:updateItemSupplierApproval", id, isApproved),
     updateSupplierDeliveryDate: (id, dates) => ipcRenderer.invoke("po:updateSupplierDeliveryDate", id, dates),
+    updateItemSupplierDeliveryDates: (id, dates) => ipcRenderer.invoke("po:updateItemSupplierDeliveryDates", id, dates),
     setSupplierExpectedDeliveryDate: (id, expectedDeliveryDate) => ipcRenderer.invoke("po:setSupplierExpectedDeliveryDate", id, expectedDeliveryDate),
     setSupplierActualDeliveryDate: (id, actualDeliveryDate) => ipcRenderer.invoke("po:setSupplierActualDeliveryDate", id, actualDeliveryDate),
     updatePOStatus: (id, statusCode) => ipcRenderer.invoke("po:updateStatus", id, statusCode),
     allocateLocation: (payloads) => ipcRenderer.invoke("po:allocateLocation", payloads),
+    allocateItemLocations: (payloads) => ipcRenderer.invoke("po:allocateItemLocations", payloads),
   },
 
   poTyres: {
@@ -725,6 +731,7 @@ const api = {
     goodsReceipts: {
       getByPOId: (poId) => ipcRenderer.invoke("goodsReceipts:getByPO", poId),
       getPending: (filters) => ipcRenderer.invoke("goodsReceipts:getPending", filters ?? {}),
+      getPendingPaged: (filters) => ipcRenderer.invoke("goodsReceipts:getPendingPaged", filters ?? {}),
       post: (payload) => ipcRenderer.invoke("goodsReceipts:post", payload),
       getPendingDag: () => ipcRenderer.invoke("goodsReceipts:getPendingDag"),
       postDag: (payload) => ipcRenderer.invoke("goodsReceipts:postDag", payload),

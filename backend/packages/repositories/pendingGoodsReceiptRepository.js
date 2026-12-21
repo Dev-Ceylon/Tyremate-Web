@@ -2,8 +2,10 @@ const db = require("../database/connection")
 const { STATUS_CODES } = require("../constants/statusConstants")
 
 exports.getPendingGoodsReceipts = (filters = {}) => {
-  const includeTyres = !filters.Category || filters.Category === "all" || filters.Category === "tyre"
-  const includeBatteries = !filters.Category || filters.Category === "all" || filters.Category === "battery"
+  const cat = filters.Category ? String(filters.Category).trim().toLowerCase() : "all"
+  const includeTyres = (cat === "all" || cat === "tyre") && filters.ProductTypeId == null && filters.POItemId == null
+  const includeBatteries = (cat === "all" || cat === "battery") && filters.ProductTypeId == null && filters.POItemId == null
+  const includeUnified = cat === "all" || cat === "unified" || filters.ProductTypeId != null || filters.POItemId != null
 
   const buildTyreQuery = () => {
     const conditions = [
@@ -80,7 +82,17 @@ exports.getPendingGoodsReceipts = (filters = {}) => {
         pt.Discount,
         pta.LocationId AS AllocatedLocationId,
         slm.LocationCode AS AllocatedLocationCode,
-        slm.LocationName AS AllocatedLocationName
+        slm.LocationName AS AllocatedLocationName,
+        NULL AS POItemId,
+        NULL AS POItemSupplierId,
+        NULL AS ProductId,
+        NULL AS ProductTypeId,
+        NULL AS ProductCode,
+        NULL AS ProductName,
+        NULL AS ProductTypeCode,
+        NULL AS ProductTypeName,
+        1 AS TrackBatch,
+        0 AS TrackExpiry
       FROM PoTyresSuppliers pts
       INNER JOIN POTyres pt ON pt.ID = pts.PoTyresID
       INNER JOIN PO po ON po.ID = pt.POID
@@ -180,7 +192,17 @@ exports.getPendingGoodsReceipts = (filters = {}) => {
         pb.Discount,
         pba.LocationId AS AllocatedLocationId,
         COALESCE(blm.LocationCode, slm.LocationCode) AS AllocatedLocationCode,
-        COALESCE(blm.LocationName, slm.LocationName) AS AllocatedLocationName
+        COALESCE(blm.LocationName, slm.LocationName) AS AllocatedLocationName,
+        NULL AS POItemId,
+        NULL AS POItemSupplierId,
+        NULL AS ProductId,
+        NULL AS ProductTypeId,
+        NULL AS ProductCode,
+        NULL AS ProductName,
+        NULL AS ProductTypeCode,
+        NULL AS ProductTypeName,
+        1 AS TrackBatch,
+        0 AS TrackExpiry
       FROM PoBatterySuppliers pbs
       INNER JOIN POBatteries pb ON pb.ID = pbs.PoBatteriesID
       INNER JOIN PO po ON po.ID = pb.POID
@@ -206,35 +228,178 @@ exports.getPendingGoodsReceipts = (filters = {}) => {
     return { sql, params }
   }
 
-  let fullSql = ""
-  let allParams = []
+  const buildUnifiedQuery = () => {
+    const conditions = [
+      "pis.IsApproved = 1",
+      "pis.Qty - COALESCE(accepted.AcceptedQty, 0) > 0",
+      "itemLineStatus.StatusCode = ?",
+    ]
+    const params = [STATUS_CODES.ARRIVING]
 
-  if (includeTyres && includeBatteries) {
-    const tyreQ = buildTyreQuery()
-    const batteryQ = buildBatteryQuery()
-    fullSql = `
-      SELECT * FROM (
-        ${tyreQ.sql}
-        UNION ALL
-        ${batteryQ.sql}
-      )
-      ORDER BY
-        ExpectedDeliveryDate IS NULL,
-        ExpectedDeliveryDate ASC,
-        POID DESC,
-        PoTyresID ASC,
-        SupplierName ASC
+    if (filters.POID != null) {
+      conditions.push("pi.POId = ?")
+      params.push(filters.POID)
+    }
+
+    if (filters.SupplierID != null) {
+      conditions.push("pis.SupplierId = ?")
+      params.push(filters.SupplierID)
+    }
+
+    if (filters.POItemId != null) {
+      conditions.push("pis.POItemId = ?")
+      params.push(filters.POItemId)
+    }
+
+    if (filters.ProductTypeId != null) {
+      conditions.push("pi.ProductTypeId = ?")
+      params.push(Number(filters.ProductTypeId))
+    }
+
+    if (filters.ExpectedFrom) {
+      conditions.push("pis.ExpectedDeliveryDate >= ?")
+      params.push(filters.ExpectedFrom)
+    }
+
+    if (filters.ExpectedTo) {
+      conditions.push("pis.ExpectedDeliveryDate <= ?")
+      params.push(filters.ExpectedTo)
+    }
+
+    if (filters.OverdueOnly) {
+      conditions.push("pis.ExpectedDeliveryDate < ?")
+      params.push(filters.TodayDate ?? new Date().toISOString().slice(0, 10))
+    }
+
+    const sql = `
+      SELECT
+        pis.Id AS PoTyresSupplierID,
+        NULL AS PoBatterySupplierID,
+        pis.POItemId AS PoTyresID,
+        NULL AS PoBatteriesID,
+        'unified' AS Category,
+        pis.Qty AS AllocatedQty,
+        COALESCE(accepted.AcceptedQty, 0) AS AcceptedToDateQty,
+        MAX(pis.Qty - COALESCE(accepted.AcceptedQty, 0), 0) AS PendingQty,
+        COALESCE(accepted.GoodsReceiptCount, 0) AS GoodsReceiptCount,
+        pis.SupplierId AS SupplierID,
+        sm.SupplierCode,
+        sm.Name AS SupplierName,
+        pis.IsApproved,
+        pis.ExpectedDeliveryDate,
+        pis.ActualDeliveryDate,
+        pi.POId AS POID,
+        po.Date AS PODate,
+        po.StatusID AS POStatusID,
+        poStatus.StatusCode AS POStatusCode,
+        po.IsAdminApproved AS POIsAdminApproved,
+        po.IsSupplierApproved AS POIsSupplierApproved,
+        itemLineStatus.StatusCode AS TyreLineStatusCode,
+        itemLineStatus.StatusCode AS LineStatusCode,
+        NULL AS TyreID,
+        NULL AS BatteryID,
+        pm.Brand,
+        pm.Code AS Size,
+        pm.Model AS Pattern,
+        pm.Model,
+        NULL AS Capacity,
+        NULL AS Voltage,
+        COALESCE(pis.UnitCost, pi.UnitPrice) AS Price,
+        pi.DiscountPercent AS Discount,
+        pia.LocationId AS AllocatedLocationId,
+        slm.LocationCode AS AllocatedLocationCode,
+        slm.LocationName AS AllocatedLocationName,
+        pi.Id AS POItemId,
+        pis.Id AS POItemSupplierId,
+        pi.ProductId,
+        pi.ProductTypeId,
+        pm.Code AS ProductCode,
+        pm.Name AS ProductName,
+        ptm.Code AS ProductTypeCode,
+        ptm.Name AS ProductTypeName,
+        ptm.TrackBatch,
+        ptm.TrackExpiry
+      FROM POItemSuppliers pis
+      INNER JOIN POItems pi ON pi.Id = pis.POItemId
+      INNER JOIN PO po ON po.ID = pi.POId
+      INNER JOIN SupplierM sm ON sm.SupplierID = pis.SupplierId
+      INNER JOIN ProductM pm ON pm.Id = pi.ProductId
+      INNER JOIN ProductTypeM ptm ON ptm.Id = pi.ProductTypeId
+      LEFT JOIN StatusM poStatus ON poStatus.Id = po.StatusID
+      LEFT JOIN StatusM itemLineStatus ON itemLineStatus.Id = pi.StatusId
+      LEFT JOIN POItemAllocations pia ON pia.POId = po.ID AND pia.POItemId = pi.Id
+      LEFT JOIN StorageLocationM slm ON slm.Id = pia.LocationId
+      LEFT JOIN (
+        SELECT
+          grl.POItemSupplierId,
+          COALESCE(SUM(grl.AcceptedQty), 0) AS AcceptedQty,
+          COUNT(DISTINCT grl.GoodsReceiptID) AS GoodsReceiptCount
+        FROM POGoodsReceiptLines grl
+        INNER JOIN POGoodsReceipts gr ON gr.ID = grl.GoodsReceiptID
+        WHERE gr.Status = 'Posted' AND grl.POItemSupplierId IS NOT NULL
+        GROUP BY grl.POItemSupplierId
+      ) accepted ON accepted.POItemSupplierId = pis.Id
+      WHERE ${conditions.join(" AND ")}
     `
-    allParams = [...tyreQ.params, ...batteryQ.params]
-  } else if (includeTyres) {
-    const tyreQ = buildTyreQuery()
-    fullSql = `${tyreQ.sql} ORDER BY pts.ExpectedDeliveryDate IS NULL, pts.ExpectedDeliveryDate ASC, po.ID DESC, pt.ID ASC, sm.Name ASC`
-    allParams = tyreQ.params
-  } else {
-    const batteryQ = buildBatteryQuery()
-    fullSql = `${batteryQ.sql} ORDER BY pbs.ExpectedDeliveryDate IS NULL, pbs.ExpectedDeliveryDate ASC, po.ID DESC, pb.ID ASC, sm.Name ASC`
-    allParams = batteryQ.params
+    return { sql, params }
   }
 
+  const branches = []
+  if (includeTyres) branches.push(buildTyreQuery())
+  if (includeBatteries) branches.push(buildBatteryQuery())
+  if (includeUnified) branches.push(buildUnifiedQuery())
+
+  if (branches.length === 0) return []
+
+  const unionSql = branches.map((b) => b.sql).join("\nUNION ALL\n")
+  const allParams = branches.flatMap((b) => b.params)
+
+  const fullSql = `
+    SELECT * FROM (
+      ${unionSql}
+    )
+    ORDER BY
+      ExpectedDeliveryDate IS NULL,
+      ExpectedDeliveryDate ASC,
+      POID DESC,
+      PoTyresID ASC,
+      SupplierName ASC
+  `
+
   return db.prepare(fullSql).all(...allParams)
+}
+
+exports.getPendingGoodsReceiptsPaged = (filters = {}) => {
+  const safeLimit = Math.max(1, Math.min(Number(filters.limit ?? filters.Limit) || 25, 100))
+  const safePage = Math.max(1, Number(filters.page ?? filters.Page) || 1)
+  const all = exports.getPendingGoodsReceipts(filters)
+  const search = String(filters.search ?? filters.Search ?? "").trim().toLowerCase()
+  const filtered = search
+    ? all.filter((row) =>
+        [
+          row.POID,
+          row.SupplierName,
+          row.SupplierCode,
+          row.Brand,
+          row.Size,
+          row.Model,
+          row.ProductCode,
+          row.ProductName,
+          row.ProductTypeName,
+        ]
+          .filter(Boolean)
+          .some((val) => String(val).toLowerCase().includes(search)),
+      )
+    : all
+
+  const total = filtered.length
+  const offset = (safePage - 1) * safeLimit
+  const items = filtered.slice(offset, offset + safeLimit)
+  return {
+    items,
+    total,
+    page: safePage,
+    limit: safeLimit,
+    totalPages: Math.max(1, Math.ceil(total / safeLimit)),
+  }
 }
