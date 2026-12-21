@@ -9,6 +9,7 @@ import { LoadingState } from "../../../shared/ui/progress"
 import { LinkedSalesOrdersCard } from "../components/LinkedSalesOrdersCard"
 import { InquiryDeliveriesCard } from "../components/InquiryDeliveriesCard"
 import { InquirySpecificationsCard } from "../components/InquirySpecificationsCard"
+import { InquiryUnifiedItemsTable } from "../components/InquiryUnifiedItemsTable"
 import { ViolationSection } from "../../violations/components/ViolationSection"
 import { PaymentDetailsSection } from "../../sales-order/components/details/PaymentDetailsSection"
 import { PaymentModalController } from "../../../shared/payment/ui/PaymentModalController"
@@ -183,13 +184,17 @@ export default function InquiryDetailsPage() {
         </div>
       </section>
 
-      <InquirySpecificationsCard
-        inquiryId={inquiry.InquiryID}
-        isBattery={isBattery}
-        items={rawItems}
-        totalQty={totalQty}
-        totalValue={totalValue}
-      />
+      {inquiry.items && inquiry.items.length > 0 ? (
+        <InquiryUnifiedItemsTable items={inquiry.items} />
+      ) : (
+        <InquirySpecificationsCard
+          inquiryId={inquiry.InquiryID}
+          isBattery={isBattery}
+          items={rawItems}
+          totalQty={totalQty}
+          totalValue={totalValue}
+        />
+      )}
 
       <PermissionGate permission="violations.view">
         <ViolationSection

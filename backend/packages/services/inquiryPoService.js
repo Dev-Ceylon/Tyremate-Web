@@ -1,6 +1,7 @@
 const db = require("../database/connection")
 const inquiryPoRepo = require("../repositories/inquiryPoRepository")
 const inquiryRepo = require("../repositories/inquiryRepository")
+const inquiryItemsRepo = require("../repositories/inquiryItemsRepository")
 const poRepo = require("../repositories/poRepository")
 
 const normalizeId = (value, fieldName) => {
@@ -24,6 +25,27 @@ const normalizeInquiryIds = (inquiryIds) => {
 
 exports.getLinkedPosByInquiryId = (inquiryId) => {
   return inquiryPoRepo.getLinkedPosByInquiryId(normalizeId(inquiryId, "InquiryID"))
+}
+
+exports.getConversionLinesForInquiry = (inquiryId) => {
+  const normalizedId = normalizeId(inquiryId, "InquiryID")
+  const items = inquiryItemsRepo.getByInquiryId(normalizedId)
+  return items.map((item) => ({
+    InquiryItemId: item.Id,
+    ProductId: item.ProductId,
+    ProductTypeId: item.ProductTypeId,
+    ProductCode: item.ProductCode,
+    ProductName: item.ProductName,
+    ProductTypeCode: item.ProductTypeCode,
+    ProductTypeName: item.ProductTypeName,
+    Quantity: item.Quantity,
+    NeedToOrderQty: item.NeedToOrderQty,
+    UnitPrice: item.UnitPrice,
+    DiscountPercent: item.DiscountPercent,
+    LineTotal: item.LineTotal,
+    Notes: item.Notes,
+    AttributesSnapshotJson: item.AttributesSnapshotJson,
+  }))
 }
 
 exports.getLinkedInquiriesByPoId = (poId) => {

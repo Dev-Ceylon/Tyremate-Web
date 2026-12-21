@@ -98,6 +98,7 @@ export const STATIC_PAGES = new Set<string>([
   "/goods-receipts",
   "/inquiries",
   "/inquiries/new",
+  "/inquiries/new-unified",
   "/inquiries/overview",
   "/reminders",
   "/reminders/overview",

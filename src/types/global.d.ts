@@ -425,6 +425,7 @@ declare global {
         getByPoId: (poId: number) => Promise<LinkedInquiryRecord[]>
         link: (inquiryId: number, poId: number) => Promise<LinkedPoRecord[]>
         unlink: (inquiryId: number, poId: number) => Promise<LinkedPoRecord[]>
+        getConversionLines: (inquiryId: number) => Promise<any[]>
       }
 
       //inquiry <-> sales order links
@@ -433,6 +434,7 @@ declare global {
         getBySoId: (soId: number) => Promise<SoLinkedInquiryRecord[]>
         link: (inquiryId: number, soId: number) => Promise<LinkedSoRecord[]>
         unlink: (inquiryId: number, soId: number) => Promise<LinkedSoRecord[]>
+        getConversionLines: (inquiryId: number) => Promise<any[]>
       }
 
       //reminders

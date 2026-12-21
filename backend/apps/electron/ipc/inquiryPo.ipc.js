@@ -12,3 +12,7 @@ registerIpcHandler("inquiryPo:getByPoId", { permission: "po.view" }, (_event, po
 registerServiceHandler("inquiryPo:link", { permission: "po.edit" }, inquiryPoService, "linkInquiryToPo")
 
 registerServiceHandler("inquiryPo:unlink", { permission: "po.edit" }, inquiryPoService, "unlinkInquiryFromPo")
+
+registerIpcHandler("inquiryPo:getConversionLines", { permission: "po.view" }, (_event, inquiryId) =>
+  inquiryPoService.getConversionLinesForInquiry(inquiryId)
+)

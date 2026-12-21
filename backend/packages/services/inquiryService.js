@@ -18,6 +18,8 @@ const genericReminderRepo = require("../repositories/reminderRepository");
 const customerRepo = require("../repositories/customerRepository");
 const tyreRepo = require("../repositories/tyreRepository");
 const batteryRepo = require("../repositories/batteryRepository");
+const productRepo = require("../repositories/productRepository");
+const inquiryItemsRepo = require("../repositories/inquiryItemsRepository");
 const soPolicyViolationRepo = require("../repositories/soPolicyViolationRepository");
 const notificationService = require("./notificationService");
 const { normalizeText } = require("../validation");
@@ -68,6 +70,57 @@ const resolveResponsibleUser = (ctx) => {
  * offered (DiscountOffered). Mirrors SO policy violation detection: non-blocking,
  * allowing the inquiry through while recording an ovmx policy violation for review.
  */
+const resolveUnifiedInquiryLines = (rawItems = []) => {
+  const productIds = rawItems
+    .map((line) => Number(line.ProductId ?? line.productId))
+    .filter((id) => Number.isInteger(id) && id > 0);
+
+  const products = productRepo.getByIds(productIds);
+  const productMap = new Map(products.map((p) => [p.Id, p]));
+
+  const resolved = [];
+  const violations = new Map();
+
+  rawItems.forEach((raw, index) => {
+    const productId = normalizeId(raw.ProductId ?? raw.productId, "ProductId");
+    const product = productMap.get(productId);
+    if (!product) {
+      throw new Error(`Line ${index + 1}: Product #${productId} not found`);
+    }
+    const quantity = Math.max(1, Math.floor(Number(raw.Quantity ?? raw.Qty ?? 1) || 1));
+    const unitPrice = Number(raw.UnitPrice ?? raw.Price ?? product.UnitPrice ?? 0) || 0;
+    const discountPercent = Number(raw.DiscountPercent ?? raw.Discount ?? 0) || 0;
+    if (discountPercent < 0 || discountPercent > 100) {
+      throw new Error(`Line ${index + 1}: DiscountPercent must be between 0 and 100`);
+    }
+    const lineTotal = round2(unitPrice * quantity * (1 - discountPercent / 100));
+    const maxDiscount = Number(product.MaxDiscountPercent ?? 0);
+
+    if (discountPercent > maxDiscount) {
+      violations.set(index, {
+        maxDiscountAllowed: maxDiscount,
+        appliedDiscount: discountPercent,
+        discountExcess: round2(discountPercent - maxDiscount),
+        productName: `${product.Code} - ${product.Name}`,
+      });
+    }
+
+    resolved.push({
+      ProductId: product.Id,
+      ProductTypeId: product.ProductTypeId,
+      Quantity: quantity,
+      UnitPrice: unitPrice,
+      DiscountPercent: discountPercent,
+      LineTotal: lineTotal,
+      Notes: normalizeText(raw.Notes) || null,
+      AttributesSnapshotJson: product.AttributesJson || JSON.stringify(product.Attributes || {}),
+      IsAdminApproved: 0,
+    });
+  });
+
+  return { resolved, violations };
+};
+
 const detectInquiryDiscountViolations = (lines, isBattery) => {
   const violations = new Map();
   if (!Array.isArray(lines)) return violations;
@@ -284,29 +337,32 @@ exports.getInquiryById = (id) => {
 
   let tyresWithOrders = [];
   let batteriesWithOrders = [];
+  const unifiedItems = inquiryItemsRepo.getByInquiryId(normalizedId);
 
-  if (isBattery) {
-    const batteries = inquiryRepo.getInquiryBatteriesByInquiryId(normalizedId);
-    batteriesWithOrders = batteries.map((battery) => {
-      const available = Number(battery.AvailableQuantity ?? 0);
-      const qty = Number(battery.Qty ?? 0);
-      return {
-        ...battery,
-        AvailableQuantity: available,
-        NeedToOrderQty: qty <= available ? 0 : qty - available,
-      };
-    });
-  } else {
-    const tyres = inquiryRepo.getInquiryTyresByInquiryId(normalizedId);
-    tyresWithOrders = tyres.map((tyre) => {
-      const available = Number(tyre.AvailableQuantity ?? 0);
-      const qty = Number(tyre.Qty ?? 0);
-      return {
-        ...tyre,
-        AvailableQuantity: available,
-        NeedToOrderQty: qty <= available ? 0 : qty - available,
-      };
-    });
+  if (unifiedItems.length === 0) {
+    if (isBattery) {
+      const batteries = inquiryRepo.getInquiryBatteriesByInquiryId(normalizedId);
+      batteriesWithOrders = batteries.map((battery) => {
+        const available = Number(battery.AvailableQuantity ?? 0);
+        const qty = Number(battery.Qty ?? 0);
+        return {
+          ...battery,
+          AvailableQuantity: available,
+          NeedToOrderQty: qty <= available ? 0 : qty - available,
+        };
+      });
+    } else {
+      const tyres = inquiryRepo.getInquiryTyresByInquiryId(normalizedId);
+      tyresWithOrders = tyres.map((tyre) => {
+        const available = Number(tyre.AvailableQuantity ?? 0);
+        const qty = Number(tyre.Qty ?? 0);
+        return {
+          ...tyre,
+          AvailableQuantity: available,
+          NeedToOrderQty: qty <= available ? 0 : qty - available,
+        };
+      });
+    }
   }
 
   const walkinCustomer = inquiryWalkinLinkRepo.getWalkinCustomerForInquiry(normalizedId);
@@ -391,10 +447,13 @@ exports.getInquiryById = (id) => {
     tyresWithOrders = attachProductDeliveryProgress(tyresWithOrders, "TyreID");
   }
 
-  const orderedQty = (isBattery ? batteriesWithOrders : tyresWithOrders).reduce(
-    (sum, item) => sum + (Number(item.Qty) || 0),
-    0,
-  );
+  const orderedQty =
+    unifiedItems.length > 0
+      ? unifiedItems.reduce((sum, item) => sum + (Number(item.Quantity) || 0), 0)
+      : (isBattery ? batteriesWithOrders : tyresWithOrders).reduce(
+          (sum, item) => sum + (Number(item.Qty) || 0),
+          0,
+        );
   const linkedSoDeliveryCount = linkedSOs.reduce((sum, s) => sum + (Number(s.DeliveryCount) || 0), 0);
   const linkedSoPendingCount = linkedSOs.reduce((sum, s) => sum + (Number(s.PendingDeliveryCount) || 0), 0);
   const linkedSoCompletedCount = linkedSOs.reduce((sum, s) => sum + (Number(s.CompletedDeliveryCount) || 0), 0);
@@ -445,7 +504,10 @@ exports.getInquiryById = (id) => {
   const settledAmount = round2(
     paymentProcessingService.calculateSettledAmountFromAggregatedPaymentsArray(paymentsDetails)
   );
-  const inquiryItemsTotal = calculateLineNetTotal(isBattery ? batteriesWithOrders : tyresWithOrders);
+  const inquiryItemsTotal =
+    unifiedItems.length > 0
+      ? round2(unifiedItems.reduce((sum, item) => sum + (Number(item.LineTotal) || 0), 0))
+      : calculateLineNetTotal(isBattery ? batteriesWithOrders : tyresWithOrders);
   const linkedSoNetTotal = round2(
     linkedSOs.reduce(
       (sum, so) => sum + Math.max(0, (Number(so.TotalSale) || 0) - (Number(so.TotalDiscount) || 0)),
@@ -463,6 +525,7 @@ exports.getInquiryById = (id) => {
     ...inquiry,
     ...readiness,
     Category: category,
+    items: unifiedItems,
     tyres: tyresWithOrders,
     batteries: batteriesWithOrders,
     Customer: toCustomerSummary(inquiry, walkinCustomer),
@@ -529,6 +592,7 @@ exports.getInquiryDetailsByReminderId = (reminderId) => {
   return {
     ...inquiry,
     Category: category,
+    items: unifiedItems,
     tyres: tyresWithOrders,
     batteries: batteriesWithOrders,
     contacts,
@@ -541,13 +605,19 @@ exports.createInquiry = (payload, ctx = {}) => {
   let inquiryId;
   const customerId = normalizeOptionalCustomerId(payload.CustomerID);
   const walkinData = customerId ? null : toWalkinCustomerPayload(payload.WalkinCustomer);
-  const category = (
-    payload.Category ||
-    (Array.isArray(payload.batteries) && payload.batteries.length > 0 ? "battery" : "tyre")
-  ).toLowerCase();
+  const hasUnifiedItems = Array.isArray(payload.items) && payload.items.length > 0;
+  const category = hasUnifiedItems
+    ? "unified"
+    : (
+        payload.Category ||
+        (Array.isArray(payload.batteries) && payload.batteries.length > 0 ? "battery" : "tyre")
+      ).toLowerCase();
   const isBattery = category === "battery";
   const sourceLines = isBattery ? payload.batteries : payload.tyres;
-  const discountViolations = detectInquiryDiscountViolations(sourceLines, isBattery);
+  const unifiedBatch = hasUnifiedItems ? resolveUnifiedInquiryLines(payload.items) : null;
+  const discountViolations = hasUnifiedItems
+    ? unifiedBatch.violations
+    : detectInquiryDiscountViolations(sourceLines, isBattery);
 
   const createTransaction = db.transaction(() => {
     const inquiryData = {
@@ -585,7 +655,29 @@ exports.createInquiry = (payload, ctx = {}) => {
       });
     }
 
-    if (isBattery) {
+    if (hasUnifiedItems) {
+      const insertedIds = inquiryItemsRepo.insertItems(inquiryId, unifiedBatch.resolved);
+      unifiedBatch.resolved.forEach((line, index) => {
+        const violation = discountViolations.get(index);
+        if (violation) {
+          soPolicyViolationRepo.insertSOPolicyViolation({
+            InquiryID: inquiryId,
+            InquiryItemID: insertedIds[index] ?? null,
+            ProductId: line.ProductId,
+            CustomerID: customerId,
+            ViolationTypeCode: POLICY_VIOLATION_CODES.OVER_MAX_DISCOUNT,
+            Qty: line.Quantity,
+            Price: line.UnitPrice,
+            MaxDiscountAllowed: violation.maxDiscountAllowed,
+            AppliedDiscount: violation.appliedDiscount,
+            DiscountExcess: violation.discountExcess,
+            Details: `Inquiry discount (${violation.appliedDiscount}%) exceeds max allowed (${violation.maxDiscountAllowed}%) for ${violation.productName}`,
+            IsApproved: 0,
+            ResponsibleUser: resolveResponsibleUser(ctx),
+          });
+        }
+      });
+    } else if (isBattery) {
       if (payload.batteries && Array.isArray(payload.batteries)) {
         payload.batteries.forEach((bat, index) => {
           const batteryId = normalizeId(bat.BatteryID, "BatteryID");
@@ -659,6 +751,16 @@ exports.createInquiry = (payload, ctx = {}) => {
     navigationPath: `/inquiries/${inquiryId}`
   });
 
+  if (payload.lightweightReturn && hasUnifiedItems) {
+    return {
+      InquiryID: inquiryId,
+      Category: category,
+      ItemCount: unifiedBatch.resolved.length,
+      TotalAmount: round2(unifiedBatch.resolved.reduce((sum, l) => sum + l.LineTotal, 0)),
+      ViolationCount: discountViolations.size,
+    };
+  }
+
   return exports.getInquiryById(inquiryId);
 };
 
@@ -675,18 +777,26 @@ exports.updateInquiry = (id, payload, ctx = {}) => {
       : existing.CustomerID;
   const isWalkin = customerId === null;
   const walkinData = isWalkin ? toWalkinCustomerPayload(payload.WalkinCustomer) : null;
-  const category = (
-    payload.Category ||
-    existing.Category ||
-    (Array.isArray(payload.batteries) && payload.batteries.length > 0 ? "battery" : "tyre")
-  ).toLowerCase();
+  const hasUnifiedItems = Array.isArray(payload.items);
+  const category = hasUnifiedItems
+    ? "unified"
+    : (
+        payload.Category ||
+        existing.Category ||
+        (Array.isArray(payload.batteries) && payload.batteries.length > 0 ? "battery" : "tyre")
+      ).toLowerCase();
   const isBattery = category === "battery";
-  const hasLineUpdates = isBattery
-    ? Array.isArray(payload.batteries)
-    : Array.isArray(payload.tyres);
-  const discountViolations = hasLineUpdates
-    ? detectInquiryDiscountViolations(isBattery ? payload.batteries : payload.tyres, isBattery)
-    : new Map();
+  const hasLineUpdates = hasUnifiedItems
+    ? true
+    : isBattery
+      ? Array.isArray(payload.batteries)
+      : Array.isArray(payload.tyres);
+  const unifiedBatch = hasUnifiedItems ? resolveUnifiedInquiryLines(payload.items) : null;
+  const discountViolations = hasUnifiedItems
+    ? unifiedBatch.violations
+    : hasLineUpdates
+      ? detectInquiryDiscountViolations(isBattery ? payload.batteries : payload.tyres, isBattery)
+      : new Map();
 
   const updatedData = {
     Date: payload.Date || existing.Date,
@@ -720,7 +830,29 @@ exports.updateInquiry = (id, payload, ctx = {}) => {
       );
     }
 
-    if (isBattery) {
+    if (hasUnifiedItems) {
+      const insertedIds = inquiryItemsRepo.replaceItems(normalizedId, unifiedBatch.resolved);
+      unifiedBatch.resolved.forEach((line, index) => {
+        const violation = discountViolations.get(index);
+        if (violation) {
+          soPolicyViolationRepo.insertSOPolicyViolation({
+            InquiryID: normalizedId,
+            InquiryItemID: insertedIds[index] ?? null,
+            ProductId: line.ProductId,
+            CustomerID: customerId,
+            ViolationTypeCode: POLICY_VIOLATION_CODES.OVER_MAX_DISCOUNT,
+            Qty: line.Quantity,
+            Price: line.UnitPrice,
+            MaxDiscountAllowed: violation.maxDiscountAllowed,
+            AppliedDiscount: violation.appliedDiscount,
+            DiscountExcess: violation.discountExcess,
+            Details: `Inquiry discount (${violation.appliedDiscount}%) exceeds max allowed (${violation.maxDiscountAllowed}%) for ${violation.productName}`,
+            IsApproved: 0,
+            ResponsibleUser: resolveResponsibleUser(ctx),
+          });
+        }
+      });
+    } else if (isBattery) {
       if (payload.batteries && Array.isArray(payload.batteries)) {
         inquiryRepo.deleteInquiryBatteriesByInquiryId(normalizedId);
         payload.batteries.forEach((bat, index) => {

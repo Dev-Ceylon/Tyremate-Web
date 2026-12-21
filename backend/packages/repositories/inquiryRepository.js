@@ -23,8 +23,11 @@ const DELIVERY_READINESS_SQL = `
     ) s_link
     INNER JOIN SO s_chk ON s_chk.SoID = s_link.SoID
   ), 0) AS LinkedSoCount,
-  CASE WHEN LOWER(COALESCE(i.Category, 'tyre')) = 'battery'
-    THEN COALESCE((SELECT SUM(ib.Qty) FROM InquiryBatteries ib WHERE ib.InquiryID = i.InquiryID), 0)
+  CASE
+    WHEN EXISTS (SELECT 1 FROM InquiryItems ii WHERE ii.InquiryId = i.InquiryID)
+      THEN COALESCE((SELECT SUM(ii.Quantity) FROM InquiryItems ii WHERE ii.InquiryId = i.InquiryID), 0)
+    WHEN LOWER(COALESCE(i.Category, 'tyre')) = 'battery'
+      THEN COALESCE((SELECT SUM(ib.Qty) FROM InquiryBatteries ib WHERE ib.InquiryID = i.InquiryID), 0)
     ELSE COALESCE((SELECT SUM(it.Qty) FROM InquiryTyres it WHERE it.InquiryID = i.InquiryID), 0)
   END AS OrderedQty,
   COALESCE((
@@ -106,6 +109,7 @@ exports.getInquiriesPaged = (rawParams = {}) => {
   const params = rawParams && typeof rawParams === "object" ? rawParams : {}
   const {
     category = "all",
+    productTypeId = null,
     conversion = "all",
     status = "all",
     delivery = "all",
@@ -117,7 +121,11 @@ exports.getInquiriesPaged = (rawParams = {}) => {
     sortOrder = "DESC",
   } = params
 
-  const safeCategory = ["all", "tyre", "battery"].includes(category) ? category : "all"
+  const safeCategory = ["all", "tyre", "battery", "unified"].includes(category) ? category : "all"
+  const safeProductTypeId =
+    productTypeId !== null && productTypeId !== undefined && productTypeId !== "" && Number.isInteger(Number(productTypeId))
+      ? Number(productTypeId)
+      : null
   const safeConversion = ["all", "converted", "unconverted"].includes(conversion) ? conversion : "all"
   const safeStatus = ["all", "pending", "completed"].includes(status) ? status : "all"
   const safeDelivery = ["all", "ready", "not_ready", "delivered"].includes(delivery) ? delivery : "all"
@@ -168,6 +176,11 @@ exports.getInquiriesPaged = (rawParams = {}) => {
   if (safeCategory !== "all") {
     whereParts.push("LOWER(Category) = ?")
     whereParams.push(safeCategory)
+  }
+
+  if (safeProductTypeId !== null) {
+    whereParts.push("EXISTS (SELECT 1 FROM InquiryItems ii WHERE ii.InquiryId = base.InquiryID AND ii.ProductTypeId = ?)")
+    whereParams.push(safeProductTypeId)
   }
 
   if (safeConversion === "converted") {
@@ -232,8 +245,14 @@ exports.getInquiriesPaged = (rawParams = {}) => {
             OR LOWER(COALESCE(b.Capacity, '')) LIKE ?
           )
       )
+      OR EXISTS (
+        SELECT 1 FROM InquiryItems ii
+        INNER JOIN ProductM p ON p.Id = ii.ProductId
+        WHERE ii.InquiryId = base.InquiryID
+          AND p.SearchText LIKE ?
+      )
     )`)
-    for (let k = 0; k < 16; k += 1) {
+    for (let k = 0; k < 17; k += 1) {
       whereParams.push(like)
     }
   }
@@ -281,14 +300,17 @@ exports.getInquiriesPaged = (rawParams = {}) => {
 
   let tyreCount = 0
   let batteryCount = 0
+  let unifiedCount = 0
   for (const row of countRows) {
     if (row.cat === "battery") batteryCount += Number(row.cnt) || 0
+    else if (row.cat === "unified") unifiedCount += Number(row.cnt) || 0
     else tyreCount += Number(row.cnt) || 0
   }
   const categoryCounts = {
-    all: tyreCount + batteryCount,
+    all: tyreCount + batteryCount + unifiedCount,
     tyre: tyreCount,
     battery: batteryCount,
+    unified: unifiedCount,
   }
 
   return {

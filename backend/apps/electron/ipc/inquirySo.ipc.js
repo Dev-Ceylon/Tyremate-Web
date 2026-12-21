@@ -28,3 +28,10 @@ registerServiceHandler(
   inquirySoService,
   "unlinkInquiryFromSo"
 )
+
+registerServiceHandler(
+  "inquirySo:getConversionLines",
+  { permission: "so.view" },
+  inquirySoService,
+  "getConversionLinesForInquiry"
+)

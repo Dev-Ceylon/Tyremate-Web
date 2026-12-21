@@ -193,14 +193,16 @@ const api = {
     getByInquiryId: (inquiryId) => ipcRenderer.invoke("inquiryPo:getByInquiryId", inquiryId),
     getByPoId: (poId) => ipcRenderer.invoke("inquiryPo:getByPoId", poId),
     link: (inquiryId, poId) => ipcRenderer.invoke("inquiryPo:link", inquiryId, poId),
-    unlink: (inquiryId, poId) => ipcRenderer.invoke("inquiryPo:unlink", inquiryId, poId)
+    unlink: (inquiryId, poId) => ipcRenderer.invoke("inquiryPo:unlink", inquiryId, poId),
+    getConversionLines: (inquiryId) => ipcRenderer.invoke("inquiryPo:getConversionLines", inquiryId),
   },
 
   inquirySo: {
     getByInquiryId: (inquiryId) => ipcRenderer.invoke("inquirySo:getByInquiryId", inquiryId),
     getBySoId: (soId) => ipcRenderer.invoke("inquirySo:getBySoId", soId),
     link: (inquiryId, soId) => ipcRenderer.invoke("inquirySo:link", inquiryId, soId),
-    unlink: (inquiryId, soId) => ipcRenderer.invoke("inquirySo:unlink", inquiryId, soId)
+    unlink: (inquiryId, soId) => ipcRenderer.invoke("inquirySo:unlink", inquiryId, soId),
+    getConversionLines: (inquiryId) => ipcRenderer.invoke("inquirySo:getConversionLines", inquiryId),
   },
 
   reminders: {

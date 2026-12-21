@@ -402,3 +402,7 @@ ALTER TABLE QuarantineStock ADD COLUMN ProductBatchId INTEGER REFERENCES Product
 CREATE INDEX IF NOT EXISTS idx_stock_transfer_line_product ON StockTransferLine (ProductId);
 CREATE INDEX IF NOT EXISTS idx_stock_adjustment_line_product ON StockAdjustmentLine (ProductId);
 CREATE INDEX IF NOT EXISTS idx_quarantine_stock_product ON QuarantineStock (ProductId);
+
+-- 9. Unified Inquiry support on SOPolicyViolation (Phase 3)
+ALTER TABLE SOPolicyViolation ADD COLUMN ProductId INTEGER REFERENCES ProductM(Id);
+CREATE INDEX IF NOT EXISTS idx_so_policy_violation_product ON SOPolicyViolation (ProductId);

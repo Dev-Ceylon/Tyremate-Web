@@ -48,6 +48,7 @@ export default function InquiryListPage() {
   const categoryTabs = useMemo(
     () => [
       { key: "all", label: "All Categories", badge: categoryCounts.all },
+      { key: "unified", label: "Unified", badge: categoryCounts.unified ?? 0 },
       { key: "tyre", label: "Tyres", badge: categoryCounts.tyre },
       { key: "battery", label: "Batteries", badge: categoryCounts.battery },
     ],
@@ -68,6 +69,9 @@ export default function InquiryListPage() {
         </div>
         <div className="header-actions">
           <PermissionGate permission="inquiry.create">
+            <button className="secondary-action" onClick={() => navigate("/inquiries/new-unified")}>
+              New Unified Inquiry
+            </button>
             <button className="primary-action" onClick={() => navigate("/inquiries/new")}>
               Create New Inquiry
             </button>

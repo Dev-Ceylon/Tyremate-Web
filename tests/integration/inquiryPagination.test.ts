@@ -58,7 +58,7 @@ describe("inquiries:getPaged", () => {
     expect(page1.page).toBe(1)
     expect(page1.limit).toBe(2)
     expect(page1.offset).toBe(0)
-    expect(page1.categoryCounts).toEqual({ all: 3, tyre: 2, battery: 1 })
+    expect(page1.categoryCounts).toEqual({ all: 3, tyre: 2, battery: 1, unified: 0 })
     expect(page1.items[0].InquiryID).toBe(inq3.InquiryID)
     expect(page1.items[1].InquiryID).toBe(inq2.InquiryID)
 
@@ -74,7 +74,7 @@ describe("inquiries:getPaged", () => {
     const onlyBattery = await backend.invoke("inquiries:getPaged", { category: "battery" })
     expect(onlyBattery.totalCount).toBe(1)
     expect(onlyBattery.items[0].InquiryID).toBe(inq3.InquiryID)
-    expect(onlyBattery.categoryCounts).toEqual({ all: 3, tyre: 2, battery: 1 })
+    expect(onlyBattery.categoryCounts).toEqual({ all: 3, tyre: 2, battery: 1, unified: 0 })
 
     // 3. Conversion & Status filters
     const converted = await backend.invoke("inquiries:getPaged", { conversion: "converted", status: "completed" })

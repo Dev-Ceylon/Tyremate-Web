@@ -1,6 +1,7 @@
 const db = require("../database/connection")
 const inquirySoRepo = require("../repositories/inquirySoRepository")
 const inquiryRepo = require("../repositories/inquiryRepository")
+const inquiryItemsRepo = require("../repositories/inquiryItemsRepository")
 const inquiryPaymentRepo = require("../repositories/inquiryPaymentRepository")
 const soPaymentRepo = require("../repositories/soPaymentRepository")
 const invoiceSettlementService = require("./invoiceSettlementService")
@@ -58,6 +59,28 @@ const normalizeInquiryIds = (inquiryIds) => {
 
 exports.getLinkedSosByInquiryId = (inquiryId) => {
   return inquirySoRepo.getLinkedSosByInquiryId(normalizeId(inquiryId, "InquiryID"))
+}
+
+exports.getConversionLinesForInquiry = (inquiryId) => {
+  const normalizedId = normalizeId(inquiryId, "InquiryID")
+  const items = inquiryItemsRepo.getByInquiryId(normalizedId)
+  return items.map((item) => ({
+    InquiryItemId: item.Id,
+    ProductId: item.ProductId,
+    ProductTypeId: item.ProductTypeId,
+    ProductCode: item.ProductCode,
+    ProductName: item.ProductName,
+    ProductTypeCode: item.ProductTypeCode,
+    ProductTypeName: item.ProductTypeName,
+    Quantity: item.Quantity,
+    UnitPrice: item.UnitPrice,
+    DiscountPercent: item.DiscountPercent,
+    LineTotal: item.LineTotal,
+    Notes: item.Notes,
+    AttributesSnapshotJson: item.AttributesSnapshotJson,
+    AvailableQuantity: item.AvailableQuantity,
+    NeedToOrderQty: item.NeedToOrderQty,
+  }))
 }
 
 exports.getLinkedInquiriesBySoId = (soId) => {

@@ -28,7 +28,39 @@ export type InquiryDeliveryRecord = SoDeliveryRecord & {
   Invoice?: InquiryDeliveryInvoiceSummary | null
 }
 
-export type InquiryCategory = "tyre" | "battery"
+export type InquiryCategory = "tyre" | "battery" | "unified"
+
+export interface InquiryItemPayload {
+  ProductId: number
+  Quantity: number
+  UnitPrice: number
+  DiscountPercent?: number
+  Notes?: string | null
+}
+
+export interface InquiryItemRecord {
+  Id: number
+  InquiryId: number
+  ProductId: number
+  ProductTypeId: number
+  ProductCode?: string
+  ProductName?: string
+  ProductBrand?: string | null
+  ProductModel?: string | null
+  ProductUnit?: string
+  ProductTypeCode?: string
+  ProductTypeName?: string
+  Quantity: number
+  UnitPrice: number
+  DiscountPercent: number
+  LineTotal: number
+  Notes?: string | null
+  AttributesSnapshotJson?: string
+  AttributesSnapshot?: Record<string, unknown>
+  IsAdminApproved: boolean
+  AvailableQuantity?: number
+  NeedToOrderQty?: number
+}
 
 export interface InquiryTyrePayload {
   TyreID: number
@@ -88,6 +120,8 @@ export interface InquiryPayload {
   IsCompleted?: number
   tyres?: InquiryTyrePayload[]
   batteries?: InquiryBatteryPayload[]
+  items?: InquiryItemPayload[]
+  lightweightReturn?: boolean
 }
 
 /**
@@ -123,6 +157,7 @@ export interface InquiryRecord {
   PendingDeliveryQty?: number
   IsReadyToDeliver?: number
   Customer?: InquiryCustomerSummary
+  items?: InquiryItemRecord[]
   tyres?: InquiryTyreRecord[]
   batteries?: InquiryBatteryRecord[]
   RequestedDate?: string | null
@@ -164,10 +199,12 @@ export interface InquiryCategoryCounts {
   all: number
   tyre: number
   battery: number
+  unified?: number
 }
 
 export interface InquiryPagedParams {
   category?: "all" | InquiryCategory
+  productTypeId?: number | null
   conversion?: "all" | "converted" | "unconverted"
   status?: "all" | "pending" | "completed"
   delivery?: "all" | "ready" | "not_ready" | "delivered"

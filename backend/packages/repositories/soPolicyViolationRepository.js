@@ -8,6 +8,7 @@ const VIOLATION_COLUMNS = `
   v.InquiryItemID,
   v.TyreID,
   v.BatteryID,
+  v.ProductId,
   v.CustomerID,
   v.ViolationTypeCode,
   vt.ViolationTypeName,
@@ -30,6 +31,8 @@ const VIOLATION_COLUMNS = `
   b.Model AS BatteryModel,
   b.Capacity AS BatteryCapacity,
   b.Voltage AS BatteryVoltage,
+  p.Code AS ProductCode,
+  p.Name AS ProductName,
   c.Name AS CustomerName,
   c.CustomerCode AS CustomerCode
 `
@@ -51,6 +54,7 @@ const selectSOPolicyViolations = `
   LEFT JOIN PolicyViolationTypeM vt ON vt.ViolationTypeCode = v.ViolationTypeCode
   LEFT JOIN TyreM t ON t.Id = v.TyreID
   LEFT JOIN BatteryM b ON b.Id = v.BatteryID
+  LEFT JOIN ProductM p ON p.Id = v.ProductId
   LEFT JOIN CustomerM c ON c.CustomerID = v.CustomerID
 `
 
@@ -84,6 +88,7 @@ exports.insertSOPolicyViolation = (violation) => {
         InquiryItemID,
         TyreID,
         BatteryID,
+        ProductId,
         CustomerID,
         ViolationTypeCode,
         Qty,
@@ -98,7 +103,7 @@ exports.insertSOPolicyViolation = (violation) => {
         ApprovedDateTime,
         ResponsibleUser
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `)
     .run(
       violation.SoID ?? null,
@@ -107,6 +112,7 @@ exports.insertSOPolicyViolation = (violation) => {
       violation.InquiryItemID ?? null,
       violation.TyreID ?? null,
       violation.BatteryID ?? null,
+      violation.ProductId ?? null,
       violation.CustomerID ?? null,
       violation.ViolationTypeCode,
       violation.Qty ?? 1,
