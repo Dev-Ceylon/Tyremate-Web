@@ -1060,3 +1060,26 @@ td > .flex-column { display: flex; flex-direction: column; gap: 2px; }
   padding: 0.32rem 0.7rem;
   font-size: 0.82rem;
 }
+
+.catalog-type-code-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.catalog-cap-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.catalog-cap-pill {
+  display: inline-block;
+  padding: 0.14rem 0.48rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  background: rgba(37, 99, 235, 0.09);
+  color: #1d4ed8;
+}

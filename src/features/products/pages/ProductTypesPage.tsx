@@ -1,7 +1,10 @@
 "use client"
+import { useCallback } from "react"
 import { Link, Navigate } from "@/lib/router"
+import { LoadingState } from "../../../shared/ui/progress"
 import { ProductTypeFormDialog } from "../components/ProductTypeFormDialog"
 import { useProductTypesPage } from "../hooks/useProductTypesPage"
+import type { ProductTypeRecord } from "../models/productTypes"
 
 export default function ProductTypesPage() {
   const {
@@ -11,11 +14,13 @@ export default function ProductTypesPage() {
     page,
     totalPages,
     searchInput,
+    stats,
     loading,
     error,
     isDialogOpen,
     editingItem,
     handleSearchInputChange,
+    handleClearSearch,
     handleOpenCreate,
     handleOpenEdit,
     handleCloseDialog,
@@ -24,6 +29,20 @@ export default function ProductTypesPage() {
     handlePrevPage,
     handleNextPage,
   } = useProductTypesPage()
+
+  const handleEditClick = useCallback(
+    (pt: ProductTypeRecord) => {
+      handleOpenEdit(pt)
+    },
+    [handleOpenEdit],
+  )
+
+  const handleToggleActiveClick = useCallback(
+    (pt: ProductTypeRecord) => {
+      void handleToggleActive(pt)
+    },
+    [handleToggleActive],
+  )
 
   if (!canManage) {
     return <Navigate to="/" replace />
@@ -36,11 +55,11 @@ export default function ProductTypesPage() {
           <p className="eyebrow">Catalog Administration</p>
           <h1>Product Types</h1>
           <p className="hero-text">
-            Define product categories, capability flags, and custom attribute fields for the unified catalog.
+            Define product categories, capability flags, and custom attribute schemas for the unified catalog.
           </p>
         </div>
         <div className="header-actions">
-          <Link className="ghost-link" to="/products">
+          <Link className="secondary-action" to="/products">
             Unified Products
           </Link>
           <button type="button" className="primary-action" onClick={handleOpenCreate}>
@@ -51,52 +70,81 @@ export default function ProductTypesPage() {
 
       {error && <div className="alert-banner alert-danger">{error}</div>}
 
+      <section className="catalog-kpi-strip" aria-label="Product types overview">
+        <div className="panel catalog-kpi-card">
+          <span className="catalog-kpi-label">Configured Types</span>
+          <strong className="catalog-kpi-value">{total.toLocaleString()}</strong>
+          <span className="secondary-text">System & custom product schemas</span>
+        </div>
+        <div className="panel catalog-kpi-card">
+          <span className="catalog-kpi-label">Active on Page</span>
+          <strong className="catalog-kpi-value">{stats.activeCount}</strong>
+          <span className="secondary-text">Enabled for catalog & orders</span>
+        </div>
+        <div className="panel catalog-kpi-card">
+          <span className="catalog-kpi-label">Linked Products</span>
+          <strong className="catalog-kpi-value">{stats.linkedProducts.toLocaleString()}</strong>
+          <span className="secondary-text">Across displayed product types</span>
+        </div>
+      </section>
+
       <section className="table-panel panel panel-strong">
         <div className="table-panel-header">
           <div>
             <p className="section-label">Configured Types</p>
-            <h2>{total} Product Types</h2>
+            <h2>{total} Product Type{total === 1 ? "" : "s"}</h2>
           </div>
-          <div className="d-flex gap-2 align-items-center">
+          <span className="stat-badge">
+            Page {page} of {totalPages}
+          </span>
+        </div>
+
+        <div className="table-filter-controls">
+          <label className="table-filter-field catalog-search-field">
+            <span className="filter-field-label">Search</span>
             <input
               type="search"
-              className="form-control tm-filter-search-input"
-              placeholder="Search code or name..."
+              className="text-input"
+              placeholder="Search by type code or name..."
               value={searchInput}
               onChange={handleSearchInputChange}
             />
-          </div>
+          </label>
+          {searchInput.trim() !== "" && (
+            <button type="button" className="secondary-action" onClick={handleClearSearch}>
+              Clear Search
+            </button>
+          )}
         </div>
 
-        <div className="table-scroll">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Code</th>
-                <th>Name</th>
-                <th>Unit</th>
-                <th>Capabilities</th>
-                <th>Attributes</th>
-                <th>Products</th>
-                <th>Status</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
+        {loading ? (
+          <LoadingState message="Loading product types…" />
+        ) : items.length === 0 ? (
+          <div className="catalog-empty-state">
+            <p className="table-empty">No product types matched your search.</p>
+            {searchInput.trim() !== "" && (
+              <button type="button" className="secondary-action" onClick={handleClearSearch}>
+                Reset Search
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="table-scroll">
+            <table className="product-table">
+              <thead>
                 <tr>
-                  <td colSpan={8} className="text-center py-4">
-                    Loading product types...
-                  </td>
+                  <th>Code</th>
+                  <th>Product Type</th>
+                  <th>Default Unit</th>
+                  <th>Capabilities</th>
+                  <th className="text-right">Attributes</th>
+                  <th className="text-right">Products</th>
+                  <th>Status</th>
+                  <th className="text-right">Actions</th>
                 </tr>
-              ) : items.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="text-center py-4">
-                    No product types found.
-                  </td>
-                </tr>
-              ) : (
-                items.map((pt) => {
+              </thead>
+              <tbody>
+                {items.map((pt) => {
                   const caps = [
                     pt.TrackStock && "Stock",
                     pt.TrackBatch && "Batch",
@@ -109,33 +157,60 @@ export default function ProductTypesPage() {
                   return (
                     <tr key={pt.Id}>
                       <td>
-                        <strong>{pt.Code}</strong>
-                        {pt.IsSystem && <span className="badge bg-secondary ms-2">System</span>}
+                        <div className="catalog-type-code-cell">
+                          <span className="mono-text catalog-code-pill">{pt.Code}</span>
+                          {pt.IsSystem && (
+                            <span className="status-badge status-neutral">System</span>
+                          )}
+                        </div>
                       </td>
-                      <td>{pt.Name}</td>
-                      <td>{pt.DefaultUnit}</td>
-                      <td>{caps.length > 0 ? caps.join(", ") : "None"}</td>
-                      <td>{pt.AttributeSchema.length}</td>
-                      <td>{pt.ProductCount ?? 0}</td>
                       <td>
-                        <span className={`badge ${pt.IsActive ? "bg-success" : "bg-secondary"}`}>
+                        <div className="catalog-product-name">{pt.Name}</div>
+                        {pt.Description && (
+                          <div className="secondary-text">{pt.Description}</div>
+                        )}
+                      </td>
+                      <td>{pt.DefaultUnit}</td>
+                      <td>
+                        {caps.length > 0 ? (
+                          <div className="catalog-cap-list">
+                            {caps.map((cap) => (
+                              <span key={cap} className="catalog-cap-pill">
+                                {cap}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="secondary-text">None</span>
+                        )}
+                      </td>
+                      <td className="text-right mono-text">
+                        <strong>{pt.AttributeSchema.length}</strong>
+                      </td>
+                      <td className="text-right mono-text">
+                        <strong>{pt.ProductCount ?? 0}</strong>
+                      </td>
+                      <td>
+                        <span
+                          className={`status-badge ${pt.IsActive ? "status-approved" : "status-rejected"}`}
+                        >
                           {pt.IsActive ? "Active" : "Inactive"}
                         </span>
                       </td>
                       <td>
-                        <div className="d-flex gap-2">
+                        <div className="table-actions catalog-row-actions">
                           <button
                             type="button"
-                            className="btn btn-sm btn-outline-primary"
-                            onClick={() => handleOpenEdit(pt)}
+                            className="secondary-action catalog-btn-sm"
+                            onClick={() => handleEditClick(pt)}
                           >
                             Edit
                           </button>
                           {!pt.IsSystem && (
                             <button
                               type="button"
-                              className="btn btn-sm btn-outline-secondary"
-                              onClick={() => handleToggleActive(pt)}
+                              className="text-link"
+                              onClick={() => handleToggleActiveClick(pt)}
                             >
                               {pt.IsActive ? "Deactivate" : "Activate"}
                             </button>
@@ -144,11 +219,11 @@ export default function ProductTypesPage() {
                       </td>
                     </tr>
                   )
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
 
         <div className="report-pagination-bar">
           <button
@@ -159,8 +234,8 @@ export default function ProductTypesPage() {
           >
             Previous
           </button>
-          <span>
-            Page {page} of {totalPages} ({total} total)
+          <span className="secondary-text">
+            Page <strong>{page}</strong> of <strong>{totalPages}</strong> ({total} total)
           </span>
           <button
             type="button"

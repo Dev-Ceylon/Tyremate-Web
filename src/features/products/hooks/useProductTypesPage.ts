@@ -1,5 +1,5 @@
 "use client"
-import { useCallback, useEffect, useState, type ChangeEvent } from "react"
+import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from "react"
 import { useAuthorization } from "../../../shared/hooks/auth/useAuthorization"
 import type { ProductTypeRecord } from "../models/productTypes"
 
@@ -57,6 +57,18 @@ export function useProductTypesPage() {
     setSearchInput(e.target.value)
   }, [])
 
+  const handleClearSearch = useCallback(() => {
+    setSearchInput("")
+    setSearchQuery("")
+    setPage(1)
+  }, [])
+
+  const stats = useMemo(() => {
+    const activeCount = items.filter((pt) => pt.IsActive).length
+    const linkedProducts = items.reduce((sum, pt) => sum + Number(pt.ProductCount ?? 0), 0)
+    return { activeCount, linkedProducts }
+  }, [items])
+
   const handleOpenCreate = useCallback(() => {
     setEditingItem(null)
     setIsDialogOpen(true)
@@ -104,11 +116,13 @@ export function useProductTypesPage() {
     page,
     totalPages,
     searchInput,
+    stats,
     loading,
     error,
     isDialogOpen,
     editingItem,
     handleSearchInputChange,
+    handleClearSearch,
     handleOpenCreate,
     handleOpenEdit,
     handleCloseDialog,
