@@ -2,9 +2,9 @@ import { Link, Navigate } from "@/lib/router"
 import { useAuthorization } from "../../../shared/hooks/auth/useAuthorization"
 
 export default function MasterDataPage() {
-  const { hasAnyPermission } = useAuthorization()
+  const { hasAnyPermission, hasPermission } = useAuthorization()
 
-  if (!hasAnyPermission("inventory.manage", "suppliers.view", "customers.manage")) {
+  if (!hasAnyPermission("inventory.manage", "suppliers.view", "customers.manage", "products.view", "productTypes.manage")) {
     return <Navigate to="/inquiries" replace />
   }
 
@@ -69,26 +69,28 @@ export default function MasterDataPage() {
         </article>
 
         <article className="info-panel panel panel-strong module-card">
-          <p className="section-label">Module</p>
-          <h2>Tyres</h2>
+          <p className="section-label">Unified Catalog</p>
+          <h2>Products</h2>
           <p>
-            Manage tyre reference records for purchasing, pricing, and sales readiness.
+            Manage all products, pricing, custom attributes, and supplier links across every product type.
           </p>
-          <Link className="text-link" to="/master-data/tyres">
-            Go to tyres
+          <Link className="text-link" to="/products">
+            Go to products
           </Link>
         </article>
 
-        <article className="info-panel panel panel-strong module-card">
-          <p className="section-label">Module</p>
-          <h2>Batteries</h2>
-          <p>
-            Manage battery reference records for purchasing, pricing, and sales readiness.
-          </p>
-          <Link className="text-link" to="/master-data/batteries">
-            Go to batteries
-          </Link>
-        </article>
+        {hasPermission("productTypes.manage") && (
+          <article className="info-panel panel panel-strong module-card">
+            <p className="section-label">Catalog Administration</p>
+            <h2>Product Types</h2>
+            <p>
+              Define product categories, capability flags, and custom attribute schemas.
+            </p>
+            <Link className="text-link" to="/admin/product-types">
+              Go to product types
+            </Link>
+          </article>
+        )}
 
         <article className="info-panel panel panel-strong module-card">
           <p className="section-label">Module</p>
@@ -106,10 +108,9 @@ export default function MasterDataPage() {
           <p className="section-label">Module</p>
           <h2>Storage Manager</h2>
           <p>
-            Manage stock by selecting tyre inventory or consumable inventory
-            across branches and storage locations.
+            Manage unified product stock, batches, and expiry tracking across branches and storage locations.
           </p>
-          <Link className="text-link" to="/storage-manager">
+          <Link className="text-link" to="/storage-manager/products">
             Go to storage manager
           </Link>
         </article>

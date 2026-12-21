@@ -59,7 +59,7 @@ export default function HomePage() {
                 <li>Open Storage Manager to review branch storage locations.</li>
                 <li>Manage sales and customer orders.</li>
                 <li>Manage purchase orders and supplier procurement.</li>
-                <li>Update suppliers, customers, or tyres in master data.</li>
+                <li>Update suppliers, customers, or products in master data.</li>
                 <li>Use the top navigation to switch modules quickly.</li>
               </ul>
             </article>

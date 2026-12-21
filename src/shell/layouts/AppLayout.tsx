@@ -123,7 +123,7 @@ export default function AppLayout() {
               ].filter(Boolean) as any[]}
             />
           </PermissionGate>
-          <PermissionGate anyPermission={["inventory.manage", "suppliers.view", "customers.manage"]}>
+          <PermissionGate anyPermission={["inventory.manage", "suppliers.view", "customers.manage", "products.view", "productTypes.manage"]}>
             <NavLink className="ghost-link" to="/master-data">
               Master Data
             </NavLink>
@@ -136,8 +136,6 @@ export default function AppLayout() {
                 hasPermission("inventory.manage") && { label: "Branches", to: "/master-data/branches" },
                 hasPermission("products.view") && { label: "Products", to: "/products" },
                 hasPermission("productTypes.manage") && { label: "Product Types", to: "/admin/product-types" },
-                hasPermission("inventory.view") && { label: "Tyres", to: "/master-data/tyres" },
-                hasPermission("inventory.view") && { label: "Batteries", to: "/master-data/batteries" },
                 hasPermission("inventory.view") && { label: "Consumables", to: "/master-data/consumables" },
                 hasPermission("inventory.manage") && { label: "Storage Locations", to: "/master-data/storage-locations" },
                 (hasPermission("settings.manage") || hasPermission("user.manage")) && { label: "Bank Details", to: "/master-data/bank-details" },
