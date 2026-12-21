@@ -19,6 +19,7 @@ const {
   MASTER_BANK_DETAIL_SEED,
 } = require("../constants/masterDataSeedConstants")
 const { STORAGE_SOURCE_CODES } = require("../constants/storageSourceConstants")
+const { PRODUCT_TYPE_CODES, TYRE_ATTRIBUTE_SCHEMA, BATTERY_ATTRIBUTE_SCHEMA } = require("../constants/productTypeConstants")
 
 const MASTER_DATA_SEED_NAME = "master-data"
 const DEV_MASTER_DATA_FEED_SEED_NAME = "dev-master-data-feed"
@@ -369,6 +370,8 @@ const createMasterDataStats = () => ({
   contractors: 0,
   tyres: 0,
   batteries: 0,
+  products: 0,
+  productSuppliers: 0,
   tyreSuppliers: 0,
   batterySuppliers: 0,
   storageLocations: 0,
@@ -377,6 +380,155 @@ const createMasterDataStats = () => ({
   bankDetails: 0,
 })
 
+const buildSeedSearchText = (parts) =>
+  parts
+    .filter((v) => v !== null && v !== undefined && String(v).trim() !== "")
+    .map((v) => String(v).trim().toLowerCase())
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim()
+
+const seedProducts = (txDb, stats) => {
+  const selectTypeByCode = txDb.prepare("SELECT Id, DefaultUnit FROM ProductTypeM WHERE Code = ?")
+  const tyreType = selectTypeByCode.get(PRODUCT_TYPE_CODES.TYRE)
+  const batteryType = selectTypeByCode.get(PRODUCT_TYPE_CODES.BATTERY)
+
+  if (!tyreType && !batteryType) {
+    return
+  }
+
+  const selectProductByCode = txDb.prepare("SELECT Id FROM ProductM WHERE Code = ?")
+  const insertProduct = txDb.prepare(`
+    INSERT OR IGNORE INTO ProductM (
+      ProductTypeId, Code, Name, Brand, Model, Unit, UnitPrice, CostPrice,
+      MrpWithoutVat, MrpWithVat, MaxDiscountPercent, ReorderLevel,
+      WarrantyMonths, AttributesJson, SearchText, IsActive
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+  `)
+  const selectSupplierId = txDb.prepare("SELECT SupplierID FROM SupplierM WHERE SupplierCode = ?")
+  const insertProductSupplier = txDb.prepare(`
+    INSERT OR IGNORE INTO ProductSupplier (ProductId, SupplierId, SupplierSku, LastCostPrice, IsPreferred)
+    VALUES (?, ?, ?, ?, ?)
+  `)
+
+  const linkSuppliers = (productId, suppliers) => {
+    ;(suppliers || []).forEach((link, idx) => {
+      const supplier = selectSupplierId.get(link.supplierCode)
+      if (!supplier) return
+      const info = insertProductSupplier.run(
+        productId,
+        supplier.SupplierID,
+        null,
+        Number(link.price || 0),
+        idx === 0 ? 1 : 0,
+      )
+      if (info.changes > 0) {
+        stats.productSuppliers += 1
+      }
+    })
+  }
+
+  if (tyreType) {
+    MASTER_TYRE_SEED.forEach((tyre, idx) => {
+      const code = `TYR-${String(idx + 1).padStart(4, "0")}`
+      const name = [tyre.brand, tyre.size, tyre.pattern].filter(Boolean).join(" ")
+      const attributes = {
+        size: tyre.size || "",
+        pattern: tyre.pattern || "",
+        llSr: tyre.llSr || "",
+        pr: tyre.pr || "",
+        sideWall: tyre.sideWall || "",
+        dot: tyre.dot || "",
+        dagCost: Number(tyre.dagCost || 0),
+        priceValidityFrom: tyre.priceValidityFrom || "",
+        priceValidityTo: tyre.priceValidityTo || "",
+      }
+      const searchableKeys = TYRE_ATTRIBUTE_SCHEMA.filter((f) => f.searchable).map((f) => attributes[f.key])
+      const searchText = buildSeedSearchText([code, name, tyre.brand, tyre.pattern, ...searchableKeys])
+
+      let row = selectProductByCode.get(code)
+      let productId
+      if (!row) {
+        const info = insertProduct.run(
+          tyreType.Id,
+          code,
+          name,
+          tyre.brand || null,
+          tyre.pattern || null,
+          tyreType.DefaultUnit || "Nos",
+          Number(tyre.actualSellingPrice || 0),
+          Number(tyre.purchasedPrice || 0),
+          Number(tyre.mrpWithoutVat || 0),
+          Number(tyre.mrpWithVat || 0),
+          Number(tyre.discountOffered || 0),
+          0,
+          0,
+          JSON.stringify(attributes),
+          searchText,
+        )
+        if (info.changes > 0) {
+          stats.products += 1
+        }
+        row = selectProductByCode.get(code)
+      }
+      productId = row?.Id
+      if (productId) {
+        linkSuppliers(productId, tyre.tyreSuppliers)
+      }
+    })
+  }
+
+  if (batteryType) {
+    MASTER_BATTERY_SEED.forEach((bat, idx) => {
+      const code = `BAT-${String(idx + 1).padStart(4, "0")}`
+      const name = [bat.brand, bat.model, bat.capacity].filter(Boolean).join(" ")
+      const attributes = {
+        series: bat.series || "",
+        voltage: bat.voltage || "12V",
+        capacity: bat.capacity || "",
+        technology: bat.technology || "",
+        application: bat.application || "",
+        batchCode: bat.batchCode || "",
+        priceValidityFrom: bat.priceValidityFrom || "",
+        priceValidityTo: bat.priceValidityTo || "",
+      }
+      const searchableKeys = BATTERY_ATTRIBUTE_SCHEMA.filter((f) => f.searchable).map((f) => attributes[f.key])
+      const searchText = buildSeedSearchText([code, name, bat.brand, bat.model, ...searchableKeys])
+
+      let row = selectProductByCode.get(code)
+      let productId
+      if (!row) {
+        const info = insertProduct.run(
+          batteryType.Id,
+          code,
+          name,
+          bat.brand || null,
+          bat.model || null,
+          batteryType.DefaultUnit || "Nos",
+          Number(bat.actualSellingPrice || 0),
+          Number(bat.purchasedPrice || 0),
+          Number(bat.mrpWithoutVat || 0),
+          Number(bat.mrpWithVat || 0),
+          Number(bat.discountOffered || 0),
+          0,
+          Number(bat.warrantyMonths || 12),
+          JSON.stringify(attributes),
+          searchText,
+        )
+        if (info.changes > 0) {
+          stats.products += 1
+        }
+        row = selectProductByCode.get(code)
+      }
+      productId = row?.Id
+      if (productId) {
+        linkSuppliers(productId, bat.batterySuppliers)
+      }
+    })
+  }
+}
+
 const seedMasterDataRows = (txDb, stats) => {
   seedBranches(txDb, stats)
   seedParties(txDb, "SupplierM", "SupplierID", MASTER_SUPPLIER_SEED, stats, "suppliers")
@@ -384,6 +536,7 @@ const seedMasterDataRows = (txDb, stats) => {
   seedParties(txDb, "ContractorM", "ID", MASTER_CONTRACTOR_SEED, stats, "contractors")
   seedTyres(txDb, stats)
   seedBatteries(txDb, stats)
+  seedProducts(txDb, stats)
   seedLocations(txDb, "StorageLocationM", "Id", MASTER_STORAGE_LOCATION_SEED, stats, "storageLocations")
   seedLocations(txDb, "ConsumableLocationM", "Id", MASTER_CONSUMABLE_LOCATION_SEED, stats, "consumableLocations")
   seedLocations(txDb, "BatteryLocationM", "Id", MASTER_BATTERY_LOCATION_SEED, stats, "batteryLocations")

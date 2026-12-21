@@ -1,5 +1,18 @@
 import type { SupplierPayload, SupplierRecord, SupplierTypeRecord } from "../features/master-data/suppliers/models/supplier"
 import type {
+  ProductGetPagedOptions,
+  ProductPagedResult,
+  ProductPayload,
+  ProductRecord,
+  ProductSearchOptions,
+  ProductSupplierPagedResult,
+  ProductSupplierRecord,
+  ProductSupplierUpsertPayload,
+  ProductTypePagedResult,
+  ProductTypePayload,
+  ProductTypeRecord,
+} from "../features/products/models/productTypes"
+import type {
   ActiveTargetsMap,
   SalesRepUser,
   SalesTargetFilter,
@@ -297,9 +310,29 @@ declare global {
         getStatus: () => Promise<DevTempLockStatus>
         configure: (payload: DevTempLockConfigPayload) => Promise<DevTempLockStatus>
       }
+      productTypes: {
+        list: (options?: { activeOnly?: boolean; search?: string; page?: number; limit?: number }) => Promise<ProductTypePagedResult>
+        getById: (id: number) => Promise<ProductTypeRecord>
+        create: (payload: ProductTypePayload) => Promise<ProductTypeRecord>
+        update: (id: number, payload: ProductTypePayload) => Promise<ProductTypeRecord>
+        setActive: (id: number, isActive: boolean) => Promise<ProductTypeRecord>
+      }
       //products
       products: {
         getProducts: () => Promise<any[]>
+        getPaged: (options?: ProductGetPagedOptions) => Promise<ProductPagedResult>
+        search: (options?: ProductSearchOptions) => Promise<ProductRecord[]>
+        getById: (id: number) => Promise<ProductRecord>
+        getByIds: (ids: number[]) => Promise<ProductRecord[]>
+        create: (payload: ProductPayload) => Promise<ProductRecord>
+        update: (id: number, payload: ProductPayload) => Promise<ProductRecord>
+        setActive: (id: number, isActive: boolean) => Promise<ProductRecord>
+      }
+      productSuppliers: {
+        listByProduct: (productId: number, options?: { page?: number; limit?: number }) => Promise<ProductSupplierPagedResult>
+        listBySupplier: (supplierId: number, options?: { page?: number; limit?: number }) => Promise<ProductSupplierPagedResult>
+        upsert: (payload: ProductSupplierUpsertPayload) => Promise<ProductSupplierRecord>
+        remove: (id: number) => Promise<{ success: boolean }>
       }
 
       //suppliers

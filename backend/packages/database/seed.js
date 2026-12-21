@@ -15,6 +15,7 @@ const {
   INVOICE_SOURCE_SEED_DATA,
 } = require("../constants/invoiceConstants")
 const { ROLES_SEED, PERMISSIONS_SEED, ROLE_PERMISSIONS } = require("../constants/rolePermissionConstants")
+const { PRODUCT_TYPE_SEED_DATA } = require("../constants/productTypeConstants")
 const { 
   QUARANTINE_SOURCE_SEED_DATA,
   QUARANTINE_STATUS_SEED_DATA,
@@ -55,6 +56,39 @@ const {
  */
 
 const DEFAULT_USER_PASSWORD = "1234"
+
+/**
+ * Seeds built-in system product types (TYRE, BATTERY) idempotently.
+ * Runs inside the seed transaction without overwriting admin edits.
+ */
+const seedProductTypes = (txDb) => {
+  const insertType = txDb.prepare(`
+    INSERT OR IGNORE INTO ProductTypeM (
+      Code, Name, Description, IsSystem, TrackStock, TrackBatch,
+      TrackExpiry, TrackWarranty, TrackRecharge, SupportsDag,
+      AllowDiscount, DefaultUnit, AttributeSchemaJson, IsActive
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+  `)
+
+  PRODUCT_TYPE_SEED_DATA.forEach((pt) => {
+    insertType.run(
+      pt.code,
+      pt.name,
+      pt.description || null,
+      pt.isSystem ? 1 : 0,
+      pt.trackStock ? 1 : 0,
+      pt.trackBatch ? 1 : 0,
+      pt.trackExpiry ? 1 : 0,
+      pt.trackWarranty ? 1 : 0,
+      pt.trackRecharge ? 1 : 0,
+      pt.supportsDag ? 1 : 0,
+      pt.allowDiscount ? 1 : 0,
+      pt.defaultUnit || "Unit",
+      JSON.stringify(pt.attributeSchema || []),
+    )
+  })
+}
 
 /**
  * Seeds roles, permissions and role->permission grants.
@@ -346,6 +380,7 @@ const runSeed = async () => {
       }
 
       seedRolesAndPermissions(db)
+      seedProductTypes(db)
     })
 
     seedTransaction()

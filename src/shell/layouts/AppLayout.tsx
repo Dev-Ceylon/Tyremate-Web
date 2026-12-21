@@ -134,6 +134,8 @@ export default function AppLayout() {
                 hasPermission("suppliers.manage") && { label: "Contractors", to: "/master-data/contractors" },
                 hasPermission("customers.view") && { label: "Customers", to: "/master-data/customers" },
                 hasPermission("inventory.manage") && { label: "Branches", to: "/master-data/branches" },
+                hasPermission("products.view") && { label: "Products", to: "/products" },
+                hasPermission("productTypes.manage") && { label: "Product Types", to: "/admin/product-types" },
                 hasPermission("inventory.view") && { label: "Tyres", to: "/master-data/tyres" },
                 hasPermission("inventory.view") && { label: "Batteries", to: "/master-data/batteries" },
                 hasPermission("inventory.view") && { label: "Consumables", to: "/master-data/consumables" },

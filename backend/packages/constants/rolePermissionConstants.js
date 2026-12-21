@@ -54,6 +54,9 @@ const PERMISSIONS_SEED = [
   ['violations.approve', 'Approve/Reject policy deviations'],
   ['targets.view_own',  'View own assigned sales targets and progress'],
   ['targets.manage',    'Create, update, and manage all sales targets'],
+  ['productTypes.manage', 'Create, update, and manage product types and custom attribute schemas'],
+  ['products.manage',     'Create, update, and manage unified products and product-supplier mappings'],
+  ['products.view',       'View and search unified products'],
   ['god',              'Super access - bypasses all permission checks'],
 ]
 
@@ -74,6 +77,7 @@ const ROLE_PERMISSIONS = {
     'reports.view',
     'violations.view', 'violations.create', 'violations.approve',
     'targets.manage', 'targets.view_own',
+    'products.view', 'products.manage',
   ],
   3: [
     'so.view', 'so.create',
@@ -83,6 +87,7 @@ const ROLE_PERMISSIONS = {
     'customers.view',
     'inventory.view',
     'violations.view',
+    'products.view',
   ],
   4: [
     'inquiry.view',
@@ -90,6 +95,7 @@ const ROLE_PERMISSIONS = {
     'inquiry.edit',
     'inquiry.delete',
     'targets.view_own',
+    'products.view',
   ],
 }
 

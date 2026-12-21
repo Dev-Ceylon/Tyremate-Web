@@ -111,8 +111,28 @@ const api = {
     getStatus: () => ipcRenderer.invoke("devTempLock:getStatus"),
     configure: (payload) => ipcRenderer.invoke("devTempLock:configure", payload),
   },
+  productTypes: {
+    list: (options) => ipcRenderer.invoke("productTypes:list", options),
+    getById: (id) => ipcRenderer.invoke("productTypes:getById", id),
+    create: (payload) => ipcRenderer.invoke("productTypes:create", payload),
+    update: (id, payload) => ipcRenderer.invoke("productTypes:update", id, payload),
+    setActive: (id, isActive) => ipcRenderer.invoke("productTypes:setActive", id, isActive),
+  },
   products: {
-    getProducts: () => ipcRenderer.invoke("get-products")
+    getProducts: () => ipcRenderer.invoke("get-products"),
+    getPaged: (options) => ipcRenderer.invoke("products:getPaged", options),
+    search: (options) => ipcRenderer.invoke("products:search", options),
+    getById: (id) => ipcRenderer.invoke("products:getById", id),
+    getByIds: (ids) => ipcRenderer.invoke("products:getByIds", ids),
+    create: (payload) => ipcRenderer.invoke("products:create", payload),
+    update: (id, payload) => ipcRenderer.invoke("products:update", id, payload),
+    setActive: (id, isActive) => ipcRenderer.invoke("products:setActive", id, isActive),
+  },
+  productSuppliers: {
+    listByProduct: (productId, options) => ipcRenderer.invoke("productSuppliers:listByProduct", productId, options),
+    listBySupplier: (supplierId, options) => ipcRenderer.invoke("productSuppliers:listBySupplier", supplierId, options),
+    upsert: (payload) => ipcRenderer.invoke("productSuppliers:upsert", payload),
+    remove: (id) => ipcRenderer.invoke("productSuppliers:remove", id),
   },
 
   suppliers: {

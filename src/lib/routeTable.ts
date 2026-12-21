@@ -60,6 +60,7 @@ export const STATIC_PAGES = new Set<string>([
   "/login",
   "/setup",
   "/admin",
+  "/admin/product-types",
   "/help",
   "/account",
   "/products",

@@ -7,6 +7,7 @@
 const devTempLockService = require("../../../packages/services/devTempLockService")
 
 require("../ipc/devTempLock.ipc")
+require("../ipc/productType.ipc")
 require("../ipc/product.ipc")
 require("../ipc/supplier.ipc")
 require("../ipc/contractor.ipc")
@@ -105,6 +106,7 @@ function seedVersion() {
     require("../../../packages/constants/rolePermissionConstants"),
     require("../../../packages/constants/quarantineConstants"),
     require("../../../packages/constants/salesReturnConstants"),
+    require("../../../packages/constants/productTypeConstants"),
   ]
   const seedData = constants.map((mod) =>
     Object.fromEntries(Object.entries(mod).filter(([key]) => /SEED|ROLE_PERMISSIONS/.test(key))),
