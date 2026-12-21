@@ -1,7 +1,11 @@
 const productRepo = require("../repositories/productRepository")
 const productTypeRepo = require("../repositories/productTypeRepository")
+const masterDataAuditLogService = require("./masterDataAuditLogService")
+const { AUDIT_ACTIONS } = require("../constants/auditActionConstants")
 const { validateProductPayload } = require("../validation/productValidation")
 const { ConflictError, NotFoundError, ValidationError } = require("../errors/appErrors")
+
+const ENTITY_TYPE = "Product"
 
 exports.getPaged = (options = {}) => {
   return productRepo.getPaged(options)
@@ -23,7 +27,7 @@ exports.getByIds = (ids = []) => {
   return productRepo.getByIds(ids)
 }
 
-exports.create = (payload = {}) => {
+exports.create = (payload = {}, ctx = null) => {
   const productTypeId = Number(payload.productTypeId ?? payload.ProductTypeId)
   if (!Number.isInteger(productTypeId) || productTypeId <= 0) {
     throw new ValidationError("Valid ProductTypeId is required")
@@ -42,10 +46,17 @@ exports.create = (payload = {}) => {
     throw new ConflictError(`Product code "${data.Code}" already exists`)
   }
 
-  return productRepo.create(data)
+  const created = productRepo.create(data)
+  masterDataAuditLogService.recordAction({
+    action: AUDIT_ACTIONS.CREATE,
+    entityType: ENTITY_TYPE,
+    after: created,
+    ctx,
+  })
+  return created
 }
 
-exports.update = (id, payload = {}) => {
+exports.update = (id, payload = {}, ctx = null) => {
   const existing = productRepo.getById(id)
   if (!existing) {
     throw new NotFoundError("Product not found")
@@ -65,13 +76,29 @@ exports.update = (id, payload = {}) => {
     }
   }
 
-  return productRepo.update(id, data)
+  const updated = productRepo.update(id, data)
+  masterDataAuditLogService.recordAction({
+    action: AUDIT_ACTIONS.UPDATE,
+    entityType: ENTITY_TYPE,
+    before: existing,
+    after: updated,
+    ctx,
+  })
+  return updated
 }
 
-exports.setActive = (id, isActive) => {
+exports.setActive = (id, isActive, ctx = null) => {
   const existing = productRepo.getById(id)
   if (!existing) {
     throw new NotFoundError("Product not found")
   }
-  return productRepo.setActive(id, Boolean(isActive))
+  const updated = productRepo.setActive(id, Boolean(isActive))
+  masterDataAuditLogService.recordAction({
+    action: AUDIT_ACTIONS.UPDATE,
+    entityType: ENTITY_TYPE,
+    before: existing,
+    after: updated,
+    ctx,
+  })
+  return updated
 }

@@ -56,6 +56,22 @@ describe("Unified Products (Phase 1)", () => {
     expect(lub1.Code).toBe("LUB-101")
     expect(lub1.Attributes.viscosity).toBe("5W-30")
 
+    const updatedLub1 = await backend.invoke("products:update", lub1.Id, {
+      unitPrice: 8900,
+    })
+    expect(updatedLub1.UnitPrice).toBe(8900)
+
+    const typeAuditRows = backend.db
+      .prepare("SELECT Action, EntityType, EntityId FROM MasterDataAuditLog WHERE EntityType = 'Product Type' AND EntityId = ?")
+      .all(lubType.Id)
+    expect(typeAuditRows).toHaveLength(1)
+    expect(typeAuditRows[0].Action).toBe("CREATE")
+
+    const productAuditRows = backend.db
+      .prepare("SELECT Action, EntityType, EntityId FROM MasterDataAuditLog WHERE EntityType = 'Product' AND EntityId = ? ORDER BY Id ASC")
+      .all(lub1.Id)
+    expect(productAuditRows.map((r: any) => r.Action)).toEqual(["CREATE", "UPDATE"])
+
     // 4. Paginated getPaged + search + batch getByIds
     const pagedLub = await backend.invoke("products:getPaged", {
       page: 1,

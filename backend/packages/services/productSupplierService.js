@@ -1,7 +1,11 @@
 const productSupplierRepo = require("../repositories/productSupplierRepository")
 const productRepo = require("../repositories/productRepository")
+const masterDataAuditLogService = require("./masterDataAuditLogService")
+const { AUDIT_ACTIONS } = require("../constants/auditActionConstants")
 const db = require("../database/connection")
 const { NotFoundError, ValidationError } = require("../errors/appErrors")
+
+const ENTITY_TYPE = "Product Supplier"
 
 exports.listByProduct = (productId, options = {}) => {
   return productSupplierRepo.listByProductId(productId, options)
@@ -11,7 +15,7 @@ exports.listBySupplier = (supplierId, options = {}) => {
   return productSupplierRepo.listBySupplierId(supplierId, options)
 }
 
-exports.upsert = (payload = {}) => {
+exports.upsert = (payload = {}, ctx = null) => {
   const productId = Number(payload.productId ?? payload.ProductId)
   const supplierId = Number(payload.supplierId ?? payload.SupplierId)
 
@@ -37,19 +41,33 @@ exports.upsert = (payload = {}) => {
     throw new ValidationError("LastCostPrice must be a non-negative number")
   }
 
-  return productSupplierRepo.upsert({
+  const saved = productSupplierRepo.upsert({
     productId,
     supplierId,
     supplierSku: payload.supplierSku ?? payload.SupplierSku ?? null,
     lastCostPrice,
     isPreferred: Boolean(payload.isPreferred ?? payload.IsPreferred),
   })
+  masterDataAuditLogService.recordAction({
+    action: AUDIT_ACTIONS.UPDATE,
+    entityType: ENTITY_TYPE,
+    after: saved,
+    ctx,
+  })
+  return saved
 }
 
-exports.remove = (id) => {
+exports.remove = (id, ctx = null) => {
   const existing = productSupplierRepo.getById(id)
   if (!existing) {
     throw new NotFoundError("Product supplier mapping not found")
   }
-  return productSupplierRepo.remove(id)
+  const result = productSupplierRepo.remove(id)
+  masterDataAuditLogService.recordAction({
+    action: AUDIT_ACTIONS.DELETE,
+    entityType: ENTITY_TYPE,
+    before: existing,
+    ctx,
+  })
+  return result
 }

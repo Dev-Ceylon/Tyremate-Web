@@ -61,6 +61,18 @@ const describeEntity = (entityType, record) => {
       const label = [record.LocationCode, record.LocationName].filter(Boolean).join(" - ")
       return label || `Consumable location #${record.Id}`
     }
+    case "Product Type": {
+      const label = [record.Code, record.Name].filter(Boolean).join(" - ")
+      return label || `Product type #${record.Id}`
+    }
+    case "Product": {
+      const label = [record.Code, record.Name].filter(Boolean).join(" - ")
+      return label || `Product #${record.Id}`
+    }
+    case "Product Supplier": {
+      const label = [record.ProductCode, record.SupplierName].filter(Boolean).join(" / ")
+      return label || `Product supplier #${record.Id}`
+    }
     default:
       return `#${getRecordId(record)}`
   }

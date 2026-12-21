@@ -1,6 +1,6 @@
 const productService = require("../../../packages/services/productService")
 const productSupplierService = require("../../../packages/services/productSupplierService")
-const { registerIpcHandler } = require("./errorMiddleware")
+const { registerIpcHandler, registerServiceHandler } = require("./errorMiddleware")
 
 registerIpcHandler("get-products", {}, () => productService.getPaged({ limit: 50 }).items)
 
@@ -20,17 +20,11 @@ registerIpcHandler("products:getByIds", { permission: "products.view" }, (_event
   productService.getByIds(ids || []),
 )
 
-registerIpcHandler("products:create", { permission: "products.manage" }, (_event, payload) =>
-  productService.create(payload),
-)
+registerServiceHandler("products:create", { permission: "products.manage" }, productService, "create")
 
-registerIpcHandler("products:update", { permission: "products.manage" }, (_event, id, payload) =>
-  productService.update(id, payload),
-)
+registerServiceHandler("products:update", { permission: "products.manage" }, productService, "update")
 
-registerIpcHandler("products:setActive", { permission: "products.manage" }, (_event, id, isActive) =>
-  productService.setActive(id, isActive),
-)
+registerServiceHandler("products:setActive", { permission: "products.manage" }, productService, "setActive")
 
 registerIpcHandler("productSuppliers:listByProduct", { permission: "products.view" }, (_event, productId, options) =>
   productSupplierService.listByProduct(productId, options || {}),
@@ -40,10 +34,6 @@ registerIpcHandler("productSuppliers:listBySupplier", { permission: "products.vi
   productSupplierService.listBySupplier(supplierId, options || {}),
 )
 
-registerIpcHandler("productSuppliers:upsert", { permission: "products.manage" }, (_event, payload) =>
-  productSupplierService.upsert(payload),
-)
+registerServiceHandler("productSuppliers:upsert", { permission: "products.manage" }, productSupplierService, "upsert")
 
-registerIpcHandler("productSuppliers:remove", { permission: "products.manage" }, (_event, id) =>
-  productSupplierService.remove(id),
-)
+registerServiceHandler("productSuppliers:remove", { permission: "products.manage" }, productSupplierService, "remove")

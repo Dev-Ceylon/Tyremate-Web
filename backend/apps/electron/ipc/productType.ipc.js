@@ -1,5 +1,5 @@
 const productTypeService = require("../../../packages/services/productTypeService")
-const { registerIpcHandler } = require("./errorMiddleware")
+const { registerIpcHandler, registerServiceHandler } = require("./errorMiddleware")
 
 registerIpcHandler("productTypes:list", { permission: "products.view" }, (_event, options) =>
   productTypeService.list(options || {}),
@@ -9,14 +9,8 @@ registerIpcHandler("productTypes:getById", { permission: "products.view" }, (_ev
   productTypeService.getById(id),
 )
 
-registerIpcHandler("productTypes:create", { permission: "productTypes.manage" }, (_event, payload) =>
-  productTypeService.create(payload),
-)
+registerServiceHandler("productTypes:create", { permission: "productTypes.manage" }, productTypeService, "create")
 
-registerIpcHandler("productTypes:update", { permission: "productTypes.manage" }, (_event, id, payload) =>
-  productTypeService.update(id, payload),
-)
+registerServiceHandler("productTypes:update", { permission: "productTypes.manage" }, productTypeService, "update")
 
-registerIpcHandler("productTypes:setActive", { permission: "productTypes.manage" }, (_event, id, isActive) =>
-  productTypeService.setActive(id, isActive),
-)
+registerServiceHandler("productTypes:setActive", { permission: "productTypes.manage" }, productTypeService, "setActive")
