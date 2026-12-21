@@ -74,8 +74,31 @@ Browser constraints are handled explicitly in `next.config.mjs` (`electron` alia
 3. **SQL and data safety.** Parameterize all SQL inputs. Sanitize/cap limits, offsets, and search terms. Keep migrations/repeatable migrations idempotent and ordered; never edit applied migration semantics casually.
 4. **Error/permission consistency.** Route IPC failures through the existing middleware/error mapping patterns. Preserve auth/permission checks and existing user-visible validation messages unless the change explicitly requires them.
 5. **Performance discipline & GET pagination.** Whenever a `GET` / list / search endpoint can return a large or growing dataset, always add server-side pagination (`page`, `limit`, `offset`, capped `LIMIT ? OFFSET ?`) or a bounded search endpoint (e.g., `so:getPaged`, `inquiries:getPaged`, `customers:search`) to limit the data received—never load unbounded full tables into the UI or memory. Prefer server-side filtering, caps, and paginated rendering over full-DOM rendering.
-6. **No speculative refactors.** Keep changes scoped to the task. Do not rewrite unrelated modules, rename stable contracts, or “modernize” working CommonJS backend code without a concrete need.
+6. **Scoped refactoring discipline.** Keep refactors intentional and tied to the task—proactively clean up duplicated logic, N+1 queries, redundant fetches, and dead code in the files/modules you touch, but avoid unrelated churn or renaming stable contracts without a concrete need.
 7. **Extract JSX event handlers into named methods.** Do not write multi-line or `async` inline arrow functions directly inside JSX props (e.g., `onCreated={async (item) => { ... }}` on dialogs). Extract them into named `useCallback` handlers above the `return` statement so JSX remains declarative, readable, and easy to maintain.
+
+### 2.4 Performance-First Coding & Refactoring Standards (Backend, Database, Frontend)
+
+Every feature and refactor must be written for low latency across both local `sql.js` / `better-sqlite3` and remote `libsql` (Turso), where each SQL call incurs a network round trip.
+
+#### Backend (IPC, Services & Worker)
+- **Eliminate redundant reads & re-fetches:** Never query the same record/aggregate multiple times in one request flow (e.g., repeated `getSOById` / `getInquiryById` calls). Pass already-loaded records into helper functions, update in-memory state when safe, and return updated data from mutations so the UI does not immediately issue a follow-up `GET`.
+- **Replace N+1 patterns with batching:** Avoid calling `getById` / `insert` / `update` inside item loops. Batch reads using `WHERE Id IN (...)` and group related writes into a single transaction.
+- **Cache hot, rarely-changing lookups:** Use short-TTL in-memory caches (with immediate invalidation on write) for global/config checks hit on every IPC call.
+- **Keep background work non-blocking:** Never block write responses with synchronous post-write polling, monitors, or heavy side effects. Defer, coalesce, throttle, and pause background tasks when the tab is hidden or an IPC call is active.
+- **Refactor duplicated backend logic:** When modifying a service or repository, extract repeated validation, pricing/discount calculations, and mapping helpers into shared reusable functions rather than duplicating code paths.
+
+#### Database (SQLite / `better-sqlite3` / `sql.js` / `libsql`)
+- **Paginate and project:** Always bound list/search queries with capped `LIMIT ? OFFSET ?` and select only the columns required for list/summary views instead of `SELECT *` across wide joins.
+- **Index for actual access paths:** Ensure foreign keys, frequent `WHERE` filter columns, and `ORDER BY` sort columns have matching indexes. Avoid wrapping indexed columns in functions where range predicates or indexed lookups can be used.
+- **Wrap multi-step writes in transactions:** Group multi-table writes inside a single `transaction(...)` for atomicity and minimal round trips.
+- **Keep SQL lean and portable:** Prefer set-based SQL over application-side loops, parameterize every input, and verify queries remain compatible across `better-sqlite3`, `sql.js`, and `libsql`.
+
+#### Frontend (Next.js / React)
+- **Minimize IPC calls and state churn:** Do not trigger redundant `window.api` calls on mount, tab switch, or post-mutation when data can be reused or updated directly from the mutation response.
+- **Debounce and guard async searches:** Debounce typeahead/search inputs (200–300ms), ignore stale out-of-order responses, and use server-side paginated/searchable selectors instead of loading full catalogs into dropdowns.
+- **Prevent unnecessary re-renders & heavy DOMs:** Memoize expensive derivations (`useMemo`), stabilize callbacks (`useCallback`), keep state as local as practical, and render paginated tables rather than large unbounded DOM lists.
+- **Refactor monolithic UI & hooks:** When a page, form, or hook grows complex or duplicates logic, split it into focused subcomponents and reusable custom hooks with named handlers.
 
 ### 2.3 As a Tech Lead (Workflow, Verification & Delivery)
 
@@ -164,6 +187,7 @@ Before considering a change complete:
 - [ ] Kept request/response/error behavior identical in web worker and Electron paths.
 - [ ] Kept SQL compatible with the project’s SQLite drivers and parameterized.
 - [ ] Bounded/paginated any `GET` endpoint that can return large or growing datasets (no unbounded list loads).
+- [ ] Reviewed touched backend, DB, and frontend code for N+1 queries, redundant round trips/re-fetches, missing indexes, unnecessary re-renders, and refactorable duplication.
 - [ ] Did not break static export assumptions.
 - [ ] Ran `npm run typecheck`.
 - [ ] Ran targeted tests (and `npm run build` / E2E when appropriate).
