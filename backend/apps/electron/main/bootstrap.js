@@ -9,6 +9,7 @@ const devTempLockService = require("../../../packages/services/devTempLockServic
 require("../ipc/devTempLock.ipc")
 require("../ipc/productType.ipc")
 require("../ipc/product.ipc")
+require("../ipc/productStorage.ipc")
 require("../ipc/supplier.ipc")
 require("../ipc/contractor.ipc")
 require("../ipc/customer.ipc")
@@ -76,6 +77,7 @@ require("../listeners/realtimeIpcListener")
 const notificationMonitor = require("../../../packages/services/notifications/notificationMonitorService")
 const tyreExpiryMonitor = require("../../../packages/services/notifications/tyreExpiryMonitorService")
 const batteryReminderMonitor = require("../../../packages/services/notifications/batteryReminderMonitorService")
+const productLifecycleMonitor = require("../../../packages/services/notifications/productLifecycleMonitorService")
 const realtimeSyncService = require("../../../packages/services/realtimeSyncService")
 const { logError } = require("../../../packages/errors/errorLogger")
 const db = require("../../../packages/database/connection")
@@ -185,6 +187,12 @@ async function start({ startMonitors = true } = {}) {
         requireAuth: true,
         pauseWhenHidden: true,
       })
+      productLifecycleMonitor.start({
+        intervalMs: REMOTE_EXPIRY_MONITOR_INTERVAL_MS,
+        initialDelayMs: 25000,
+        requireAuth: true,
+        pauseWhenHidden: true,
+      })
       notificationMonitor.start({
         intervalMs: REMOTE_NOTIFICATION_MONITOR_INTERVAL_MS,
         initialDelayMs: 30000,
@@ -195,6 +203,7 @@ async function start({ startMonitors = true } = {}) {
       notificationMonitor.start()
       tyreExpiryMonitor.start()
       batteryReminderMonitor.start()
+      productLifecycleMonitor.start()
     }
     realtimeSyncService.start()
   }
@@ -206,6 +215,7 @@ function stop() {
     notificationMonitor.stop()
     tyreExpiryMonitor.stop()
     batteryReminderMonitor.stop()
+    productLifecycleMonitor.stop()
     realtimeSyncService.stop()
     monitorsStarted = false
   }

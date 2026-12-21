@@ -9,6 +9,9 @@ const batteryStorageManagerRepo = require("../repositories/batteryStorageManager
 const batteryStorageManagerBatchRepo = require("../repositories/batteryStorageManagerBatchRepository")
 const tyreRepo = require("../repositories/tyreRepository")
 const batteryRepo = require("../repositories/batteryRepository")
+const productRepo = require("../repositories/productRepository")
+const productStorageRepo = require("../repositories/productStorageRepository")
+const productStorageService = require("./productStorageService")
 const { getStorageSourceId } = require("../constants/storageSourceConstants")
 const {
   STOCK_TRANSFER_CATEGORIES,
@@ -489,7 +492,31 @@ const restoreToSourceLot = (category, line, qty) => {
  */
 const creditDestinationLot = (transfer, line, qty, actor) => {
   if (qty <= 0) {
-    return { destinationStorageManagerId: null, destinationBatchId: null }
+    return {
+      destinationStorageManagerId: null,
+      destinationProductStorageId: null,
+      destinationBatchId: null,
+      destinationProductBatchId: null,
+    }
+  }
+
+  if (line.ProductId) {
+    const res = productStorageService.stockIn({
+      productId: line.ProductId,
+      locationId: transfer.ToLocationID,
+      quantity: qty,
+      batchCode: line.BatchCode ?? null,
+      dotOrSerial: line.DotOrSerial ?? line.DOT ?? null,
+      manufactureDate: line.MfgDate ?? null,
+      expiryDate: line.ExpiryDate ?? null,
+      unitCost: line.UnitCost ?? 0,
+    })
+    return {
+      destinationStorageManagerId: null,
+      destinationProductStorageId: res.storage.Id,
+      destinationBatchId: null,
+      destinationProductBatchId: res.batch ? res.batch.Id : null,
+    }
   }
 
   const transferSourceTypeId = getStorageSourceId("TRANSFER")
@@ -565,7 +592,16 @@ const executeDispatchInTx = (transferId, payload, ctx) => {
 
   for (const line of transfer.Lines) {
     const dispatchQty = Number(line.RequestedQty)
-    deductFromSourceLot(transfer.Category, line, dispatchQty)
+    if (line.ProductId) {
+      productStorageService.stockOut({
+        productId: line.ProductId,
+        locationId: transfer.FromLocationID,
+        quantity: dispatchQty,
+        batchId: line.SourceProductBatchId ?? null,
+      })
+    } else {
+      deductFromSourceLot(transfer.Category, line, dispatchQty)
+    }
     transferRepo.updateTransferLineDispatched(line.ID, dispatchQty)
   }
 
@@ -596,6 +632,82 @@ exports.getTransferSummary = (filters = {}) => {
  * Creates a new Stock Transfer Note in DRAFT status, or atomically creates and
  * dispatches it immediately when `dispatchImmediately: true` is passed.
  */
+exports.createUnifiedTransfer = (payload = {}, ctx) => {
+  const fromLocId = normalizePositiveInt(payload.FromLocationID, "FromLocationID")
+  const toLocId = normalizePositiveInt(payload.ToLocationID, "ToLocationID")
+  if (fromLocId === toLocId) {
+    throw new Error("Source and destination storage locations must be different")
+  }
+  const fromLoc = storageLocationRepo.getStorageLocationById(fromLocId)
+  const toLoc = storageLocationRepo.getStorageLocationById(toLocId)
+  if (!fromLoc || !toLoc) throw new Error("Source or destination location not found")
+
+  const rawLines = Array.isArray(payload.Lines) ? payload.Lines : []
+  if (rawLines.length === 0) throw new Error("At least one transfer line is required")
+
+  const productIds = rawLines.map((l) => Number(l.ProductId)).filter((id) => Number.isInteger(id) && id > 0)
+  const products = productRepo.getByIds(productIds)
+  const productMap = new Map(products.map((p) => [p.Id, p]))
+
+  const transferDate = normalizeDate(payload.TransferDate, localToday())
+  const year = Number(transferDate.slice(0, 4)) || new Date().getFullYear()
+  const actor = actorLabel(ctx)
+
+  const tx = db.transaction(() => {
+    const resolvedLines = rawLines.map((line, index) => {
+      const productId = normalizePositiveInt(line.ProductId, `Line ${index + 1} ProductId`)
+      const product = productMap.get(productId)
+      if (!product) throw new Error(`Line ${index + 1}: Product #${productId} not found`)
+      const requestedQty = normalizePositiveInt(line.RequestedQty, `Line ${index + 1} RequestedQty`)
+      const srcStorage = productStorageRepo.getByProductAndLocation(productId, fromLoc.Id)
+      const available = Number(srcStorage?.Quantity || 0) - Number(srcStorage?.ReservedQuantity || 0)
+      if (available < requestedQty) {
+        throw new Error(`Line ${index + 1}: Insufficient stock at ${fromLoc.LocationName} (available ${available}, requested ${requestedQty})`)
+      }
+      return {
+        ProductId: productId,
+        SourceProductStorageId: srcStorage.Id,
+        SourceProductBatchId: line.SourceProductBatchId ? Number(line.SourceProductBatchId) : null,
+        DotOrSerial: normalizeOptionalText(line.DotOrSerial),
+        BatchCode: normalizeOptionalText(line.BatchCode),
+        MfgDate: normalizeOptionalText(line.MfgDate),
+        ExpiryDate: normalizeOptionalText(line.ExpiryDate),
+        RequestedQty: requestedQty,
+        UnitCost: round2(line.UnitCost ?? product.CostPrice ?? 0),
+      }
+    })
+
+    const transferNo = counterRepo.nextDocumentNumber(STOCK_TRANSFER_DOC_PREFIX, year)
+    const transferId = transferRepo.createTransfer({
+      TransferNo: transferNo,
+      Category: STOCK_TRANSFER_CATEGORIES.TYRE,
+      ProductTypeId: payload.ProductTypeId ? Number(payload.ProductTypeId) : null,
+      FromBranchID: fromLoc.BranchId,
+      ToBranchID: toLoc.BranchId,
+      FromLocationID: fromLoc.Id,
+      ToLocationID: toLoc.Id,
+      Status: STOCK_TRANSFER_STATUSES.DRAFT,
+      TransferDate: transferDate,
+      VehicleNo: normalizeOptionalText(payload.VehicleNo),
+      DriverName: normalizeOptionalText(payload.DriverName),
+      Notes: normalizeOptionalText(payload.Notes),
+      CreatedBy: actor,
+    })
+
+    for (const line of resolvedLines) {
+      transferRepo.createTransferLine({ TransferID: transferId, ...line })
+    }
+
+    if (payload.dispatchImmediately) {
+      executeDispatchInTx(transferId, payload, ctx)
+    }
+    return transferId
+  })
+
+  const id = tx()
+  return transferRepo.getTransferById(id)
+}
+
 exports.createTransfer = (payload = {}, ctx) => {
   const category = String(payload.Category || STOCK_TRANSFER_CATEGORIES.TYRE).toLowerCase()
   if (!isValidTransferCategory(category)) {
@@ -738,7 +850,12 @@ exports.receiveTransfer = (id, payload = {}, ctx) => {
         }
       }
 
-      const { destinationStorageManagerId, destinationBatchId } = creditDestinationLot(
+      const {
+        destinationStorageManagerId,
+        destinationProductStorageId,
+        destinationBatchId,
+        destinationProductBatchId,
+      } = creditDestinationLot(
         transfer,
         line,
         receivedQty,
@@ -750,7 +867,9 @@ exports.receiveTransfer = (id, payload = {}, ctx) => {
         varianceQty,
         varianceReason,
         destinationStorageManagerId,
+        destinationProductStorageId,
         destinationBatchId,
+        destinationProductBatchId,
       })
     }
 

@@ -180,6 +180,8 @@ export default function AppLayout() {
             <NavDropdown
               label="Inventory"
               items={[
+                hasPermission("inventory.view") && { label: "Unified Storage", to: "/storage-manager/products" },
+                hasPermission("inventory.view") && { label: "Unified Snapshot", to: "/stock-snapshot/unified" },
                 hasPermission("inventory.view") && { label: "Stock Transfers", to: "/stock-transfers" },
                 hasPermission("inventory.view") && { label: "Stock Adjustments", to: "/stock-adjustments" },
                 hasPermission("inventory.manage") && { label: "Stock Snapshot", to: "/stock-snapshot" },

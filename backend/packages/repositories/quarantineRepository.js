@@ -9,8 +9,11 @@ exports.createQuarantineStock = (quarantineStock) => {
         SourceLineId,
         TyreID,
         BatteryID,
+        ProductId,
         StorageManagerID,
+        ProductStorageId,
         StorageManagerBatchID,
+        ProductBatchId,
         BatteryStorageManagerID,
         BatteryStorageManagerBatchID,
         SerialNo,
@@ -22,7 +25,7 @@ exports.createQuarantineStock = (quarantineStock) => {
         ReceivedBy,
         Notes
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `)
     .run(
       quarantineStock.SourceTypeId,
@@ -30,8 +33,11 @@ exports.createQuarantineStock = (quarantineStock) => {
       quarantineStock.SourceLineId ?? null,
       quarantineStock.TyreID ?? null,
       quarantineStock.BatteryID ?? null,
+      quarantineStock.ProductId ?? null,
       quarantineStock.StorageManagerID ?? null,
+      quarantineStock.ProductStorageId ?? null,
       quarantineStock.StorageManagerBatchID ?? null,
+      quarantineStock.ProductBatchId ?? null,
       quarantineStock.BatteryStorageManagerID ?? null,
       quarantineStock.BatteryStorageManagerBatchID ?? null,
       quarantineStock.SerialNo ?? null,

@@ -3,7 +3,9 @@ const { registerIpcHandler, registerServiceHandler } = require("./errorMiddlewar
 
 registerIpcHandler("storageLocations:getAll", {}, () => storageLocationService.getStorageLocations())
 
-registerIpcHandler("storageLocations:getByBranch", {}, (_event, branchId) => storageLocationService.getStorageLocationsByBranchId(branchId))
+registerIpcHandler("storageLocations:getByBranch", {}, (_event, branchId, productTypeId) =>
+  storageLocationService.getStorageLocationsByBranchId(branchId, productTypeId),
+)
 
 registerIpcHandler("storageLocations:getByLocationType", {}, (_event, locationTypeId) => storageLocationService.getStorageLocationsByLocationTypeId(locationTypeId))
 

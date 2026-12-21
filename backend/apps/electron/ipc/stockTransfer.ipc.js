@@ -19,6 +19,7 @@ registerIpcHandler("stockTransfer:getAvailableLots", { permission: "inventory.vi
 })
 
 registerServiceHandler("stockTransfer:create", { permission: "inventory.manage" }, stockTransferService, "createTransfer")
+registerServiceHandler("stockTransfer:createUnified", { permission: "inventory.manage" }, stockTransferService, "createUnifiedTransfer")
 registerServiceHandler("stockTransfer:dispatch", { permission: "inventory.manage" }, stockTransferService, "dispatchTransfer")
 registerServiceHandler("stockTransfer:receive", { permission: "inventory.manage" }, stockTransferService, "receiveTransfer")
 registerServiceHandler("stockTransfer:cancel", { permission: "inventory.manage" }, stockTransferService, "cancelTransfer")

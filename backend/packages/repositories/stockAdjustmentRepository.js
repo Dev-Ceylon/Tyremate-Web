@@ -5,14 +5,23 @@ const ADJUSTMENT_HEADER_SELECT = `
     sa.ID,
     sa.AdjustmentNo,
     sa.Category,
+    sa.ProductTypeId,
+    pt.Code AS ProductTypeCode,
+    pt.Name AS ProductTypeName,
     sa.BranchID,
     br.BranchName,
     sa.LocationID,
     CASE
+      WHEN sa.ProductTypeId IS NOT NULL OR EXISTS (
+        SELECT 1 FROM StockAdjustmentLine salp WHERE salp.AdjustmentID = sa.ID AND salp.ProductId IS NOT NULL
+      ) THEN sl.LocationName
       WHEN sa.Category = 'battery' THEN bl.LocationName
       ELSE sl.LocationName
     END AS LocationName,
     CASE
+      WHEN sa.ProductTypeId IS NOT NULL OR EXISTS (
+        SELECT 1 FROM StockAdjustmentLine salp WHERE salp.AdjustmentID = sa.ID AND salp.ProductId IS NOT NULL
+      ) THEN sl.LocationCode
       WHEN sa.Category = 'battery' THEN bl.LocationCode
       ELSE sl.LocationCode
     END AS LocationCode,
@@ -31,8 +40,9 @@ const ADJUSTMENT_HEADER_SELECT = `
     (SELECT COALESCE(SUM(sal.AdjustmentQty), 0) FROM StockAdjustmentLine sal WHERE sal.AdjustmentID = sa.ID) AS NetQtyDelta
   FROM StockAdjustment sa
   INNER JOIN BranchM br ON br.Id = sa.BranchID
-  LEFT JOIN StorageLocationM sl ON sa.Category = 'tyre' AND sl.Id = sa.LocationID
-  LEFT JOIN BatteryLocationM bl ON sa.Category = 'battery' AND bl.Id = sa.LocationID
+  LEFT JOIN ProductTypeM pt ON pt.Id = sa.ProductTypeId
+  LEFT JOIN StorageLocationM sl ON (sa.Category = 'tyre' OR sa.ProductTypeId IS NOT NULL) AND sl.Id = sa.LocationID
+  LEFT JOIN BatteryLocationM bl ON sa.Category = 'battery' AND sa.ProductTypeId IS NULL AND bl.Id = sa.LocationID
 `
 
 exports.createAdjustment = (data) => {
@@ -41,6 +51,7 @@ exports.createAdjustment = (data) => {
       INSERT INTO StockAdjustment (
         AdjustmentNo,
         Category,
+        ProductTypeId,
         BranchID,
         LocationID,
         ReasonCode,
@@ -54,11 +65,12 @@ exports.createAdjustment = (data) => {
         ApprovedAt,
         ReviewNote
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `)
     .run(
       data.AdjustmentNo,
       data.Category,
+      data.ProductTypeId ?? null,
       data.BranchID,
       data.LocationID,
       data.ReasonCode,
@@ -83,9 +95,13 @@ exports.createAdjustmentLine = (line) => {
         AdjustmentID,
         TyreID,
         BatteryID,
+        ProductId,
         StorageManagerID,
+        ProductStorageId,
         BatchID,
+        ProductBatchId,
         DOT,
+        DotOrSerial,
         BatchCode,
         MfgDate,
         ExpiryDate,
@@ -96,15 +112,19 @@ exports.createAdjustmentLine = (line) => {
         LineValueImpact,
         LineNote
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `)
     .run(
       line.AdjustmentID,
       line.TyreID ?? null,
       line.BatteryID ?? null,
+      line.ProductId ?? null,
       line.StorageManagerID ?? null,
+      line.ProductStorageId ?? null,
       line.BatchID ?? null,
+      line.ProductBatchId ?? null,
       line.DOT ?? null,
+      line.DotOrSerial ?? null,
       line.BatchCode ?? null,
       line.MfgDate ?? null,
       line.ExpiryDate ?? null,
@@ -127,9 +147,13 @@ exports.getAdjustmentLinesByAdjustmentId = (adjustmentId) => {
         sal.AdjustmentID,
         sal.TyreID,
         sal.BatteryID,
+        sal.ProductId,
         sal.StorageManagerID,
+        sal.ProductStorageId,
         sal.BatchID,
+        sal.ProductBatchId,
         sal.DOT,
+        sal.DotOrSerial,
         sal.BatchCode,
         sal.MfgDate,
         sal.ExpiryDate,
@@ -140,6 +164,10 @@ exports.getAdjustmentLinesByAdjustmentId = (adjustmentId) => {
         sal.LineValueImpact,
         sal.LineNote,
         sal.CreatedAt,
+        p.Code AS ProductCode,
+        p.Name AS ProductName,
+        p.Brand AS ProductBrand,
+        p.Model AS ProductModel,
         t.Brand AS TyreBrand,
         t.Size AS TyreSize,
         t.Pattern AS TyrePattern,
@@ -148,6 +176,7 @@ exports.getAdjustmentLinesByAdjustmentId = (adjustmentId) => {
         b.Capacity AS BatteryCapacity,
         b.Voltage AS BatteryVoltage
       FROM StockAdjustmentLine sal
+      LEFT JOIN ProductM p ON p.Id = sal.ProductId
       LEFT JOIN TyreM t ON t.Id = sal.TyreID
       LEFT JOIN BatteryM b ON b.Id = sal.BatteryID
       WHERE sal.AdjustmentID = ?
@@ -172,6 +201,10 @@ exports.getAdjustments = (filters = {}) => {
   const conditions = []
   const params = []
 
+  if (filters.productTypeId) {
+    conditions.push("sa.ProductTypeId = ?")
+    params.push(Number(filters.productTypeId))
+  }
   if (filters.category && filters.category !== "all") {
     conditions.push("sa.Category = ?")
     params.push(filters.category)
@@ -215,18 +248,30 @@ exports.getAdjustments = (filters = {}) => {
 
 exports.updateAdjustmentLineApplied = (lineId, {
   storageManagerId,
+  productStorageId,
   batchId,
+  productBatchId,
   systemQtyBefore,
   systemQtyAfter,
 }) => {
   db.prepare(`
     UPDATE StockAdjustmentLine
     SET StorageManagerID = COALESCE(?, StorageManagerID),
+        ProductStorageId = COALESCE(?, ProductStorageId),
         BatchID = COALESCE(?, BatchID),
+        ProductBatchId = COALESCE(?, ProductBatchId),
         SystemQtyBefore = ?,
         SystemQtyAfter = ?
     WHERE ID = ?
-  `).run(storageManagerId ?? null, batchId ?? null, systemQtyBefore, systemQtyAfter, lineId)
+  `).run(
+    storageManagerId ?? null,
+    productStorageId ?? null,
+    batchId ?? null,
+    productBatchId ?? null,
+    systemQtyBefore,
+    systemQtyAfter,
+    lineId,
+  )
 }
 
 exports.markAdjustmentApproved = (id, { approvedBy, approvedAt, reviewNote }) => {
@@ -255,6 +300,10 @@ exports.getAdjustmentSummary = (filters = {}) => {
   const conditions = []
   const params = []
 
+  if (filters.productTypeId) {
+    conditions.push("sa.ProductTypeId = ?")
+    params.push(Number(filters.productTypeId))
+  }
   if (filters.category && filters.category !== "all") {
     conditions.push("sa.Category = ?")
     params.push(filters.category)

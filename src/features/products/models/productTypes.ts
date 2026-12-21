@@ -152,3 +152,96 @@ export interface ProductSupplierPagedResult {
   limit: number
   totalPages: number
 }
+
+export interface ProductStorageRecord {
+  Id: number
+  ProductId: number
+  ProductCode: string
+  ProductName: string
+  ProductBrand: string | null
+  ProductModel: string | null
+  ProductUnit: string
+  ReorderLevel: number
+  ProductTypeId: number
+  ProductTypeCode: string
+  ProductTypeName: string
+  TrackBatch: number | boolean
+  TrackExpiry: number | boolean
+  TrackRecharge: number | boolean
+  LocationId: number
+  LocationCode: string
+  LocationName: string
+  BranchId: number
+  BranchName: string
+  Quantity: number
+  ReservedQuantity: number
+  AvailableQuantity: number
+  UpdatedAt: string
+}
+
+export interface ProductStoragePagedResult {
+  items: ProductStorageRecord[]
+  total: number
+  page: number
+  limit: number
+  totalPages: number
+}
+
+export interface ProductStorageBatchRecord {
+  Id: number
+  ProductStorageId: number
+  ProductId: number
+  LocationId: number
+  BatchCode: string | null
+  DotOrSerial: string | null
+  ManufactureDate: string | null
+  ExpiryDate: string | null
+  LastRechargedDate: string | null
+  Quantity: number
+  UnitCost: number
+  CreatedAt: string
+}
+
+export interface ProductStorageBatchPagedResult {
+  items: ProductStorageBatchRecord[]
+  total: number
+  page: number
+  limit: number
+  totalPages: number
+}
+
+export interface ProductStockSummary {
+  ProductId: number
+  TotalQuantity: number
+  TotalReserved: number
+  AvailableQuantity: number
+  Locations: ProductStorageRecord[]
+}
+
+export interface UnifiedStockSnapshotRecord {
+  ProductId: number
+  ProductCode: string
+  ProductName: string
+  Brand: string | null
+  Model: string | null
+  Unit: string
+  UnitPrice: number
+  CostPrice: number
+  ReorderLevel: number
+  ProductTypeId: number
+  ProductTypeCode: string
+  ProductTypeName: string
+  OnHandQty: number
+  ReservedQty: number
+  AvailableToSellQty: number
+  SupplierNames: string | null
+}
+
+export interface UnifiedStockSnapshotPagedResult {
+  items: UnifiedStockSnapshotRecord[]
+  total: number
+  page: number
+  limit: number
+  totalPages: number
+}
+

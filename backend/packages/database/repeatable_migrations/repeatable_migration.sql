@@ -375,3 +375,30 @@ CREATE TABLE IF NOT EXISTS InquiryPayments (
 
 CREATE INDEX IF NOT EXISTS idx_inquiry_payments_inquiry
   ON InquiryPayments (InquiryID);
+
+-- 8. Unified Storage & Stock Operations column extensions (Phase 2)
+ALTER TABLE StorageLocationM ADD COLUMN AllowedProductTypeId INTEGER REFERENCES ProductTypeM(Id);
+CREATE INDEX IF NOT EXISTS idx_storage_location_type_branch
+  ON StorageLocationM (BranchId, AllowedProductTypeId);
+
+ALTER TABLE StockTransfer ADD COLUMN ProductTypeId INTEGER REFERENCES ProductTypeM(Id);
+ALTER TABLE StockTransferLine ADD COLUMN ProductId INTEGER REFERENCES ProductM(Id);
+ALTER TABLE StockTransferLine ADD COLUMN SourceProductStorageId INTEGER REFERENCES ProductStorage(Id);
+ALTER TABLE StockTransferLine ADD COLUMN SourceProductBatchId INTEGER REFERENCES ProductStorageBatch(Id);
+ALTER TABLE StockTransferLine ADD COLUMN DestinationProductStorageId INTEGER REFERENCES ProductStorage(Id);
+ALTER TABLE StockTransferLine ADD COLUMN DestinationProductBatchId INTEGER REFERENCES ProductStorageBatch(Id);
+ALTER TABLE StockTransferLine ADD COLUMN DotOrSerial TEXT;
+
+ALTER TABLE StockAdjustment ADD COLUMN ProductTypeId INTEGER REFERENCES ProductTypeM(Id);
+ALTER TABLE StockAdjustmentLine ADD COLUMN ProductId INTEGER REFERENCES ProductM(Id);
+ALTER TABLE StockAdjustmentLine ADD COLUMN ProductStorageId INTEGER REFERENCES ProductStorage(Id);
+ALTER TABLE StockAdjustmentLine ADD COLUMN ProductBatchId INTEGER REFERENCES ProductStorageBatch(Id);
+ALTER TABLE StockAdjustmentLine ADD COLUMN DotOrSerial TEXT;
+
+ALTER TABLE QuarantineStock ADD COLUMN ProductId INTEGER REFERENCES ProductM(Id);
+ALTER TABLE QuarantineStock ADD COLUMN ProductStorageId INTEGER REFERENCES ProductStorage(Id);
+ALTER TABLE QuarantineStock ADD COLUMN ProductBatchId INTEGER REFERENCES ProductStorageBatch(Id);
+
+CREATE INDEX IF NOT EXISTS idx_stock_transfer_line_product ON StockTransferLine (ProductId);
+CREATE INDEX IF NOT EXISTS idx_stock_adjustment_line_product ON StockAdjustmentLine (ProductId);
+CREATE INDEX IF NOT EXISTS idx_quarantine_stock_product ON QuarantineStock (ProductId);

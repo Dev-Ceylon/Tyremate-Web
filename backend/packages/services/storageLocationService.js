@@ -80,7 +80,8 @@ const toStorageLocationPayload = (payload = {}) => {
     LocationName: normalizeRequiredText(payload.LocationName, "Location name"),
     BranchId: branchId,
     LocationTypeId: locationTypeId,
-    Capacity: normalizeInteger(payload.Capacity, "Capacity")
+    Capacity: normalizeInteger(payload.Capacity, "Capacity"),
+    AllowedProductTypeId: normalizeOptionalId(payload.AllowedProductTypeId, "Allowed product type"),
   }
 }
 
@@ -98,7 +99,7 @@ exports.getStorageLocations = () => {
   return storageLocationRepo.getAllStorageLocations()
 }
 
-exports.getStorageLocationsByBranchId = (branchId) => {
+exports.getStorageLocationsByBranchId = (branchId, productTypeId = null) => {
   const normalizedBranchId = normalizeOptionalId(branchId, "Branch")
 
   if (normalizedBranchId === null) {
@@ -111,7 +112,8 @@ exports.getStorageLocationsByBranchId = (branchId) => {
     throw new Error("Branch not found")
   }
 
-  return storageLocationRepo.getStorageLocationsByBranchId(normalizedBranchId)
+  const normalizedTypeId = normalizeOptionalId(productTypeId, "Product type")
+  return storageLocationRepo.getStorageLocationsByBranchId(normalizedBranchId, normalizedTypeId)
 }
 
 exports.getStorageLocationsByLocationTypeId = (locationTypeId) => {

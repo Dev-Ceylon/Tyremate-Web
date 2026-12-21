@@ -15,6 +15,7 @@ registerIpcHandler("stockAdjustment:getSummary", { permission: "inventory.view" 
 })
 
 registerServiceHandler("stockAdjustment:create", { permission: "inventory.manage" }, stockAdjustmentService, "createAdjustment")
+registerServiceHandler("stockAdjustment:createUnified", { permission: "inventory.manage" }, stockAdjustmentService, "createUnifiedAdjustment")
 registerServiceHandler("stockAdjustment:approve", { permission: "violations.approve" }, stockAdjustmentService, "approveAdjustment")
 registerServiceHandler("stockAdjustment:reject", { permission: "violations.approve" }, stockAdjustmentService, "rejectAdjustment")
 

@@ -24,3 +24,7 @@ exports.getStockSnapshotByTyreId = (tyreId) => {
 
   return stockSnapshot
 }
+
+exports.getUnifiedStockSnapshotsPaged = (options = {}) => {
+  return stockSnapshotRepo.getUnifiedStockSnapshotsPaged(options)
+}

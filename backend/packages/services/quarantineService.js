@@ -11,6 +11,7 @@ const soBatteryAllocationRepo = require("../repositories/soBatteryStorageAllocat
 const batteryStorageManagerRepo = require("../repositories/batteryStorageManagerRepository")
 const batteryStorageManagerBatchRepo = require("../repositories/batteryStorageManagerBatchRepository")
 const batteryStorageManagerService = require("./batteryStorageManagerService")
+const productStorageService = require("./productStorageService")
 const { getStorageSourceId } = require("../constants/storageSourceConstants")
 const {
   QUARANTINE_SOURCE_CODES,
@@ -39,6 +40,41 @@ const normalizeQty = (value, fieldName) => {
     throw new Error(`${fieldName} must be a valid positive integer`)
   }
   return parsed
+}
+
+exports.quarantineProductStock = (payload = {}, ctx = {}) => {
+  const productId = normalizeId(payload.productId ?? payload.ProductId, "ProductId")
+  const locationId = normalizeId(payload.locationId ?? payload.LocationId, "LocationId")
+  const qty = normalizeQty(payload.qty ?? payload.Qty ?? payload.quantity, "Qty")
+  const batchId = payload.batchId ?? payload.ProductBatchId ? Number(payload.batchId ?? payload.ProductBatchId) : null
+
+  const tx = db.transaction(() => {
+    const out = productStorageService.stockOut({
+      productId,
+      locationId,
+      quantity: qty,
+      batchId,
+    })
+    const statusHoldId = getQuarantineStatusIdByCode(QUARANTINE_STATUS_CODES.HOLD)
+    const sourceTypeId = getQuarantineSourceIdByCode(QUARANTINE_SOURCE_CODES.CUSTOMER_RETURN)
+    return quarantineRepo.createQuarantineStock({
+      SourceTypeId: payload.SourceTypeId || sourceTypeId,
+      SourceId: payload.SourceId || 0,
+      SourceLineId: payload.SourceLineId ?? null,
+      ProductId: productId,
+      ProductStorageId: out.storage.Id,
+      ProductBatchId: batchId ?? out.deductions[0]?.batchId ?? null,
+      SerialNo: payload.SerialNo ?? null,
+      Qty: qty,
+      UnitCost: Number(payload.UnitCost ?? 0),
+      UnitPrice: Number(payload.UnitPrice ?? 0),
+      StatusId: statusHoldId,
+      Reason: payload.Reason ?? "Quarantined",
+      ReceivedBy: ctx?.user?.username || ctx?.changedBy || null,
+      Notes: payload.Notes ?? null,
+    })
+  })
+  return tx()
 }
 
 exports.receiveToQuarantine = (payload = {}, ctx = {}) => {

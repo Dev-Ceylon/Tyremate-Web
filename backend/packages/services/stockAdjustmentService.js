@@ -9,6 +9,9 @@ const batteryStorageManagerRepo = require("../repositories/batteryStorageManager
 const batteryStorageManagerBatchRepo = require("../repositories/batteryStorageManagerBatchRepository")
 const tyreRepo = require("../repositories/tyreRepository")
 const batteryRepo = require("../repositories/batteryRepository")
+const productRepo = require("../repositories/productRepository")
+const productStorageRepo = require("../repositories/productStorageRepository")
+const productStorageService = require("./productStorageService")
 const { getStorageSourceId } = require("../constants/storageSourceConstants")
 const {
   STOCK_ADJUSTMENT_CATEGORIES,
@@ -319,6 +322,43 @@ const applyAdjustmentLinesInTx = (adjustment, actor) => {
   for (const line of adjustment.Lines) {
     const delta = Number(line.AdjustmentQty)
 
+    if (line.ProductId) {
+      const existingStorage = productStorageRepo.getByProductAndLocation(line.ProductId, adjustment.LocationID)
+      const liveBefore = Number(existingStorage?.Quantity || 0)
+      if (delta > 0) {
+        const res = productStorageService.stockIn({
+          productId: line.ProductId,
+          locationId: adjustment.LocationID,
+          quantity: delta,
+          batchCode: line.BatchCode ?? null,
+          dotOrSerial: line.DotOrSerial ?? line.DOT ?? null,
+          manufactureDate: line.MfgDate ?? null,
+          expiryDate: line.ExpiryDate ?? null,
+          unitCost: line.UnitCost ?? 0,
+        })
+        adjRepo.updateAdjustmentLineApplied(line.ID, {
+          productStorageId: res.storage.Id,
+          productBatchId: res.batch ? res.batch.Id : null,
+          systemQtyBefore: liveBefore,
+          systemQtyAfter: res.storage.Quantity,
+        })
+      } else {
+        const res = productStorageService.stockOut({
+          productId: line.ProductId,
+          locationId: adjustment.LocationID,
+          quantity: Math.abs(delta),
+          batchId: line.ProductBatchId ?? null,
+        })
+        adjRepo.updateAdjustmentLineApplied(line.ID, {
+          productStorageId: res.storage.Id,
+          productBatchId: line.ProductBatchId ?? null,
+          systemQtyBefore: liveBefore,
+          systemQtyAfter: res.storage.Quantity,
+        })
+      }
+      continue
+    }
+
     if (adjustment.Category === STOCK_ADJUSTMENT_CATEGORIES.BATTERY) {
       if (line.StorageManagerID) {
         const sm = batteryStorageManagerRepo.getBatteryStorageManagerById(line.StorageManagerID)
@@ -482,6 +522,101 @@ exports.getAdjustmentSummary = (filters = {}) => {
  * Creates a new Stock Adjustment entry in PENDING status (or APPROVED immediately when
  * `autoApprove: true` is passed by an authorized Manager/Admin/Super Admin).
  */
+exports.createUnifiedAdjustment = (payload = {}, ctx) => {
+  const reasonCode = String(payload.ReasonCode || "").trim().toUpperCase()
+  if (!isValidAdjustmentReason(reasonCode)) {
+    throw new Error("A valid adjustment reason code is required")
+  }
+  const notes = normalizeOptionalText(payload.Notes)
+  if (!notes || notes.length < 3) {
+    throw new Error("Adjustment notes / explanation (at least 3 characters) is required")
+  }
+  const autoApprove = payload.autoApprove === true
+  if (autoApprove && !canApproveAdjustment(ctx)) {
+    throw new Error("You do not have permission to auto-approve stock adjustments (violations.approve)")
+  }
+  const locationId = normalizePositiveInt(payload.LocationID, "LocationID")
+  const loc = storageLocationRepo.getStorageLocationById(locationId)
+  if (!loc) throw new Error("Storage location not found")
+
+  const rawLines = Array.isArray(payload.Lines) ? payload.Lines : []
+  if (rawLines.length === 0) throw new Error("At least one adjustment line is required")
+
+  const productIds = rawLines.map((l) => Number(l.ProductId)).filter((id) => Number.isInteger(id) && id > 0)
+  const products = productRepo.getByIds(productIds)
+  const productMap = new Map(products.map((p) => [p.Id, p]))
+
+  const adjustmentDate = normalizeDate(payload.AdjustmentDate, localToday())
+  const year = Number(adjustmentDate.slice(0, 4)) || new Date().getFullYear()
+  const actor = actorLabel(ctx)
+
+  const tx = db.transaction(() => {
+    const resolvedLines = rawLines.map((line, index) => {
+      const productId = normalizePositiveInt(line.ProductId, `Line ${index + 1} ProductId`)
+      const product = productMap.get(productId)
+      if (!product) throw new Error(`Line ${index + 1}: Product #${productId} not found`)
+      const adjustmentQty = normalizeSignedNonZeroInt(line.AdjustmentQty, `Line ${index + 1} AdjustmentQty`)
+      const existingStorage = productStorageRepo.getByProductAndLocation(productId, loc.Id)
+      const beforeQty = Number(existingStorage?.Quantity || 0)
+      if (beforeQty + adjustmentQty < 0) {
+        throw new Error(`Line ${index + 1}: Cannot reduce stock below 0 (on hand: ${beforeQty}, delta: ${adjustmentQty})`)
+      }
+      const unitCost = round2(line.UnitCost ?? product.CostPrice ?? 0)
+      return {
+        ProductId: productId,
+        ProductStorageId: existingStorage?.Id ?? null,
+        ProductBatchId: line.ProductBatchId ? Number(line.ProductBatchId) : null,
+        DotOrSerial: normalizeOptionalText(line.DotOrSerial),
+        BatchCode: normalizeOptionalText(line.BatchCode),
+        MfgDate: normalizeOptionalText(line.MfgDate),
+        ExpiryDate: normalizeOptionalText(line.ExpiryDate),
+        SystemQtyBefore: beforeQty,
+        AdjustmentQty: adjustmentQty,
+        SystemQtyAfter: beforeQty + adjustmentQty,
+        UnitCost: unitCost,
+        LineValueImpact: round2(adjustmentQty * unitCost),
+        LineNote: normalizeOptionalText(line.LineNote),
+      }
+    })
+
+    const totalValueImpact = round2(resolvedLines.reduce((sum, l) => sum + Number(l.LineValueImpact || 0), 0))
+    const adjustmentNo = counterRepo.nextDocumentNumber(STOCK_ADJUSTMENT_DOC_PREFIX, year)
+    const adjustmentId = adjRepo.createAdjustment({
+      AdjustmentNo: adjustmentNo,
+      Category: STOCK_ADJUSTMENT_CATEGORIES.TYRE,
+      ProductTypeId: payload.ProductTypeId ? Number(payload.ProductTypeId) : null,
+      BranchID: loc.BranchId,
+      LocationID: loc.Id,
+      ReasonCode: reasonCode,
+      Status: STOCK_ADJUSTMENT_STATUSES.PENDING,
+      AdjustmentDate: adjustmentDate,
+      ReferenceNo: normalizeOptionalText(payload.ReferenceNo),
+      Notes: notes,
+      TotalValueImpact: totalValueImpact,
+      RequestedBy: actor,
+    })
+
+    for (const line of resolvedLines) {
+      adjRepo.createAdjustmentLine({ AdjustmentID: adjustmentId, ...line })
+    }
+
+    if (autoApprove) {
+      const created = adjRepo.getAdjustmentById(adjustmentId)
+      applyAdjustmentLinesInTx(created, actor)
+      adjRepo.markAdjustmentApproved(adjustmentId, {
+        approvedBy: actor,
+        approvedAt: localNowIso(),
+        reviewNote: "Auto-approved on creation",
+      })
+    }
+
+    return adjustmentId
+  })
+
+  const id = tx()
+  return adjRepo.getAdjustmentById(id)
+}
+
 exports.createAdjustment = (payload = {}, ctx) => {
   const category = String(payload.Category || STOCK_ADJUSTMENT_CATEGORIES.TYRE).toLowerCase()
   if (!isValidAdjustmentCategory(category)) {

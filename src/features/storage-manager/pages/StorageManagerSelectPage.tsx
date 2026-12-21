@@ -15,6 +15,18 @@ export default function StorageManagerSelectPage() {
 
       <section className="module-grid">
         <article className="info-panel panel panel-strong module-card">
+          <p className="section-label">Unified Inventory</p>
+          <h2>Unified Product Stock</h2>
+          <p>
+            Manage stock, batches, expiry, and recharge tracking across all
+            product types and storage locations.
+          </p>
+          <Link className="text-link" to="/storage-manager/products">
+            Go to unified product stock
+          </Link>
+        </article>
+
+        <article className="info-panel panel panel-strong module-card">
           <p className="section-label">Inventory</p>
           <h2>Tyre Stock</h2>
           <p>

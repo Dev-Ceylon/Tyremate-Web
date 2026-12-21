@@ -5,12 +5,18 @@ import type {
   ProductPayload,
   ProductRecord,
   ProductSearchOptions,
+  ProductStockSummary,
+  ProductStorageBatchPagedResult,
+  ProductStorageBatchRecord,
+  ProductStoragePagedResult,
+  ProductStorageRecord,
   ProductSupplierPagedResult,
   ProductSupplierRecord,
   ProductSupplierUpsertPayload,
   ProductTypePagedResult,
   ProductTypePayload,
   ProductTypeRecord,
+  UnifiedStockSnapshotPagedResult,
 } from "../features/products/models/productTypes"
 import type {
   ActiveTargetsMap,
@@ -473,7 +479,7 @@ declare global {
       storageLocations: {
         suggest: (field: string, query: string) => Promise<string[]>
         getStorageLocations: () => Promise<StorageLocationRecord[]>
-        getStorageLocationsByBranch: (branchId: number) => Promise<StorageLocationRecord[]>
+        getStorageLocationsByBranch: (branchId: number, productTypeId?: number | null) => Promise<StorageLocationRecord[]>
         getStorageLocationsByLocationType: (locationTypeId: number) => Promise<StorageLocationRecord[]>
         getStorageLocationById: (id: number) => Promise<StorageLocationRecord>
         createStorageLocation: (data: StorageLocationPayload) => Promise<StorageLocationRecord>
@@ -570,7 +576,7 @@ declare global {
         getBatchesByBatteryId: (batteryId: number) => Promise<BatteryStorageManagerBatchRecord[]>
         getBatchesByStorageManagerId: (id: number) => Promise<BatteryStorageManagerBatchRecord[]>
         getBatchesByLocation: (locationId: number) => Promise<BatteryStorageManagerLocationBatchRecord[]>
-        getStorageLocationsByBranch: (branchId: number) => Promise<StorageLocationRecord[]>
+        getStorageLocationsByBranch: (branchId: number, productTypeId?: number | null) => Promise<StorageLocationRecord[]>
         getStorageLocationById: (id: number) => Promise<StorageLocationRecord>
         createBatteryStorageManager: (data: BatteryStorageManagerPayload) => Promise<BatteryStorageManagerRecord>
         updateBatteryStorageManager: (id: number, data: BatteryStorageManagerPayload) => Promise<BatteryStorageManagerRecord>
@@ -610,6 +616,49 @@ declare global {
       stockSnapshots: {
         getStockSnapshots: () => Promise<StockSnapshotRecord[]>
         getStockSnapshotByTyreId: (tyreId: number) => Promise<StockSnapshotRecord>
+        getUnifiedPaged: (options?: {
+          page?: number
+          limit?: number
+          productTypeId?: number | null
+          branchId?: number | null
+          search?: string
+          lowStockOnly?: boolean
+        }) => Promise<UnifiedStockSnapshotPagedResult>
+      }
+
+      productStorage: {
+        getPaged: (options?: {
+          page?: number
+          limit?: number
+          branchId?: number | null
+          locationId?: number | null
+          productTypeId?: number | null
+          search?: string
+          lowStockOnly?: boolean
+        }) => Promise<ProductStoragePagedResult>
+        getByProductIds: (productIds: number[]) => Promise<ProductStockSummary[]>
+        listBatches: (storageId: number, options?: { includeEmpty?: boolean; page?: number; limit?: number }) => Promise<ProductStorageBatchPagedResult>
+        stockIn: (payload: {
+          productId: number
+          locationId: number
+          quantity: number
+          batchCode?: string | null
+          dotOrSerial?: string | null
+          manufactureDate?: string | null
+          expiryDate?: string | null
+          lastRechargedDate?: string | null
+          unitCost?: number
+        }) => Promise<{ storage: ProductStorageRecord; batch: ProductStorageBatchRecord | null }>
+        stockOut: (payload: {
+          productId: number
+          locationId: number
+          quantity: number
+          batchId?: number | null
+          strategy?: "FEFO" | "FIFO"
+        }) => Promise<{ storage: ProductStorageRecord; deductions: any[] }>
+        reserve: (payload: { productId: number; locationId: number; quantity: number }) => Promise<ProductStorageRecord>
+        releaseReservation: (payload: { productId: number; locationId: number; quantity: number }) => Promise<ProductStorageRecord>
+        updateRechargeDate: (payload: { batchId: number; lastRechargedDate: string }) => Promise<ProductStorageBatchRecord>
       }
 
       tyres: {
@@ -1019,6 +1068,7 @@ declare global {
           locationId: number
         }) => Promise<TransferableLotOption[]>
         create: (payload: CreateStockTransferPayload) => Promise<StockTransferRecord>
+        createUnified: (payload: any) => Promise<StockTransferRecord>
         dispatch: (id: number, payload?: DispatchStockTransferPayload) => Promise<StockTransferRecord>
         receive: (id: number, payload?: ReceiveStockTransferPayload) => Promise<StockTransferRecord>
         cancel: (id: number, payload?: CancelStockTransferPayload) => Promise<StockTransferRecord>
@@ -1031,6 +1081,7 @@ declare global {
         getById: (id: number) => Promise<StockAdjustmentRecord>
         getSummary: (filters?: StockAdjustmentFilters) => Promise<StockAdjustmentSummary>
         create: (payload: CreateStockAdjustmentPayload) => Promise<StockAdjustmentRecord>
+        createUnified: (payload: any) => Promise<StockAdjustmentRecord>
         approve: (id: number, payload?: ReviewStockAdjustmentPayload) => Promise<StockAdjustmentRecord>
         reject: (id: number, payload: ReviewStockAdjustmentPayload) => Promise<StockAdjustmentRecord>
         exportCsv: (filters?: StockAdjustmentFilters) => Promise<ReportExportResult>

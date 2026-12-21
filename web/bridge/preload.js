@@ -241,7 +241,7 @@ const api = {
   storageLocations: {
     suggest: (field, query) => ipcRenderer.invoke("storageLocations:suggest", field, query),
     getStorageLocations: () => ipcRenderer.invoke("storageLocations:getAll"),
-    getStorageLocationsByBranch: (branchId) => ipcRenderer.invoke("storageLocations:getByBranch", branchId),
+    getStorageLocationsByBranch: (branchId, productTypeId) => ipcRenderer.invoke("storageLocations:getByBranch", branchId, productTypeId),
     getStorageLocationsByLocationType: (locationTypeId) => ipcRenderer.invoke("storageLocations:getByLocationType", locationTypeId),
     getStorageLocationById: (id) => ipcRenderer.invoke("storageLocations:getById", id),
     createStorageLocation: (data) => ipcRenderer.invoke("storageLocations:create", data),
@@ -323,7 +323,18 @@ const api = {
 
   stockSnapshots: {
     getStockSnapshots: () => ipcRenderer.invoke("stockSnapshots:getAll"),
-    getStockSnapshotByTyreId: (tyreId) => ipcRenderer.invoke("stockSnapshots:getByTyreId", tyreId)
+    getStockSnapshotByTyreId: (tyreId) => ipcRenderer.invoke("stockSnapshots:getByTyreId", tyreId),
+    getUnifiedPaged: (options) => ipcRenderer.invoke("stockSnapshots:getUnifiedPaged", options),
+  },
+  productStorage: {
+    getPaged: (options) => ipcRenderer.invoke("productStorage:getPaged", options),
+    getByProductIds: (productIds) => ipcRenderer.invoke("productStorage:getByProductIds", productIds),
+    listBatches: (storageId, options) => ipcRenderer.invoke("productStorage:listBatches", storageId, options),
+    stockIn: (payload) => ipcRenderer.invoke("productStorage:stockIn", payload),
+    stockOut: (payload) => ipcRenderer.invoke("productStorage:stockOut", payload),
+    reserve: (payload) => ipcRenderer.invoke("productStorage:reserve", payload),
+    releaseReservation: (payload) => ipcRenderer.invoke("productStorage:releaseReservation", payload),
+    updateRechargeDate: (payload) => ipcRenderer.invoke("productStorage:updateRechargeDate", payload),
   },
 
   tyres: {
@@ -856,6 +867,7 @@ const api = {
     getSummary: (filters) => ipcRenderer.invoke("stockTransfer:getSummary", filters),
     getAvailableLots: (params) => ipcRenderer.invoke("stockTransfer:getAvailableLots", params),
     create: (payload) => ipcRenderer.invoke("stockTransfer:create", payload),
+    createUnified: (payload) => ipcRenderer.invoke("stockTransfer:createUnified", payload),
     dispatch: (id, payload) => ipcRenderer.invoke("stockTransfer:dispatch", id, payload),
     receive: (id, payload) => ipcRenderer.invoke("stockTransfer:receive", id, payload),
     cancel: (id, payload) => ipcRenderer.invoke("stockTransfer:cancel", id, payload),
@@ -868,6 +880,7 @@ const api = {
     getById: (id) => ipcRenderer.invoke("stockAdjustment:getById", id),
     getSummary: (filters) => ipcRenderer.invoke("stockAdjustment:getSummary", filters),
     create: (payload) => ipcRenderer.invoke("stockAdjustment:create", payload),
+    createUnified: (payload) => ipcRenderer.invoke("stockAdjustment:createUnified", payload),
     approve: (id, payload) => ipcRenderer.invoke("stockAdjustment:approve", id, payload),
     reject: (id, payload) => ipcRenderer.invoke("stockAdjustment:reject", id, payload),
     exportCsv: (filters) => ipcRenderer.invoke("stockAdjustment:exportCsv", filters),

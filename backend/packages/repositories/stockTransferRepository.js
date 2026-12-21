@@ -5,25 +5,40 @@ const TRANSFER_HEADER_SELECT = `
     st.ID,
     st.TransferNo,
     st.Category,
+    st.ProductTypeId,
+    pt.Code AS ProductTypeCode,
+    pt.Name AS ProductTypeName,
     st.FromBranchID,
     fb.BranchName AS FromBranchName,
     st.ToBranchID,
     tb.BranchName AS ToBranchName,
     st.FromLocationID,
     CASE
+      WHEN st.ProductTypeId IS NOT NULL OR EXISTS (
+        SELECT 1 FROM StockTransferLine stlp WHERE stlp.TransferID = st.ID AND stlp.ProductId IS NOT NULL
+      ) THEN fsl.LocationName
       WHEN st.Category = 'battery' THEN fbl.LocationName
       ELSE fsl.LocationName
     END AS FromLocationName,
     CASE
+      WHEN st.ProductTypeId IS NOT NULL OR EXISTS (
+        SELECT 1 FROM StockTransferLine stlp WHERE stlp.TransferID = st.ID AND stlp.ProductId IS NOT NULL
+      ) THEN fsl.LocationCode
       WHEN st.Category = 'battery' THEN fbl.LocationCode
       ELSE fsl.LocationCode
     END AS FromLocationCode,
     st.ToLocationID,
     CASE
+      WHEN st.ProductTypeId IS NOT NULL OR EXISTS (
+        SELECT 1 FROM StockTransferLine stlp WHERE stlp.TransferID = st.ID AND stlp.ProductId IS NOT NULL
+      ) THEN tsl.LocationName
       WHEN st.Category = 'battery' THEN tbl.LocationName
       ELSE tsl.LocationName
     END AS ToLocationName,
     CASE
+      WHEN st.ProductTypeId IS NOT NULL OR EXISTS (
+        SELECT 1 FROM StockTransferLine stlp WHERE stlp.TransferID = st.ID AND stlp.ProductId IS NOT NULL
+      ) THEN tsl.LocationCode
       WHEN st.Category = 'battery' THEN tbl.LocationCode
       ELSE tsl.LocationCode
     END AS ToLocationCode,
@@ -50,10 +65,11 @@ const TRANSFER_HEADER_SELECT = `
   FROM StockTransfer st
   INNER JOIN BranchM fb ON fb.Id = st.FromBranchID
   INNER JOIN BranchM tb ON tb.Id = st.ToBranchID
-  LEFT JOIN StorageLocationM fsl ON st.Category = 'tyre' AND fsl.Id = st.FromLocationID
-  LEFT JOIN StorageLocationM tsl ON st.Category = 'tyre' AND tsl.Id = st.ToLocationID
-  LEFT JOIN BatteryLocationM fbl ON st.Category = 'battery' AND fbl.Id = st.FromLocationID
-  LEFT JOIN BatteryLocationM tbl ON st.Category = 'battery' AND tbl.Id = st.ToLocationID
+  LEFT JOIN ProductTypeM pt ON pt.Id = st.ProductTypeId
+  LEFT JOIN StorageLocationM fsl ON (st.Category = 'tyre' OR st.ProductTypeId IS NOT NULL) AND fsl.Id = st.FromLocationID
+  LEFT JOIN StorageLocationM tsl ON (st.Category = 'tyre' OR st.ProductTypeId IS NOT NULL) AND tsl.Id = st.ToLocationID
+  LEFT JOIN BatteryLocationM fbl ON st.Category = 'battery' AND st.ProductTypeId IS NULL AND fbl.Id = st.FromLocationID
+  LEFT JOIN BatteryLocationM tbl ON st.Category = 'battery' AND st.ProductTypeId IS NULL AND tbl.Id = st.ToLocationID
 `
 
 exports.createTransfer = (data) => {
@@ -62,6 +78,7 @@ exports.createTransfer = (data) => {
       INSERT INTO StockTransfer (
         TransferNo,
         Category,
+        ProductTypeId,
         FromBranchID,
         ToBranchID,
         FromLocationID,
@@ -73,11 +90,12 @@ exports.createTransfer = (data) => {
         Notes,
         CreatedBy
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `)
     .run(
       data.TransferNo,
       data.Category,
+      data.ProductTypeId ?? null,
       data.FromBranchID,
       data.ToBranchID,
       data.FromLocationID,
@@ -100,9 +118,13 @@ exports.createTransferLine = (line) => {
         TransferID,
         TyreID,
         BatteryID,
+        ProductId,
         SourceStorageManagerID,
+        SourceProductStorageId,
         SourceBatchID,
+        SourceProductBatchId,
         DOT,
+        DotOrSerial,
         BatchCode,
         MfgDate,
         ExpiryDate,
@@ -113,17 +135,23 @@ exports.createTransferLine = (line) => {
         UnitCost,
         VarianceReason,
         DestinationStorageManagerID,
-        DestinationBatchID
+        DestinationProductStorageId,
+        DestinationBatchID,
+        DestinationProductBatchId
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `)
     .run(
       line.TransferID,
       line.TyreID ?? null,
       line.BatteryID ?? null,
+      line.ProductId ?? null,
       line.SourceStorageManagerID ?? null,
+      line.SourceProductStorageId ?? null,
       line.SourceBatchID ?? null,
+      line.SourceProductBatchId ?? null,
       line.DOT ?? null,
+      line.DotOrSerial ?? null,
       line.BatchCode ?? null,
       line.MfgDate ?? null,
       line.ExpiryDate ?? null,
@@ -134,7 +162,9 @@ exports.createTransferLine = (line) => {
       line.UnitCost ?? 0,
       line.VarianceReason ?? null,
       line.DestinationStorageManagerID ?? null,
+      line.DestinationProductStorageId ?? null,
       line.DestinationBatchID ?? null,
+      line.DestinationProductBatchId ?? null,
     )
 
   return Number(result.lastInsertRowid)
@@ -148,9 +178,13 @@ exports.getTransferLinesByTransferId = (transferId) => {
         stl.TransferID,
         stl.TyreID,
         stl.BatteryID,
+        stl.ProductId,
         stl.SourceStorageManagerID,
+        stl.SourceProductStorageId,
         stl.SourceBatchID,
+        stl.SourceProductBatchId,
         stl.DOT,
+        stl.DotOrSerial,
         stl.BatchCode,
         stl.MfgDate,
         stl.ExpiryDate,
@@ -161,8 +195,14 @@ exports.getTransferLinesByTransferId = (transferId) => {
         stl.UnitCost,
         stl.VarianceReason,
         stl.DestinationStorageManagerID,
+        stl.DestinationProductStorageId,
         stl.DestinationBatchID,
+        stl.DestinationProductBatchId,
         stl.CreatedAt,
+        p.Code AS ProductCode,
+        p.Name AS ProductName,
+        p.Brand AS ProductBrand,
+        p.Model AS ProductModel,
         t.Brand AS TyreBrand,
         t.Size AS TyreSize,
         t.Pattern AS TyrePattern,
@@ -171,6 +211,7 @@ exports.getTransferLinesByTransferId = (transferId) => {
         b.Capacity AS BatteryCapacity,
         b.Voltage AS BatteryVoltage
       FROM StockTransferLine stl
+      LEFT JOIN ProductM p ON p.Id = stl.ProductId
       LEFT JOIN TyreM t ON t.Id = stl.TyreID
       LEFT JOIN BatteryM b ON b.Id = stl.BatteryID
       WHERE stl.TransferID = ?
@@ -195,6 +236,10 @@ exports.getTransfers = (filters = {}) => {
   const conditions = []
   const params = []
 
+  if (filters.productTypeId) {
+    conditions.push("st.ProductTypeId = ?")
+    params.push(Number(filters.productTypeId))
+  }
   if (filters.category && filters.category !== "all") {
     conditions.push("st.Category = ?")
     params.push(filters.category)
@@ -277,22 +322,28 @@ exports.updateTransferLineReceived = (lineId, {
   varianceQty,
   varianceReason,
   destinationStorageManagerId,
+  destinationProductStorageId,
   destinationBatchId,
+  destinationProductBatchId,
 }) => {
   db.prepare(`
     UPDATE StockTransferLine
     SET ReceivedQty = ?,
         VarianceQty = ?,
         VarianceReason = ?,
-        DestinationStorageManagerID = ?,
-        DestinationBatchID = ?
+        DestinationStorageManagerID = COALESCE(?, DestinationStorageManagerID),
+        DestinationProductStorageId = COALESCE(?, DestinationProductStorageId),
+        DestinationBatchID = COALESCE(?, DestinationBatchID),
+        DestinationProductBatchId = COALESCE(?, DestinationProductBatchId)
     WHERE ID = ?
   `).run(
     receivedQty,
     varianceQty,
     varianceReason ?? null,
     destinationStorageManagerId ?? null,
+    destinationProductStorageId ?? null,
     destinationBatchId ?? null,
+    destinationProductBatchId ?? null,
     lineId,
   )
 }
@@ -312,6 +363,10 @@ exports.getTransferSummary = (filters = {}) => {
   const conditions = []
   const params = []
 
+  if (filters.productTypeId) {
+    conditions.push("st.ProductTypeId = ?")
+    params.push(Number(filters.productTypeId))
+  }
   if (filters.category && filters.category !== "all") {
     conditions.push("st.Category = ?")
     params.push(filters.category)
