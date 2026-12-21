@@ -98,6 +98,52 @@ export type SoBatteryRecord = {
   reTurnCompleted?: number
 }
 
+export type SOItemPayload = {
+  ProductId: number
+  Quantity: number
+  UnitPrice?: number
+  DiscountPercent?: number
+  Notes?: string | null
+}
+
+export type SOItemAllocationRecord = {
+  Id: number
+  SOItemId: number
+  ProductStorageId: number
+  BatchId?: number | null
+  AllocatedQty: number
+  DeliveredQty: number
+  RemainingAllocatedQty: number
+  LocationId: number
+  LocationCode?: string
+  LocationName?: string
+  BatchCode?: string | null
+  DotOrSerial?: string | null
+}
+
+export type SOItemRecord = {
+  Id: number
+  SOId: number
+  ProductId: number
+  ProductTypeId: number
+  ProductCode?: string
+  ProductName?: string
+  ProductBrand?: string | null
+  ProductModel?: string | null
+  ProductUnit?: string
+  ProductTypeCode?: string
+  ProductTypeName?: string
+  Quantity: number
+  DeliveredQuantity: number
+  RemainingQuantity: number
+  UnitPrice: number
+  DiscountPercent: number
+  LineTotal: number
+  FulfillmentSource: "STOCK" | "PO" | "MIXED"
+  Notes?: string | null
+  Allocations?: SOItemAllocationRecord[]
+}
+
 export type SoDetailedRecord = SoRecord & {
   Category?: SOCategory
   Customer?: SoCustomerSummary
@@ -108,6 +154,7 @@ export type SoDetailedRecord = SoRecord & {
   RemainingAmount?: number
   Tyres?: SoTyreRecord[]
   Batteries?: SoBatteryRecord[]
+  items?: SOItemRecord[]
   PO?: PoDetailedRecord | null
   Returns?: SoReturnTyresRecord[]
   SalesReturns?: Array<{ SalesReturnID: number; ReturnNo: string; StatusCode?: string; StatusName?: string; ReturnTypeName?: string; RequestedDate?: string; TotalQty?: number; RefundedAmount?: number }>
@@ -120,10 +167,12 @@ export type SoCategoryCounts = {
   all: number
   tyre: number
   battery: number
+  unified?: number
 }
 
 export type SoPagedParams = {
   category?: "all" | SOCategory
+  productTypeId?: number | null
   page?: number
   limit?: number
   sortBy?: string
@@ -353,7 +402,8 @@ export type CreateSalesOrderPayload = {
   Payment?: SalesOrderPaymentInput
   UpfrontPaymentAmount?: number
   CreditOverride?: CreditOverridePayload | null
-  Lines: SalesOrderLineInput[]
+  Lines?: SalesOrderLineInput[]
+  items?: SOItemPayload[]
 }
 
 export type CreateSalesOrderWithAutoPOResult = {

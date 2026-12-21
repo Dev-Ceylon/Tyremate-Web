@@ -14,12 +14,16 @@ exports.getAllSOs = (category) => {
       COALESCE(c.Name, swc.CustomerName) AS CustomerName,
       c.CustomerCode,
       CASE
+        WHEN COALESCE(s.Category, 'tyre') = 'unified' THEN
+          COALESCE((SELECT SUM(si.LineTotal) FROM SOItems si WHERE si.SOId = s.SoID), 0)
         WHEN COALESCE(s.Category, 'tyre') = 'battery' THEN
           COALESCE((SELECT SUM(sb.Price * sb.Qty * (1 - COALESCE(sb.Discount, 0) / 100.0)) FROM SoBatteries sb WHERE sb.SoID = s.SoID), 0)
         ELSE
           COALESCE((SELECT SUM(st.Price * st.Qty * (1 - COALESCE(st.Discount, 0) / 100.0)) FROM SoTyres st WHERE st.SoID = s.SoID), 0)
       END AS TotalSale,
       CASE
+        WHEN COALESCE(s.Category, 'tyre') = 'unified' THEN
+          COALESCE((SELECT SUM(si.UnitPrice * si.Quantity * (COALESCE(si.DiscountPercent, 0) / 100.0)) FROM SOItems si WHERE si.SOId = s.SoID), 0)
         WHEN COALESCE(s.Category, 'tyre') = 'battery' THEN
           COALESCE((SELECT SUM(sb.Price * sb.Qty * (COALESCE(sb.Discount, 0) / 100.0)) FROM SoBatteries sb WHERE sb.SoID = s.SoID), 0)
         ELSE
@@ -49,12 +53,17 @@ const SO_PAGED_SORT_COLUMNS = {
 
 exports.getSOsPaged = ({
   category = "all",
+  productTypeId = null,
   page = 1,
   limit = 25,
   sortBy = "SoID",
   sortOrder = "DESC",
 } = {}) => {
-  const safeCategory = ["all", "tyre", "battery"].includes(category) ? category : "all"
+  const safeCategory = ["all", "tyre", "battery", "unified"].includes(category) ? category : "all"
+  const safeProductTypeId =
+    productTypeId !== null && productTypeId !== undefined && productTypeId !== "" && Number.isInteger(Number(productTypeId))
+      ? Number(productTypeId)
+      : null
   const safeLimit = Math.max(1, Math.min(Number(limit) || 25, 500))
   const safePage = Math.max(1, Math.floor(Number(page) || 1))
   const safeOffset = (safePage - 1) * safeLimit
@@ -69,8 +78,17 @@ exports.getSOsPaged = ({
     LEFT JOIN CustomerM c ON c.CustomerID = sc.CustomerID
     LEFT JOIN SoWalkinCustomer swc ON swc.SoID = s.SoID
   `
-  const whereClause = safeCategory !== "all" ? "WHERE COALESCE(s.Category, 'tyre') = ?" : ""
-  const filterParams = safeCategory !== "all" ? [safeCategory] : []
+  const whereParts = []
+  const filterParams = []
+  if (safeCategory !== "all") {
+    whereParts.push("COALESCE(s.Category, 'tyre') = ?")
+    filterParams.push(safeCategory)
+  }
+  if (safeProductTypeId !== null) {
+    whereParts.push("EXISTS (SELECT 1 FROM SOItems si WHERE si.SOId = s.SoID AND si.ProductTypeId = ?)")
+    filterParams.push(safeProductTypeId)
+  }
+  const whereClause = whereParts.length > 0 ? `WHERE ${whereParts.join(" AND ")}` : ""
   const orderBy =
     safeSortCol === "s.SoID"
       ? `ORDER BY s.SoID ${safeSortOrder}`
@@ -89,12 +107,16 @@ exports.getSOsPaged = ({
       COALESCE(c.Name, swc.CustomerName) AS CustomerName,
       c.CustomerCode,
       CASE
+        WHEN COALESCE(s.Category, 'tyre') = 'unified' THEN
+          COALESCE((SELECT SUM(si.LineTotal) FROM SOItems si WHERE si.SOId = s.SoID), 0)
         WHEN COALESCE(s.Category, 'tyre') = 'battery' THEN
           COALESCE((SELECT SUM(sb.Price * sb.Qty * (1 - COALESCE(sb.Discount, 0) / 100.0)) FROM SoBatteries sb WHERE sb.SoID = s.SoID), 0)
         ELSE
           COALESCE((SELECT SUM(st.Price * st.Qty * (1 - COALESCE(st.Discount, 0) / 100.0)) FROM SoTyres st WHERE st.SoID = s.SoID), 0)
       END AS TotalSale,
       CASE
+        WHEN COALESCE(s.Category, 'tyre') = 'unified' THEN
+          COALESCE((SELECT SUM(si.UnitPrice * si.Quantity * (COALESCE(si.DiscountPercent, 0) / 100.0)) FROM SOItems si WHERE si.SOId = s.SoID), 0)
         WHEN COALESCE(s.Category, 'tyre') = 'battery' THEN
           COALESCE((SELECT SUM(sb.Price * sb.Qty * (COALESCE(sb.Discount, 0) / 100.0)) FROM SoBatteries sb WHERE sb.SoID = s.SoID), 0)
         ELSE
@@ -117,9 +139,10 @@ exports.getSOsPaged = ({
   const allCount = db.prepare(`SELECT COUNT(DISTINCT s.SoID) AS cnt ${joins}`).get()?.cnt ?? 0
   const tyreCount = countByCategory("tyre")
   const batteryCount = countByCategory("battery")
-  const categoryCounts = { all: allCount, tyre: tyreCount, battery: batteryCount }
+  const unifiedCount = countByCategory("unified")
+  const categoryCounts = { all: allCount, tyre: tyreCount, battery: batteryCount, unified: unifiedCount }
   const totalCount =
-    safeCategory === "all" ? allCount : safeCategory === "tyre" ? tyreCount : batteryCount
+    db.prepare(`SELECT COUNT(DISTINCT s.SoID) AS cnt ${joins} ${whereClause}`).get(...filterParams)?.cnt ?? 0
 
   return {
     items,
@@ -147,12 +170,16 @@ exports.getSOById = (soId) => {
         COALESCE(c.Name, swc.CustomerName) AS CustomerName,
         c.CustomerCode,
         CASE
+          WHEN COALESCE(s.Category, 'tyre') = 'unified' THEN
+            COALESCE((SELECT SUM(si.LineTotal) FROM SOItems si WHERE si.SOId = s.SoID), 0)
           WHEN COALESCE(s.Category, 'tyre') = 'battery' THEN
             COALESCE((SELECT SUM(sb.Price * sb.Qty * (1 - COALESCE(sb.Discount, 0) / 100.0)) FROM SoBatteries sb WHERE sb.SoID = s.SoID), 0)
           ELSE
             COALESCE((SELECT SUM(st.Price * st.Qty * (1 - COALESCE(st.Discount, 0) / 100.0)) FROM SoTyres st WHERE st.SoID = s.SoID), 0)
         END AS TotalSale,
         CASE
+          WHEN COALESCE(s.Category, 'tyre') = 'unified' THEN
+            COALESCE((SELECT SUM(si.UnitPrice * si.Quantity * (COALESCE(si.DiscountPercent, 0) / 100.0)) FROM SOItems si WHERE si.SOId = s.SoID), 0)
           WHEN COALESCE(s.Category, 'tyre') = 'battery' THEN
             COALESCE((SELECT SUM(sb.Price * sb.Qty * (COALESCE(sb.Discount, 0) / 100.0)) FROM SoBatteries sb WHERE sb.SoID = s.SoID), 0)
           ELSE

@@ -8,6 +8,9 @@ exports.createInvoiceLine = (line) => {
         LineType,
         TyreID,
         BatteryID,
+        SOItemId,
+        ProductId,
+        ProductCode,
         SerialNo,
         Description,
         Size,
@@ -21,13 +24,16 @@ exports.createInvoiceLine = (line) => {
         Discount,
         LineTotal
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `)
     .run(
       line.InvoiceID,
       line.LineType,
       line.TyreID ?? null,
       line.BatteryID ?? null,
+      line.SOItemId ?? null,
+      line.ProductId ?? null,
+      line.ProductCode ?? null,
       line.SerialNo ?? null,
       line.Description ?? null,
       line.Size ?? null,
@@ -54,6 +60,9 @@ exports.getInvoiceLinesByInvoiceId = (invoiceId) => {
         LineType,
         TyreID,
         BatteryID,
+        SOItemId,
+        ProductId,
+        ProductCode,
         SerialNo,
         Description,
         Size,

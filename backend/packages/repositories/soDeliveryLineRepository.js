@@ -15,10 +15,15 @@ exports.createDeliveryLine = (line) => {
         SoBatteryStorageAllocationID,
         BatteryStorageManagerID,
         BatteryStorageManagerBatchID,
+        SOItemId,
+        ProductId,
+        SOItemStorageAllocationId,
+        ProductStorageId,
+        ProductBatchId,
         Qty,
         Amount
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `)
     .run(
       line.SODeliveryID,
@@ -32,6 +37,11 @@ exports.createDeliveryLine = (line) => {
       line.SoBatteryStorageAllocationID ?? null,
       line.BatteryStorageManagerID ?? null,
       line.BatteryStorageManagerBatchID ?? null,
+      line.SOItemId ?? null,
+      line.ProductId ?? null,
+      line.SOItemStorageAllocationId ?? null,
+      line.ProductStorageId ?? null,
+      line.ProductBatchId ?? null,
       line.Qty,
       line.Amount ?? 0
     )
@@ -43,23 +53,31 @@ exports.getLinesByDeliveryId = (deliveryId) => {
   return db
     .prepare(`
       SELECT
-        ID,
-        SODeliveryID,
-        SoTyreID,
-        TyreID,
-        SoTyreStorageAllocationID,
-        StorageManagerID,
-        StorageManagerBatchID,
-        SoBatteryID,
-        BatteryID,
-        SoBatteryStorageAllocationID,
-        BatteryStorageManagerID,
-        BatteryStorageManagerBatchID,
-        Qty,
-        Amount
-      FROM SODeliveryLine
-      WHERE SODeliveryID = ?
-      ORDER BY ID ASC
+        dl.ID,
+        dl.SODeliveryID,
+        dl.SoTyreID,
+        dl.TyreID,
+        dl.SoTyreStorageAllocationID,
+        dl.StorageManagerID,
+        dl.StorageManagerBatchID,
+        dl.SoBatteryID,
+        dl.BatteryID,
+        dl.SoBatteryStorageAllocationID,
+        dl.BatteryStorageManagerID,
+        dl.BatteryStorageManagerBatchID,
+        dl.SOItemId,
+        dl.ProductId,
+        dl.SOItemStorageAllocationId,
+        dl.ProductStorageId,
+        dl.ProductBatchId,
+        p.Code AS ProductCode,
+        p.Name AS ProductName,
+        dl.Qty,
+        dl.Amount
+      FROM SODeliveryLine dl
+      LEFT JOIN ProductM p ON p.Id = dl.ProductId
+      WHERE dl.SODeliveryID = ?
+      ORDER BY dl.ID ASC
     `)
     .all(deliveryId)
 }

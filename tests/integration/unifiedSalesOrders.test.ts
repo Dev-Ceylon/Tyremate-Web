@@ -1,0 +1,150 @@
+import { describe, expect, it } from "vitest"
+import Database from "better-sqlite3"
+import { bootBackend, createSqlJsDriver, resetBackendModules } from "../helpers/backend"
+
+describe.each([
+  { name: "sql.js", getTarget: () => createSqlJsDriver() },
+  { name: "better-sqlite3", getTarget: () => Promise.resolve({ native: new Database(":memory:") as any }) },
+])("Unified Sales Orders Full Lifecycle ($name)", ({ getTarget }) => {
+  it("runs Create -> Allocate -> Cash/Cheque Payment -> Deliver -> Gate Pass -> Invoice", async () => {
+    resetBackendModules()
+    const backend = await bootBackend(await getTarget())
+    await backend.login()
+    await backend.invoke("admin:seedSampleData", { includeStock: false })
+
+    const customers = await backend.invoke("customers:getAll")
+    const customer = customers[0]
+    const locations = await backend.invoke("storageLocations:getAll")
+    const loc = locations[0]
+
+    const typesRes = await backend.invoke("productTypes:list", { page: 1, limit: 50 })
+    const tyreType = typesRes.items.find((t: any) => t.Code === "TYRE")
+    const lubType = await backend.invoke("productTypes:create", {
+      code: "LUBRICANT",
+      name: "Lubricant",
+      defaultUnit: "Liters",
+      trackStock: true,
+      trackBatch: true,
+      attributeSchema: [{ key: "viscosity", label: "Viscosity", type: "text", required: true, searchable: true }],
+    })
+
+    const tyreProd = (await backend.invoke("products:getPaged", { productTypeId: tyreType.Id, page: 1, limit: 1 })).items[0]
+    const lubProd = await backend.invoke("products:create", {
+      productTypeId: lubType.Id,
+      code: "LUB-SO1",
+      name: "Mobil 1 5W-30",
+      brand: "Mobil",
+      unitPrice: 5000,
+      costPrice: 3800,
+      maxDiscountPercent: 10,
+      attributes: { viscosity: "5W-30" },
+    })
+
+    // Stock in both products
+    await backend.invoke("productStorage:stockIn", {
+      productId: tyreProd.Id,
+      locationId: loc.Id,
+      quantity: 5,
+      batchCode: "TYR-B1",
+    })
+    await backend.invoke("productStorage:stockIn", {
+      productId: lubProd.Id,
+      locationId: loc.Id,
+      quantity: 4,
+      batchCode: "LUB-B1",
+    })
+
+    // 1. Create Unified Inquiry first
+    const inq = await backend.invoke("inquiries:create", {
+      CustomerID: customer.CustomerID,
+      Notes: "Mixed SO inquiry",
+      lightweightReturn: true,
+      items: [
+        { ProductId: tyreProd.Id, Quantity: 2, UnitPrice: 10000, DiscountPercent: 0 },
+        { ProductId: lubProd.Id, Quantity: 2, UnitPrice: 5000, DiscountPercent: 0 },
+      ],
+    })
+
+    // 2. Create Unified SO linked to inquiry with partial upfront cash payment (15,000 of 30,000)
+    const so = await backend.invoke("so:create", {
+      Date: "2026-12-21",
+      Category: "unified",
+      CustomerID: customer.CustomerID,
+      InquiryID: inq.InquiryID,
+      Payment: {
+        CashPayment: {
+          PaymentTypeCode: "csh",
+          AmountReceived: 15000,
+          BalanceToReturn: 0,
+        },
+      },
+      items: [
+        { ProductId: tyreProd.Id, Quantity: 2, UnitPrice: 10000, DiscountPercent: 0 },
+        { ProductId: lubProd.Id, Quantity: 2, UnitPrice: 5000, DiscountPercent: 0 },
+      ],
+    })
+
+    expect(so.Category).toBe("unified")
+    expect(so.TotalSale).toBe(30000)
+    expect(so.IsPaymentCompleted).toBe(0)
+    expect(so.RemainingAmount).toBe(15000)
+    expect(so.items).toHaveLength(2)
+    expect(so.items[0].FulfillmentSource).toBe("STOCK")
+    expect(so.items[0].Allocations.length).toBeGreaterThan(0)
+
+    // Verify stock was reserved
+    const reservedStock = await backend.invoke("productStorage:getByProductIds", [tyreProd.Id, lubProd.Id])
+    expect(reservedStock.find((s: any) => s.ProductId === tyreProd.Id).TotalReserved).toBe(2)
+    expect(reservedStock.find((s: any) => s.ProductId === lubProd.Id).TotalReserved).toBe(2)
+
+    // 3. Complete remaining payment via Cheque -> collect cheque -> IsPaymentCompleted = 1
+    const payRes = await backend.invoke("so:makeAPayment", so.SoID, {
+      ChequePayment: {
+        PaymentTypeCode: "chq",
+        ChequeNumber: "CHQ-889911",
+        ChequeDate: "2026-12-21",
+        BankName: "Commercial Bank",
+        Amount: 15000,
+        Collected: 0,
+      },
+    })
+    const chequePaymentId = payRes.order.Payments.find((p: any) => p.PaymentTypeCode === "chq").PaymentID
+    const collectedRes = await backend.invoke("so:completeChequePayment", so.SoID, chequePaymentId)
+    expect(collectedRes.isPaymentCompleted).toBe(1)
+
+    // 4. Record Unified Delivery -> stock deducted & Gate Pass automatically issued (since fully paid)
+    const tyreItem = so.items.find((i: any) => i.ProductId === tyreProd.Id)
+    const lubItem = so.items.find((i: any) => i.ProductId === lubProd.Id)
+    const delivery = await backend.invoke("so:recordDelivery", so.SoID, {
+      DeliveryDate: "2026-12-21",
+      Lines: [
+        { SOItemId: tyreItem.Id, Qty: 2 },
+        { SOItemId: lubItem.Id, Qty: 2 },
+      ],
+    })
+    expect(delivery.GatePass?.Issued).toBe(true)
+    expect(delivery.GatePassNo).toBeTruthy()
+
+    const afterDeliveryStock = await backend.invoke("productStorage:getByProductIds", [tyreProd.Id, lubProd.Id])
+    expect(afterDeliveryStock.find((s: any) => s.ProductId === tyreProd.Id).TotalQuantity).toBe(3)
+    expect(afterDeliveryStock.find((s: any) => s.ProductId === tyreProd.Id).TotalReserved).toBe(0)
+    expect(afterDeliveryStock.find((s: any) => s.ProductId === lubProd.Id).TotalQuantity).toBe(2)
+
+    // 5. Generate Invoice from Delivery -> verify InvoiceLine has SOItemId, ProductId, ProductCode
+    const invoice = await backend.invoke("invoice:generateFromDelivery", delivery.ID)
+    expect(invoice.Total).toBe(30000)
+    expect(invoice.Lines).toHaveLength(2)
+    expect(invoice.Lines.every((l: any) => l.LineType === "other" && l.ProductId && l.SOItemId)).toBe(true)
+
+    // 6. Verify so:getPaged filters by productTypeId and category='unified'
+    const pagedSo = await backend.invoke("so:getPaged", {
+      category: "unified",
+      productTypeId: lubType.Id,
+      page: 1,
+      limit: 10,
+    })
+    expect(pagedSo.totalCount).toBe(1)
+    expect(pagedSo.items[0].SoID).toBe(so.SoID)
+    expect(pagedSo.categoryCounts.unified).toBe(1)
+  })
+})

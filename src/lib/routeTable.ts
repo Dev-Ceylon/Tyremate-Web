@@ -90,6 +90,7 @@ export const STATIC_PAGES = new Set<string>([
   "/master-data/bank-details/new",
   "/sales-orders",
   "/sales-orders/new",
+  "/sales-orders/new-unified",
   "/sales-orders/overview",
   "/sales-returns",
   "/purchase-orders",

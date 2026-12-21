@@ -11,6 +11,7 @@ import { ReturnTyreModal } from "../components/ReturnTyreModal"
 import { OrderSummaryCard } from "../components/details/OrderSummaryCard"
 import { FinancialOverviewCard } from "../components/details/FinancialOverviewCard"
 import { OrderLineItemsTable } from "../components/details/OrderLineItemsTable"
+import { SalesOrderUnifiedItemsTable } from "../components/SalesOrderUnifiedItemsTable"
 import { ReturnHistorySection } from "../components/details/ReturnHistorySection"
 import { PaymentDetailsSection } from "../components/details/PaymentDetailsSection"
 import { PurchaseOrderSection } from "../components/details/PurchaseOrderSection"
@@ -176,12 +177,16 @@ export default function SalesOrderDetailsPage() {
         <FinancialOverviewCard order={order} netTotal={netTotal} />
       </section>
 
-      <OrderLineItemsTable
-        order={order}
-        netTotal={netTotal}
-        onReturn={handleOpenReturnModal}
-        disabled={isHookSubmitting}
-      />
+      {order.items && order.items.length > 0 ? (
+        <SalesOrderUnifiedItemsTable items={order.items} />
+      ) : (
+        <OrderLineItemsTable
+          order={order}
+          netTotal={netTotal}
+          onReturn={handleOpenReturnModal}
+          disabled={isHookSubmitting}
+        />
+      )}
 
       <ReturnHistorySection order={order} />
 

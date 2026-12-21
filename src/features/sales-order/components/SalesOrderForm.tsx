@@ -370,7 +370,7 @@ export function SalesOrderForm(props: SalesOrderFormProps) {
                   <td>
                     <ProductSearchSelect
                       key={`${line.RowId}-${category}`}
-                      category={category}
+                      category={isBattery ? "battery" : "tyre"}
                       tyres={state.tyres}
                       batteries={state.batteries ?? []}
                       value={selectedValue}

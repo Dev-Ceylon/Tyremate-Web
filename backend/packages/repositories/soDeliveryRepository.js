@@ -223,23 +223,34 @@ const getDeliveryLines = (deliveryId) => {
         dl.SoBatteryStorageAllocationID,
         dl.BatteryStorageManagerID,
         dl.BatteryStorageManagerBatchID,
+        dl.SOItemId,
+        dl.ProductId,
+        dl.SOItemStorageAllocationId,
+        dl.ProductStorageId,
+        dl.ProductBatchId,
+        p.Code AS ProductCode,
+        p.Name AS ProductName,
         dl.Qty,
         dl.Amount,
-        COALESCE(t.Brand, b.Brand) AS Brand,
+        COALESCE(p.Brand, t.Brand, b.Brand) AS Brand,
         t.Size,
         t.Pattern,
-        b.Model,
+        COALESCE(p.Model, b.Model) AS Model,
         b.Capacity,
         b.Voltage,
         b.Application,
         b.Technology,
-        COALESCE(bl.Id, sl.Id) AS LocationID,
-        COALESCE(bl.LocationName, sl.LocationName, 'Battery Bay') AS LocationName,
-        COALESCE(bl.LocationCode, sl.LocationCode, '') AS LocationCode,
-        COALESCE(smb.DOT, bsmb.BatchCode) AS DOT,
-        bsmb.BatchCode,
-        bsmb.ExpiryDate
+        COALESCE(psl.Id, bl.Id, sl.Id) AS LocationID,
+        COALESCE(psl.LocationName, bl.LocationName, sl.LocationName, 'Battery Bay') AS LocationName,
+        COALESCE(psl.LocationCode, bl.LocationCode, sl.LocationCode, '') AS LocationCode,
+        COALESCE(psb.DotOrSerial, smb.DOT, bsmb.BatchCode) AS DOT,
+        COALESCE(psb.BatchCode, bsmb.BatchCode) AS BatchCode,
+        COALESCE(psb.ExpiryDate, bsmb.ExpiryDate) AS ExpiryDate
       FROM SODeliveryLine dl
+      LEFT JOIN ProductM p ON p.Id = dl.ProductId
+      LEFT JOIN ProductStorage pst ON pst.Id = dl.ProductStorageId
+      LEFT JOIN StorageLocationM psl ON psl.Id = pst.LocationId
+      LEFT JOIN ProductStorageBatch psb ON psb.Id = dl.ProductBatchId
       LEFT JOIN TyreM t ON t.Id = dl.TyreID
       LEFT JOIN BatteryM b ON b.Id = dl.BatteryID
       LEFT JOIN StorageManager sm ON sm.Id = dl.StorageManagerID

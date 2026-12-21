@@ -406,3 +406,19 @@ CREATE INDEX IF NOT EXISTS idx_quarantine_stock_product ON QuarantineStock (Prod
 -- 9. Unified Inquiry support on SOPolicyViolation (Phase 3)
 ALTER TABLE SOPolicyViolation ADD COLUMN ProductId INTEGER REFERENCES ProductM(Id);
 CREATE INDEX IF NOT EXISTS idx_so_policy_violation_product ON SOPolicyViolation (ProductId);
+
+-- 10. Unified Sales Order lines on SODeliveryLine & InvoiceLine (Phase 4)
+ALTER TABLE SODeliveryLine ADD COLUMN SOItemId INTEGER REFERENCES SOItems(Id);
+ALTER TABLE SODeliveryLine ADD COLUMN ProductId INTEGER REFERENCES ProductM(Id);
+ALTER TABLE SODeliveryLine ADD COLUMN SOItemStorageAllocationId INTEGER REFERENCES SOItemStorageAllocation(Id);
+ALTER TABLE SODeliveryLine ADD COLUMN ProductStorageId INTEGER REFERENCES ProductStorage(Id);
+ALTER TABLE SODeliveryLine ADD COLUMN ProductBatchId INTEGER REFERENCES ProductStorageBatch(Id);
+
+ALTER TABLE InvoiceLine ADD COLUMN SOItemId INTEGER REFERENCES SOItems(Id);
+ALTER TABLE InvoiceLine ADD COLUMN ProductId INTEGER REFERENCES ProductM(Id);
+ALTER TABLE InvoiceLine ADD COLUMN ProductCode TEXT;
+
+CREATE INDEX IF NOT EXISTS idx_so_delivery_line_so_item ON SODeliveryLine (SOItemId);
+CREATE INDEX IF NOT EXISTS idx_so_delivery_line_product ON SODeliveryLine (ProductId);
+CREATE INDEX IF NOT EXISTS idx_invoice_line_so_item ON InvoiceLine (SOItemId);
+CREATE INDEX IF NOT EXISTS idx_invoice_line_product ON InvoiceLine (ProductId);

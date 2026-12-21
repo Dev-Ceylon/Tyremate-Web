@@ -4,6 +4,11 @@ const tyreRepo = require("../repositories/tyreRepository")
 const soCustomerRepo = require("../repositories/soCustomerRepository")
 const soTyresRepo = require("../repositories/soTyresRepository")
 const soBatteriesRepo = require("../repositories/soBatteriesRepository")
+const soItemsRepo = require("../repositories/soItemsRepository")
+const soItemAllocationRepo = require("../repositories/soItemAllocationRepository")
+const productRepo = require("../repositories/productRepository")
+const productStorageRepo = require("../repositories/productStorageRepository")
+const productStorageService = require("./productStorageService")
 const poRepo = require("../repositories/poRepository")
 const poService = require("./poService")
 const goodsReceiptRepo = require("../repositories/goodsReceiptRepository")
@@ -546,14 +551,32 @@ const buildSODetails = (soId, { allocateArrivedStock = true } = {}) => {
   }
 
   const isBattery = (so.Category || "tyre") === "battery"
+  const isUnified = (so.Category || "tyre") === "unified"
 
   let po = poRepo.getPOBySoId(normalizedId)
 
-  if (po && !isBattery && allocateArrivedStock) {
+  if (po && !isBattery && !isUnified && allocateArrivedStock) {
     poService.allocateArrivedStockToSo(normalizedId, po.ID)
   }
 
-  const tyres = !isBattery ? (soTyresRepo.getSoTyresBySoId?.(normalizedId) || []) : []
+  let unifiedItems = []
+  if (isUnified) {
+    const rawUnifiedItems = soItemsRepo.getBySoId(normalizedId) || []
+    const itemIds = rawUnifiedItems.map((i) => i.Id)
+    const allocs = soItemAllocationRepo.getBySoItemIds(itemIds)
+    const allocByItem = new Map()
+    for (const a of allocs) {
+      const list = allocByItem.get(a.SOItemId) || []
+      list.push(a)
+      allocByItem.set(a.SOItemId, list)
+    }
+    unifiedItems = rawUnifiedItems.map((item) => ({
+      ...item,
+      Allocations: allocByItem.get(item.Id) || [],
+    }))
+  }
+
+  const tyres = !isBattery && !isUnified ? (soTyresRepo.getSoTyresBySoId?.(normalizedId) || []) : []
   const batteries = isBattery ? (soBatteriesRepo.getSoBatteriesBySoId?.(normalizedId) || []) : []
 
   if (po) {
@@ -625,7 +648,9 @@ const buildSODetails = (soId, { allocateArrivedStock = true } = {}) => {
   }
 
   const settledAmount = calculateSettledAmountFromAggregatedPaymentsArray(paymentsDetails)
-  const netTotal = calculatePayableTotal(isBattery ? batteries : tyres)
+  const netTotal = isUnified
+    ? roundMoney(unifiedItems.reduce((sum, item) => sum + Number(item.LineTotal || 0), 0))
+    : calculatePayableTotal(isBattery ? batteries : tyres)
 
   const walkinCustomer = soWalkinLinkRepo.getWalkinCustomerForSo(normalizedId)
 
@@ -650,6 +675,7 @@ const buildSODetails = (soId, { allocateArrivedStock = true } = {}) => {
         },
     Tyres: tyres,
     Batteries: batteries,
+    items: unifiedItems,
     PO: po || null,
     Payments: paymentsDetails,
     Returns: returns,
@@ -773,7 +799,171 @@ exports.getDeliveryWarehouseDispatch = (soId, deliveryId) => {
   }
 }
 
+const createUnifiedSO = (payload, ctx) => {
+  const rawItems = Array.isArray(payload?.items) ? payload.items : []
+  if (rawItems.length === 0) {
+    throw new Error("At least one product line is required")
+  }
+
+  const productIds = rawItems
+    .map((l) => Number(l.ProductId ?? l.productId))
+    .filter((id) => Number.isInteger(id) && id > 0)
+  const products = productRepo.getByIds(productIds)
+  const productMap = new Map(products.map((p) => [p.Id, p]))
+  const stockSummaries = productStorageRepo.getStockByProductIds(productIds)
+  const stockMap = new Map(stockSummaries.map((s) => [s.ProductId, s]))
+
+  const soDate = normalizeDate(payload.Date || getLocalDateString(), "Date")
+  const inquiryIds = collectInquiryIds(payload)
+  const customerId = payload.CustomerID ? normalizePositiveId(payload.CustomerID, "CustomerID") : null
+  const walkinData = !customerId && payload.WalkinCustomer ? payload.WalkinCustomer : null
+  const normalizedPayment = payload.Payment || payload.payment
+    ? normalizePaymentPayload(payload.Payment || payload.payment)
+    : null
+
+  let netTotal = 0
+  const resolvedLines = rawItems.map((raw, index) => {
+    const productId = normalizePositiveId(raw.ProductId ?? raw.productId, `Line ${index + 1} ProductId`)
+    const product = productMap.get(productId)
+    if (!product) {
+      throw new Error(`Line ${index + 1}: Product #${productId} not found`)
+    }
+    const quantity = normalizeInteger(raw.Quantity ?? raw.Qty ?? 1, `Line ${index + 1} Quantity`)
+    const unitPrice = Number(raw.UnitPrice ?? raw.Price ?? product.UnitPrice ?? 0) || 0
+    const discountPercent = Number(raw.DiscountPercent ?? raw.Discount ?? 0) || 0
+    if (discountPercent < 0 || discountPercent > 100) {
+      throw new Error(`Line ${index + 1}: DiscountPercent must be between 0 and 100`)
+    }
+    const lineTotal = roundMoney(unitPrice * quantity * (1 - discountPercent / 100))
+    netTotal = roundMoney(netTotal + lineTotal)
+
+    const summary = stockMap.get(productId)
+    const availableTotal = Number(summary?.AvailableQuantity || 0)
+    const fulfillmentSource =
+      availableTotal >= quantity ? "STOCK" : availableTotal > 0 ? "MIXED" : "PO"
+
+    return {
+      ProductId: product.Id,
+      ProductTypeId: product.ProductTypeId,
+      Quantity: quantity,
+      UnitPrice: unitPrice,
+      DiscountPercent: discountPercent,
+      LineTotal: lineTotal,
+      FulfillmentSource: fulfillmentSource,
+      Notes: normalizeText(raw.Notes),
+      MaxDiscountPercent: Number(product.MaxDiscountPercent || 0),
+      ProductLabel: `${product.Code} - ${product.Name}`,
+      StockLocations: summary?.Locations || [],
+    }
+  })
+
+  const runTx = db.transaction(() => {
+    const created = soRepo.createSO({
+      Date: soDate,
+      Category: "unified",
+      IsAdminApproved: payload.IsAdminApproved ? 1 : 0,
+      IsCompleted: 0,
+      IsPaymentCompleted: 0,
+      SalesRepID: payload.SalesRepID ? Number(payload.SalesRepID) : (ctx?.user?.id ? Number(ctx.user.id) : null),
+    })
+
+    if (customerId) {
+      soCustomerRepo.createSoCustomer(created.SoID, customerId)
+    } else if (walkinData) {
+      const wc = walkinCustomerRepo.createWalkinCustomer({
+        CustomerName: walkinData.CustomerName,
+        CustomerPhone: walkinData.CustomerPhone,
+        CustomerAddress: walkinData.CustomerAddress,
+        CustomerEmail: walkinData.CustomerEmail || null,
+        VehicleNumber: walkinData.VehicleNumber || null,
+        TinNo: walkinData.TinNo || null,
+        VatNo: walkinData.VatNo || null,
+      })
+      soWalkinLinkRepo.linkSoToWalkinCustomer(created.SoID, wc.ID)
+    }
+
+    const insertedIds = soItemsRepo.insertItems(created.SoID, resolvedLines)
+    const policyRepo = require("../repositories/soPolicyViolationRepository")
+    const { POLICY_VIOLATION_CODES } = require("../constants/policyViolationConstants")
+
+    resolvedLines.forEach((line, idx) => {
+      const soItemId = insertedIds[idx]
+
+      // Reserve available stock across locations inside same transaction
+      let remainingToAllocate = line.Quantity
+      for (const locStock of line.StockLocations) {
+        if (remainingToAllocate <= 0) break
+        const avail = Number(locStock.AvailableQuantity || 0)
+        if (avail <= 0) continue
+        const take = Math.min(remainingToAllocate, avail)
+        productStorageService.reserveStock({
+          productId: line.ProductId,
+          locationId: locStock.LocationId,
+          quantity: take,
+        })
+        soItemAllocationRepo.createAllocation({
+          SOItemId: soItemId,
+          ProductStorageId: locStock.Id,
+          BatchId: null,
+          AllocatedQty: take,
+        })
+        remainingToAllocate -= take
+      }
+
+      if (line.DiscountPercent > line.MaxDiscountPercent) {
+        policyRepo.insertSOPolicyViolation({
+          SoID: created.SoID,
+          ProductId: line.ProductId,
+          CustomerID: customerId,
+          ViolationTypeCode: POLICY_VIOLATION_CODES.OVER_MAX_DISCOUNT,
+          Qty: line.Quantity,
+          Price: line.UnitPrice,
+          MaxDiscountAllowed: line.MaxDiscountPercent,
+          AppliedDiscount: line.DiscountPercent,
+          DiscountExcess: roundMoney(line.DiscountPercent - line.MaxDiscountPercent),
+          Details: `SO discount (${line.DiscountPercent}%) exceeds max (${line.MaxDiscountPercent}%) for ${line.ProductLabel}`,
+          IsApproved: 0,
+          ResponsibleUser: ctx?.user?.displayName || ctx?.user?.username || ctx?.changedBy || null,
+        })
+      }
+    })
+
+    if (inquiryIds.length > 0) {
+      inquirySoService.linkSoToInquiries(created.SoID, inquiryIds, ctx)
+    }
+
+    if (normalizedPayment) {
+      processSOPayment(created.SoID, normalizedPayment, 1)
+    }
+
+    // Recompute payment completion without extra getSOById round trips
+    const soPayments = soPaymentRepo.getSOPaymentsBySoId(created.SoID)
+    const paymentsDetails = paymentProcessingService.hydratePaymentRecords(soPayments)
+    const settled = calculateSettledAmountFromAggregatedPaymentsArray(paymentsDetails)
+    const isPaid = settled >= netTotal - 0.01 ? 1 : 0
+    if (isPaid === 1) {
+      soRepo.updateSO(created.SoID, { ...created, IsPaymentCompleted: 1 })
+    }
+
+    const snapshot = buildSODetails(created.SoID, { allocateArrivedStock: false })
+    soAuditLogService.recordSOAction({
+      action: AUDIT_ACTIONS.CREATE,
+      soId: created.SoID,
+      before: null,
+      after: snapshot,
+      ctx,
+    })
+
+    return snapshot
+  })
+
+  return runTx()
+}
+
 exports.createSO = (payload, ctx) => {
+  if (Array.isArray(payload?.items) && payload.items.length > 0) {
+    return createUnifiedSO(payload, ctx)
+  }
   const so = toSOPayload(payload, ctx)
   const inquiryIds = collectInquiryIds(payload)
   const created = soRepo.createSO({
@@ -1125,6 +1315,109 @@ exports.recordDelivery = (soId, payload, ctx) => {
     const notes = normalizeText(payload?.Notes)
 
     const isBattery = (so.Category || "tyre") === "battery"
+    const isUnified = (so.Category || "tyre") === "unified" || Boolean(rawLines[0]?.SOItemId)
+
+    if (isUnified) {
+      const soItems = soItemsRepo.getBySoId(normalizedSoId)
+      const itemsById = new Map(soItems.map((i) => [i.Id, i]))
+      const allocs = soItemAllocationRepo.getBySoId(normalizedSoId)
+      const allocsByItem = new Map()
+      for (const a of allocs) {
+        const list = allocsByItem.get(a.SOItemId) || []
+        list.push(a)
+        allocsByItem.set(a.SOItemId, list)
+      }
+
+      let delivery = soDeliveryRepo.createDelivery({
+        SoID: normalizedSoId,
+        DeliveryDate: deliveryDate,
+        DeliveredBy: deliveredBy,
+        Notes: notes,
+        IsCompleted: 1,
+        CompletedBy: ctx?.user?.id ?? null,
+        CompletedByName: resolveAuditActorName(ctx),
+      })
+
+      for (const rawLine of rawLines) {
+        const soItemId = normalizePositiveId(rawLine.SOItemId, "SOItemId")
+        const qty = normalizeInteger(rawLine.Qty ?? rawLine.Quantity, "Qty")
+        const item = itemsById.get(soItemId)
+        if (!item) {
+          throw new Error(`SOItem #${soItemId} does not belong to Sales Order #${normalizedSoId}`)
+        }
+        const remaining = Number(item.Quantity) - Number(item.DeliveredQuantity)
+        if (qty > remaining) {
+          throw new Error(`Delivery qty (${qty}) exceeds remaining qty (${remaining}) for ${item.ProductName}`)
+        }
+
+        const itemAllocs = allocsByItem.get(soItemId) || []
+        let remainingToDeliver = qty
+
+        if (itemAllocs.length > 0) {
+          for (const alloc of itemAllocs) {
+            if (remainingToDeliver <= 0) break
+            const allocRem = Number(alloc.AllocatedQty) - Number(alloc.DeliveredQty)
+            if (allocRem <= 0) continue
+            const take = Math.min(remainingToDeliver, allocRem)
+
+            productStorageService.releaseReservation({
+              productId: item.ProductId,
+              locationId: alloc.LocationId,
+              quantity: take,
+            })
+            const out = productStorageService.stockOut({
+              productId: item.ProductId,
+              locationId: alloc.LocationId,
+              quantity: take,
+              batchId: alloc.BatchId ?? null,
+            })
+            soItemAllocationRepo.incrementDeliveredQty(alloc.Id, take)
+            const lineAmount = roundMoney((Number(item.LineTotal) / Number(item.Quantity)) * take)
+            soDeliveryLineRepo.createDeliveryLine({
+              SODeliveryID: delivery.ID,
+              SOItemId: soItemId,
+              ProductId: item.ProductId,
+              SOItemStorageAllocationId: alloc.Id,
+              ProductStorageId: out.storage.Id,
+              ProductBatchId: out.deductions[0]?.batchId ?? null,
+              Qty: take,
+              Amount: lineAmount,
+            })
+            remainingToDeliver -= take
+          }
+        }
+
+        if (remainingToDeliver > 0) {
+          const locationId = normalizePositiveId(rawLine.LocationId, "LocationId")
+          const out = productStorageService.stockOut({
+            productId: item.ProductId,
+            locationId,
+            quantity: remainingToDeliver,
+          })
+          const lineAmount = roundMoney((Number(item.LineTotal) / Number(item.Quantity)) * remainingToDeliver)
+          soDeliveryLineRepo.createDeliveryLine({
+            SODeliveryID: delivery.ID,
+            SOItemId: soItemId,
+            ProductId: item.ProductId,
+            ProductStorageId: out.storage.Id,
+            ProductBatchId: out.deductions[0]?.batchId ?? null,
+            Qty: remainingToDeliver,
+            Amount: lineAmount,
+          })
+        }
+
+        soItemsRepo.incrementDeliveredQuantity(soItemId, qty)
+      }
+
+      const settledAmount = getSettledAmountForSo(normalizedSoId)
+      delivery = maybeIssueGatePass(delivery, ctx, settledAmount)
+      const snapshot = buildSODetails(normalizedSoId, { allocateArrivedStock: false })
+      return (
+        decorateDeliveryWithGatePass(normalizedSoId, delivery.ID, settledAmount) ??
+        soDeliveryRepo.getDeliveryWithLinesById(delivery.ID)
+      )
+    }
+
     const allocationsList = isBattery
       ? soBatteryAllocationRepo.getAllocationsBySoId(normalizedSoId)
       : soAllocationRepo.getAllocationsBySoId(normalizedSoId)
@@ -2252,9 +2545,12 @@ exports.recomputeSoPaymentStatus = (soId, ctx) => {
   const existingSo = soRepo.getSOById(normalizedSoId)
   if (!existingSo) throw new Error("Sales Order not found")
 
-  const updatedSoDetails = exports.getSOById(normalizedSoId)
+  const updatedSoDetails = buildSODetails(normalizedSoId, { allocateArrivedStock: false })
+  const isUnified = (updatedSoDetails.Category || "tyre") === "unified"
   const isBattery = (updatedSoDetails.Category || "tyre") === "battery"
-  const payableTotal = calculatePayableTotal(isBattery ? updatedSoDetails.Batteries : updatedSoDetails.Tyres)
+  const payableTotal = isUnified
+    ? roundMoney((updatedSoDetails.items || []).reduce((sum, item) => sum + Number(item.LineTotal || 0), 0))
+    : calculatePayableTotal(isBattery ? updatedSoDetails.Batteries : updatedSoDetails.Tyres)
   const settledAmount = calculateSettledAmountFromAggregatedPaymentsArray(updatedSoDetails.Payments)
   const newIsPaymentCompleted = settledAmount >= payableTotal - 0.01 ? 1 : 0
 
@@ -2306,8 +2602,11 @@ exports.makeAPaymentForSo = (soId, paymentPayload, ctx) => {
     const updatedSoDetails = buildSODetails(normalizedSoId, { allocateArrivedStock: false });
 
     // Recalculate IsPaymentCompleted
+    const isUnified = (updatedSoDetails.Category || "tyre") === "unified"
     const isBattery = (updatedSoDetails.Category || "tyre") === "battery"
-    const payableTotal = calculatePayableTotal(isBattery ? updatedSoDetails.Batteries : updatedSoDetails.Tyres);
+    const payableTotal = isUnified
+      ? roundMoney((updatedSoDetails.items || []).reduce((sum, item) => sum + Number(item.LineTotal || 0), 0))
+      : calculatePayableTotal(isBattery ? updatedSoDetails.Batteries : updatedSoDetails.Tyres);
     const currentSettledAmount = calculateSettledAmountFromAggregatedPaymentsArray(updatedSoDetails.Payments);
     const newIsPaymentCompleted = (currentSettledAmount >= (payableTotal - 0.01)) ? 1 : 0;
 
@@ -2379,8 +2678,11 @@ exports.completeChequePayment = (soId, paymentId, ctx) => {
     const updatedSoDetails = buildSODetails(normalizedSoId, { allocateArrivedStock: false });
 
     // Recalculate if the SO is now fully paid including the newly collected cheque
+    const isUnified = (updatedSoDetails.Category || "tyre") === "unified"
     const isBattery = (updatedSoDetails.Category || "tyre") === "battery"
-    const payableTotal = calculatePayableTotal(isBattery ? updatedSoDetails.Batteries : updatedSoDetails.Tyres);
+    const payableTotal = isUnified
+      ? roundMoney((updatedSoDetails.items || []).reduce((sum, item) => sum + Number(item.LineTotal || 0), 0))
+      : calculatePayableTotal(isBattery ? updatedSoDetails.Batteries : updatedSoDetails.Tyres);
     const settledAmount = calculateSettledAmountFromAggregatedPaymentsArray(updatedSoDetails.Payments);
     const newIsPaymentCompleted = settledAmount >= payableTotal - 0.01 ? 1 : 0;
 

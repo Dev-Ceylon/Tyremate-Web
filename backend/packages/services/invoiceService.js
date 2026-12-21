@@ -284,12 +284,15 @@ exports.generateInvoiceFromSO = (soId, ctx) => {
   }
 
   const so = soService.getSOById(normalizedId)
+  const isUnified = (so.Category || "tyre") === "unified"
   const isBattery = (so.Category || "tyre") === "battery"
-  const items = isBattery
-    ? (Array.isArray(so.Batteries) ? so.Batteries : [])
-    : (Array.isArray(so.Tyres) ? so.Tyres : [])
+  const items = isUnified
+    ? (Array.isArray(so.items) ? so.items : [])
+    : isBattery
+      ? (Array.isArray(so.Batteries) ? so.Batteries : [])
+      : (Array.isArray(so.Tyres) ? so.Tyres : [])
   if (items.length === 0) {
-    throw new Error(`Cannot invoice a sales order with no ${isBattery ? "battery" : "tyre"} lines`)
+    throw new Error(`Cannot invoice a sales order with no ${isUnified ? "product" : isBattery ? "battery" : "tyre"} lines`)
   }
 
   const customer = buildCustomerFromSO(so)
@@ -318,7 +321,26 @@ exports.generateInvoiceFromSO = (soId, ctx) => {
       createdBy: ctx?.user?.id ?? null,
     })
 
-    if (isBattery) {
+    if (isUnified) {
+      items.forEach((item) => {
+        const desc = [item.ProductCode, item.ProductName].filter(Boolean).join(" - ")
+        invoiceLineRepo.createInvoiceLine({
+          InvoiceID: invoiceId,
+          LineType: "other",
+          SOItemId: item.Id,
+          ProductId: item.ProductId,
+          ProductCode: item.ProductCode ?? null,
+          SerialNo: null,
+          Description: desc || `Product #${item.ProductId}`,
+          Brand: item.ProductBrand ?? null,
+          Model: item.ProductModel ?? null,
+          Qty: item.Quantity,
+          UnitPrice: item.UnitPrice,
+          Discount: item.DiscountPercent ?? 0,
+          LineTotal: round2(item.LineTotal ?? 0),
+        })
+      })
+    } else if (isBattery) {
       items.forEach((battery) => {
         const desc = `${battery.Brand || ""} ${battery.Model || ""} (${battery.Capacity || ""} ${battery.Voltage || ""})`.trim()
         invoiceLineRepo.createInvoiceLine({
@@ -488,6 +510,23 @@ exports.generateInvoiceFromDelivery = (deliveryId, ctx) => {
     lines.forEach((line) => {
       const qty = Number(line.Qty) || 0
       const amount = round2(line.Amount ?? 0)
+      if (line.SOItemId || line.ProductId) {
+        const desc = [line.ProductCode, line.ProductName].filter(Boolean).join(" - ")
+        invoiceLineRepo.createInvoiceLine({
+          InvoiceID: invoiceId,
+          LineType: "other",
+          SOItemId: line.SOItemId ?? null,
+          ProductId: line.ProductId ?? null,
+          ProductCode: line.ProductCode ?? null,
+          SerialNo: null,
+          Description: desc || `Product #${line.ProductId}`,
+          Qty: qty,
+          UnitPrice: qty > 0 ? round2(amount / qty) : amount,
+          Discount: 0,
+          LineTotal: amount,
+        })
+        return
+      }
       const isBat = Boolean(line.BatteryID || line.SoBatteryID)
 
       if (isBat) {
