@@ -211,16 +211,19 @@ function calculateGrowth(current, previous) {
  */
 exports.getPoReportOverview = async (params = {}) => {
   const range = resolveDateRange(params)
+  const productTypeId = params.productTypeId ?? null
 
   // 1. Fetch current summary and prior summary in parallel
   const currentSummary = poReportRepo.getPoSummary({
     fromDate: range.fromDate,
     toDate: range.toDate,
+    productTypeId,
   })
 
   const priorSummary = poReportRepo.getPoSummary({
     fromDate: range.priorPeriod.fromDate,
     toDate: range.priorPeriod.toDate,
+    productTypeId,
   })
 
   // 2. Fetch TimeSeries data for charts
@@ -243,11 +246,18 @@ exports.getPoReportOverview = async (params = {}) => {
     limit: Number(params.limitTop) || 10,
   })
 
-  // 5. Fetch top procured tyres
+  // 5. Fetch top procured tyres & unified products
   const topTyres = poReportRepo.getTopProcuredTyres({
     fromDate: range.fromDate,
     toDate: range.toDate,
     limit: Number(params.limitTop) || 10,
+  })
+
+  const topProducts = poReportRepo.getTopProcuredProducts({
+    fromDate: range.fromDate,
+    toDate: range.toDate,
+    limit: Number(params.limitTop) || 10,
+    productTypeId,
   })
 
   // 6. Calculate period-over-period growth rates
@@ -275,6 +285,7 @@ exports.getPoReportOverview = async (params = {}) => {
     statusPipeline,
     topSuppliers,
     topTyres,
+    topProducts,
   }
 }
 

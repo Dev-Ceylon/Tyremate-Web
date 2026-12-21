@@ -11,6 +11,7 @@ const walkinCustomerRepo = require("../repositories/walkinCustomerRepository")
 const dagWalkinLinkRepo = require("../repositories/dagWalkinLinkRepository")
 const { normalizePhone, normalizeEmail, normalizeRequiredText } = require("../validation")
 const tyreRepo = require("../repositories/tyreRepository")
+const productRepo = require("../repositories/productRepository")
 const contractorRepo = require("../repositories/contractorRepository")
 const storageLocationRepo = require("../repositories/storageLocationRepository")
 const storageManagerService = require("./storageManagerService")
@@ -662,21 +663,56 @@ const toDAGCreateWithTyresPayload = (payload = {}) => {
     throw new Error("At least one DAG tyre line is required")
   }
 
+  const productIds = tyresInput
+    .map((line) => (line?.ProductId ? Number(line.ProductId) : null))
+    .filter((id) => Number.isInteger(id) && id > 0)
+  const productsMap = new Map(productRepo.getByIds(productIds).map((p) => [Number(p.Id), p]))
+
   const tyres = tyresInput.map((line, index) => {
     const row = index + 1
-    const tyreId = normalizeId(line?.TyreID, `TyreID on line ${row}`)
+    const productId = line?.ProductId ? normalizeId(line.ProductId, `ProductId on line ${row}`) : null
     const storageLocationId = normalizeId(line?.StorageLocationID, `StorageLocationID on line ${row}`)
     const qty = normalizeQty(line?.Qty, `Qty on line ${row}`)
 
-    const tyre = tyreRepo.getTyreById(tyreId)
+    let tyreId = line?.TyreID ? normalizeId(line.TyreID, `TyreID on line ${row}`) : null
+    let defaultDagCost = null
 
+    if (productId) {
+      const product = productsMap.get(productId)
+      if (!product) {
+        throw new Error(`Product not found on line ${row}`)
+      }
+      if (Number(product.SupportsDag) !== 1) {
+        throw new Error(`Product "${product.Name}" (${product.ProductTypeName}) does not support DAG retreading`)
+      }
+      if (!tyreId) {
+        let legacyTyreId = null
+        try {
+          const attrs = product.AttributesJson ? JSON.parse(product.AttributesJson) : {}
+          if (attrs?.legacyTyreId) legacyTyreId = Number(attrs.legacyTyreId)
+        } catch {
+          // ignore
+        }
+        if (!legacyTyreId) {
+          const firstTyre = db.prepare("SELECT Id, DAGCost FROM TyreM ORDER BY Id ASC LIMIT 1").get()
+          legacyTyreId = firstTyre?.Id ?? null
+          defaultDagCost = firstTyre?.DAGCost ?? null
+        }
+        tyreId = legacyTyreId
+      }
+    }
+
+    if (!tyreId) {
+      tyreId = normalizeId(line?.TyreID, `TyreID on line ${row}`)
+    }
+
+    const tyre = tyreRepo.getTyreById(tyreId)
     if (!tyre) {
       throw new Error("Tyre not found")
     }
-
-    // Default the serial cost to the tyre master's DAG cost unless a specific
-    // cost is supplied for this serial.
-    const defaultDagCost = tyre.DAGCost ?? null
+    if (defaultDagCost === null) {
+      defaultDagCost = tyre.DAGCost ?? null
+    }
 
     const serials = Array.isArray(line?.Serials)
       ? line.Serials.map((s) => {
@@ -693,6 +729,7 @@ const toDAGCreateWithTyresPayload = (payload = {}) => {
 
     return {
       TyreID: tyreId,
+      ProductId: productId,
       StorageLocationID: storageLocationId,
       Qty: qty,
       Serials: serials,
@@ -942,6 +979,7 @@ exports.createDAGWithTyres = (payload, ctx) => {
       const createdTyre = dagTyresRepo.createDAGTyre({
         DAGID: dag.ID,
         TyreID: line.TyreID,
+        ProductId: line.ProductId ?? null,
         StorageLocationID: line.StorageLocationID,
         Qty: line.Qty,
       })

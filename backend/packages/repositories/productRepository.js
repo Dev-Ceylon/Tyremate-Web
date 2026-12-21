@@ -170,7 +170,8 @@ exports.getById = (id) => {
       SELECT
         p.*,
         pt.Code AS ProductTypeCode,
-        pt.Name AS ProductTypeName
+        pt.Name AS ProductTypeName,
+        pt.SupportsDag AS SupportsDag
       FROM ProductM p
       INNER JOIN ProductTypeM pt ON pt.Id = p.ProductTypeId
       WHERE p.Id = ?
@@ -195,7 +196,8 @@ exports.getByIds = (ids = []) => {
       SELECT
         p.*,
         pt.Code AS ProductTypeCode,
-        pt.Name AS ProductTypeName
+        pt.Name AS ProductTypeName,
+        pt.SupportsDag AS SupportsDag
       FROM ProductM p
       INNER JOIN ProductTypeM pt ON pt.Id = p.ProductTypeId
       WHERE p.Id IN (${placeholders})
@@ -213,7 +215,8 @@ exports.getByCode = (code) => {
       SELECT
         p.*,
         pt.Code AS ProductTypeCode,
-        pt.Name AS ProductTypeName
+        pt.Name AS ProductTypeName,
+        pt.SupportsDag AS SupportsDag
       FROM ProductM p
       INNER JOIN ProductTypeM pt ON pt.Id = p.ProductTypeId
       WHERE UPPER(p.Code) = ?

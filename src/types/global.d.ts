@@ -1165,8 +1165,9 @@ declare global {
       }
 
       reports: {
-        getOverview: (params?: ReportQueryParams) => Promise<SalesReportOverview>
-        getTransactions: (params?: ReportQueryParams) => Promise<SalesTransactionsReportResult>
+        getOverview: (params?: ReportQueryParams & { productTypeId?: number | null }) => Promise<SalesReportOverview>
+        getTransactions: (params?: ReportQueryParams & { productTypeId?: number | null }) => Promise<SalesTransactionsReportResult>
+        getUnifiedStockValuationAndExpiry: (params?: { productTypeId?: number | null; branchId?: number | null; limit?: number }) => Promise<any>
         exportToCsv: (params?: ExportReportParams) => Promise<ReportExportResult>
         saveCsv: (params?: ExportReportParams) => Promise<SaveCsvResult>
 

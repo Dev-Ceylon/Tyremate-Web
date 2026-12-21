@@ -1,5 +1,5 @@
 "use client"
-import { useCallback, useEffect, useState, type ChangeEvent } from "react"
+import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from "react"
 import { useAuthorization } from "../../../shared/hooks/auth/useAuthorization"
 import type { ProductRecord, ProductTypeRecord } from "../models/productTypes"
 
@@ -85,10 +85,41 @@ export function useProductsCatalogPage() {
     setPage(1)
   }, [])
 
+  const handleTypeTabChange = useCallback((key: string) => {
+    setSelectedTypeId(key === "all" ? "" : Number(key))
+    setPage(1)
+  }, [])
+
   const handleActiveFilterChange = useCallback((e: ChangeEvent<HTMLSelectElement>) => {
     setActiveFilter(e.target.value === "all" ? "all" : "active")
     setPage(1)
   }, [])
+
+  const handleStatusSegmentChange = useCallback((status: "active" | "all") => {
+    setActiveFilter(status)
+    setPage(1)
+  }, [])
+
+  const handleClearFilters = useCallback(() => {
+    setSelectedTypeId("")
+    setActiveFilter("active")
+    setSearchInput("")
+    setSearchQuery("")
+    setPage(1)
+  }, [])
+
+  const typeTabs = useMemo(
+    () => [
+      { key: "all", label: "All Types" },
+      ...productTypes.map((pt) => ({
+        key: String(pt.Id),
+        label: pt.Name,
+      })),
+    ],
+    [productTypes],
+  )
+
+  const hasActiveFilters = selectedTypeId !== "" || activeFilter !== "active" || searchInput.trim() !== ""
 
   const handleSearchInputChange = useCallback((e: ChangeEvent<HTMLInputElement>) => {
     setSearchInput(e.target.value)
@@ -150,6 +181,8 @@ export function useProductsCatalogPage() {
     selectedTypeId,
     activeFilter,
     searchInput,
+    typeTabs,
+    hasActiveFilters,
     page,
     total,
     totalPages,
@@ -160,7 +193,10 @@ export function useProductsCatalogPage() {
     editingProduct,
     suppliersProduct,
     handleTypeFilterChange,
+    handleTypeTabChange,
     handleActiveFilterChange,
+    handleStatusSegmentChange,
+    handleClearFilters,
     handleSearchInputChange,
     handleOpenCreate,
     handleOpenEdit,

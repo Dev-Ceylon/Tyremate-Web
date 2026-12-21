@@ -795,6 +795,7 @@ const api = {
   reports: {
     getOverview: (params) => ipcRenderer.invoke("reports:getOverview", params),
     getTransactions: (params) => ipcRenderer.invoke("reports:getTransactions", params),
+    getUnifiedStockValuationAndExpiry: (params) => ipcRenderer.invoke("reports:getUnifiedStockValuationAndExpiry", params),
     exportToCsv: (params) => ipcRenderer.invoke("reports:exportToCsv", params),
     saveCsv: (params) => ipcRenderer.invoke("reports:saveCsv", params),
 

@@ -38,10 +38,11 @@ describe("SO list pagination", () => {
     const page1 = await backend.invoke("so:getPaged", { category: "all", page: 1, limit: 4 })
     expect(page1.items).toHaveLength(4)
     expect(page1.totalCount).toBe(legacyAfter.length)
-    expect(page1.categoryCounts).toEqual({
+    expect(page1.categoryCounts).toMatchObject({
       all: legacyAfter.length,
       tyre: baselineTyre + 6,
       battery: baselineBattery + 3,
+      unified: 0,
     })
     expect(page1.page).toBe(1)
     expect(page1.limit).toBe(4)

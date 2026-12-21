@@ -9,6 +9,10 @@ exports.createSalesReturnLine = (line) => {
         TyreID,
         SoBatteryID,
         BatteryID,
+        SOItemId,
+        ProductId,
+        ProductStorageId,
+        ProductBatchId,
         SerialNo,
         ReturnedQty,
         UnitPrice,
@@ -27,7 +31,7 @@ exports.createSalesReturnLine = (line) => {
         Approved,
         InspectionNotes
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `)
     .run(
       line.SalesReturnID,
@@ -35,6 +39,10 @@ exports.createSalesReturnLine = (line) => {
       line.TyreID ?? null,
       line.SoBatteryID ?? null,
       line.BatteryID ?? null,
+      line.SOItemId ?? null,
+      line.ProductId ?? null,
+      line.ProductStorageId ?? null,
+      line.ProductBatchId ?? null,
       line.SerialNo ?? null,
       line.ReturnedQty,
       line.UnitPrice,
@@ -60,15 +68,22 @@ exports.createSalesReturnLine = (line) => {
 const SALES_RETURN_LINE_SELECT = `
   SELECT
     srl.*,
-    COALESCE(t.Brand, b.Brand) AS Brand,
+    COALESCE(pm.Brand, t.Brand, b.Brand) AS Brand,
     t.Size,
     t.Pattern,
     b.Brand AS BatteryBrand,
-    b.Model AS BatteryModel,
+    COALESCE(pm.Model, b.Model) AS BatteryModel,
     b.Capacity,
     b.Voltage,
     b.Application,
     b.Technology,
+    pm.Code AS ProductCode,
+    pm.Name AS ProductName,
+    ptm.Code AS ProductTypeCode,
+    ptm.Name AS ProductTypeName,
+    psb.BatchCode AS ProductBatchCode,
+    psb.DotOrSerial AS ProductDotOrSerial,
+    psb.ExpiryDate AS ProductExpiryDate,
     smb.DOT,
     bsmb.BatchCode,
     bsmb.ExpiryDate,
@@ -77,6 +92,9 @@ const SALES_RETURN_LINE_SELECT = `
     srd.DispositionCode,
     srd.DispositionName
   FROM SalesReturnLine srl
+  LEFT JOIN ProductM pm ON pm.Id = srl.ProductId
+  LEFT JOIN ProductTypeM ptm ON ptm.Id = pm.ProductTypeId
+  LEFT JOIN ProductStorageBatch psb ON psb.Id = srl.ProductBatchId
   LEFT JOIN TyreM t ON t.Id = srl.TyreID
   LEFT JOIN BatteryM b ON b.Id = srl.BatteryID
   LEFT JOIN StorageManagerBatch smb ON smb.Id = srl.StorageManagerBatchID
@@ -84,6 +102,20 @@ const SALES_RETURN_LINE_SELECT = `
   LEFT JOIN SalesReturnConditionM src ON src.Id = srl.ConditionId
   LEFT JOIN SalesReturnDispositionM srd ON srd.Id = srl.DispositionId
 `
+
+exports.getReturnedQtyBySOItemId = (soItemId) => {
+  const row = db
+    .prepare(`
+      SELECT COALESCE(SUM(srl.ReturnedQty), 0) AS ReturnedQty
+      FROM SalesReturnLine srl
+      INNER JOIN SalesReturn sr ON sr.SalesReturnID = srl.SalesReturnID
+      LEFT JOIN SalesReturnStatusM srs ON srs.Id = sr.StatusId
+      WHERE srl.SOItemId = ?
+        AND COALESCE(srs.StatusCode, '') <> 'REJECTED'
+    `)
+    .get(Number(soItemId))
+  return Number(row?.ReturnedQty || 0)
+}
 
 exports.getSalesReturnLineById = (id) => {
   return db

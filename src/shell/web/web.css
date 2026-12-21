@@ -957,3 +957,67 @@ td > .flex-column { display: flex; flex-direction: column; gap: 2px; }
 .pending-grn-item-icon-battery {
   color: #3b82f6;
 }
+
+/* Unified Catalog Products Page */
+.catalog-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.catalog-kpi-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 1rem 1.25rem;
+}
+
+.catalog-kpi-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted, #64748b);
+}
+
+.catalog-kpi-value {
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.catalog-search-field {
+  flex: 1 1 280px;
+}
+
+.catalog-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 2rem 1rem;
+}
+
+.catalog-code-pill {
+  display: inline-block;
+  padding: 0.18rem 0.5rem;
+  border-radius: 6px;
+  background: rgba(148, 163, 184, 0.14);
+  font-weight: 600;
+  font-size: 0.82rem;
+}
+
+.catalog-product-name {
+  font-weight: 600;
+}
+
+.catalog-row-actions {
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.catalog-btn-sm {
+  padding: 0.32rem 0.7rem;
+  font-size: 0.82rem;
+}

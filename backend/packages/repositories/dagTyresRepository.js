@@ -7,6 +7,7 @@ exports.getAllDAGTyres = () => {
         dt.ID,
         dt.DAGID,
         dt.TyreID,
+        dt.ProductId,
         dt.StorageLocationID,
         dt.Qty
       FROM DAGTyres dt
@@ -22,6 +23,7 @@ exports.getDAGTyresByDAGId = (dagId) => {
         dt.ID,
         dt.DAGID,
         dt.TyreID,
+        dt.ProductId,
         dt.StorageLocationID,
         dt.Qty
       FROM DAGTyres dt
@@ -38,14 +40,23 @@ exports.getDAGTyresByDAGIdWithDetails = (dagId) => {
         dt.ID,
         dt.DAGID,
         dt.TyreID,
+        dt.ProductId,
         dt.StorageLocationID,
         dt.Qty,
-        t.Size AS TyreCode,
-        t.Pattern AS TyreName,
+        COALESCE(pm.Code, t.Size) AS TyreCode,
+        COALESCE(pm.Name, t.Pattern) AS TyreName,
+        pm.Code AS ProductCode,
+        pm.Name AS ProductName,
+        pm.Brand AS ProductBrand,
+        pm.Model AS ProductModel,
+        ptm.Name AS ProductTypeName,
+        ptm.SupportsDag,
         sl.LocationCode AS StorageLocationCode,
         sl.LocationName AS StorageLocationName
       FROM DAGTyres dt
-      INNER JOIN TyreM t ON t.Id = dt.TyreID
+      LEFT JOIN ProductM pm ON pm.Id = dt.ProductId
+      LEFT JOIN ProductTypeM ptm ON ptm.Id = pm.ProductTypeId
+      LEFT JOIN TyreM t ON t.Id = dt.TyreID
       INNER JOIN StorageLocationM sl ON sl.Id = dt.StorageLocationID
       WHERE dt.DAGID = ?
       ORDER BY dt.ID DESC
@@ -60,6 +71,7 @@ exports.getDAGTyreById = (id) => {
         dt.ID,
         dt.DAGID,
         dt.TyreID,
+        dt.ProductId,
         dt.StorageLocationID,
         dt.Qty
       FROM DAGTyres dt
@@ -74,14 +86,16 @@ exports.createDAGTyre = (dagTyre) => {
       INSERT INTO DAGTyres (
         DAGID,
         TyreID,
+        ProductId,
         StorageLocationID,
         Qty
       )
-      VALUES (?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?)
     `)
     .run(
       dagTyre.DAGID,
       dagTyre.TyreID,
+      dagTyre.ProductId ?? null,
       dagTyre.StorageLocationID,
       dagTyre.Qty
     )
@@ -96,6 +110,7 @@ exports.updateDAGTyre = (id, dagTyre) => {
       SET
         DAGID = ?,
         TyreID = ?,
+        ProductId = COALESCE(?, ProductId),
         StorageLocationID = ?,
         Qty = ?
       WHERE ID = ?
@@ -103,6 +118,7 @@ exports.updateDAGTyre = (id, dagTyre) => {
     .run(
       dagTyre.DAGID,
       dagTyre.TyreID,
+      dagTyre.ProductId ?? null,
       dagTyre.StorageLocationID,
       dagTyre.Qty,
       id

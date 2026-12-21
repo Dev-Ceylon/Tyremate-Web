@@ -210,16 +210,19 @@ function calculateGrowth(current, previous) {
  */
 exports.getSalesReportOverview = async (params = {}) => {
   const range = resolveDateRange(params)
+  const productTypeId = params.productTypeId ?? null
 
   // 1. Fetch current summary and prior summary in parallel
   const currentSummary = reportRepo.getSalesSummary({
     fromDate: range.fromDate,
     toDate: range.toDate,
+    productTypeId,
   })
 
   const priorSummary = reportRepo.getSalesSummary({
     fromDate: range.priorPeriod.fromDate,
     toDate: range.priorPeriod.toDate,
+    productTypeId,
   })
 
   // 2. Fetch TimeSeries data for charts
@@ -241,6 +244,7 @@ exports.getSalesReportOverview = async (params = {}) => {
     toDate: range.toDate,
     limit: Number(params.limitTop) || 5,
     category: "all",
+    productTypeId,
   })
 
   // 5. Fetch customer leaderboard
@@ -280,6 +284,10 @@ exports.getSalesReportOverview = async (params = {}) => {
 /**
  * 2. Get paginated transaction ledger with enriched display fields.
  */
+exports.getUnifiedStockValuationAndExpiry = async (params = {}) => {
+  return reportRepo.getUnifiedStockValuationAndExpiry(params)
+}
+
 exports.getSalesTransactionsReport = async (params = {}) => {
   const range = resolveDateRange(params)
 
@@ -526,5 +534,6 @@ module.exports = {
   resolveDateRange,
   getSalesReportOverview: exports.getSalesReportOverview,
   getSalesTransactionsReport: exports.getSalesTransactionsReport,
+  getUnifiedStockValuationAndExpiry: exports.getUnifiedStockValuationAndExpiry,
   exportSalesReportToCsv: exports.exportSalesReportToCsv,
 }

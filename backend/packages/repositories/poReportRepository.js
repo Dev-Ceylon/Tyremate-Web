@@ -29,31 +29,59 @@ function sanitizeDateRange(fromDate, toDate) {
  * Calculates total POs, tyre units, gross spend, discounts, net spend,
  * average PO value, and approval stats.
  */
-exports.getPoSummary = ({ fromDate, toDate }) => {
+exports.getPoSummary = ({ fromDate, toDate, productTypeId = null }) => {
   const range = sanitizeDateRange(fromDate, toDate)
+  const ptId = productTypeId !== null && productTypeId !== undefined && productTypeId !== "" ? Number(productTypeId) : null
 
-  const summary = db
+  const legacySummary = ptId
+    ? { totalPOs: 0, totalTyresOrdered: 0, grossSpend: 0, totalDiscounts: 0, netSpend: 0, adminApprovedCount: 0, supplierApprovedCount: 0, pendingAdminApprovalCount: 0 }
+    : db
+        .prepare(`
+          SELECT
+            COUNT(DISTINCT p.ID) AS totalPOs,
+            COALESCE(SUM(pt.Qty), 0) AS totalTyresOrdered,
+            COALESCE(SUM(pt.Price * pt.Qty), 0) AS grossSpend,
+            COALESCE(SUM(pt.Price * pt.Qty * (COALESCE(pt.Discount, 0) / 100.0)), 0) AS totalDiscounts,
+            COALESCE(SUM(pt.Price * pt.Qty * (1 - COALESCE(pt.Discount, 0) / 100.0)), 0) AS netSpend,
+            COUNT(DISTINCT CASE WHEN p.IsAdminApproved = 1 THEN p.ID END) AS adminApprovedCount,
+            COUNT(DISTINCT CASE WHEN p.IsSupplierApproved = 1 THEN p.ID END) AS supplierApprovedCount,
+            COUNT(DISTINCT CASE WHEN p.IsAdminApproved = 0 THEN p.ID END) AS pendingAdminApprovalCount
+          FROM PO p
+          LEFT JOIN POTyres pt ON pt.POID = p.ID
+          WHERE COALESCE(p.Category, 'tyre') <> 'unified'
+            AND substr(p.Date, 1, 10) BETWEEN ? AND ?
+        `)
+        .get(range.fromDate, range.toDate)
+
+  const unifiedConds = ["substr(p.Date, 1, 10) BETWEEN ? AND ?"]
+  const unifiedParams = [range.fromDate, range.toDate]
+  if (ptId) {
+    unifiedConds.push("pi.ProductTypeId = ?")
+    unifiedParams.push(ptId)
+  }
+
+  const unifiedSummary = db
     .prepare(`
       SELECT
         COUNT(DISTINCT p.ID) AS totalPOs,
-        COALESCE(SUM(pt.Qty), 0) AS totalTyresOrdered,
-        COALESCE(SUM(pt.Price * pt.Qty), 0) AS grossSpend,
-        COALESCE(SUM(pt.Price * pt.Qty * (COALESCE(pt.Discount, 0) / 100.0)), 0) AS totalDiscounts,
-        COALESCE(SUM(pt.Price * pt.Qty * (1 - COALESCE(pt.Discount, 0) / 100.0)), 0) AS netSpend,
+        COALESCE(SUM(pi.Qty), 0) AS totalUnitsOrdered,
+        COALESCE(SUM(pi.UnitPrice * pi.Qty), 0) AS grossSpend,
+        COALESCE(SUM(pi.UnitPrice * pi.Qty * (COALESCE(pi.DiscountPercent, 0) / 100.0)), 0) AS totalDiscounts,
+        COALESCE(SUM(pi.LineTotal), 0) AS netSpend,
         COUNT(DISTINCT CASE WHEN p.IsAdminApproved = 1 THEN p.ID END) AS adminApprovedCount,
         COUNT(DISTINCT CASE WHEN p.IsSupplierApproved = 1 THEN p.ID END) AS supplierApprovedCount,
         COUNT(DISTINCT CASE WHEN p.IsAdminApproved = 0 THEN p.ID END) AS pendingAdminApprovalCount
-      FROM PO p
-      LEFT JOIN POTyres pt ON pt.POID = p.ID
-      WHERE substr(p.Date, 1, 10) BETWEEN ? AND ?
+      FROM POItems pi
+      INNER JOIN PO p ON p.ID = pi.POId
+      WHERE ${unifiedConds.join(" AND ")}
     `)
-    .get(range.fromDate, range.toDate)
+    .get(...unifiedParams)
 
-  const totalPOs = Number(summary?.totalPOs || 0)
-  const totalTyresOrdered = Number(summary?.totalTyresOrdered || 0)
-  const grossSpend = Number(summary?.grossSpend || 0)
-  const totalDiscounts = Number(summary?.totalDiscounts || 0)
-  const netSpend = Number(summary?.netSpend || 0)
+  const totalPOs = Number(legacySummary?.totalPOs || 0) + Number(unifiedSummary?.totalPOs || 0)
+  const totalTyresOrdered = Number(legacySummary?.totalTyresOrdered || 0) + Number(unifiedSummary?.totalUnitsOrdered || 0)
+  const grossSpend = Number(legacySummary?.grossSpend || 0) + Number(unifiedSummary?.grossSpend || 0)
+  const totalDiscounts = Number(legacySummary?.totalDiscounts || 0) + Number(unifiedSummary?.totalDiscounts || 0)
+  const netSpend = Number(legacySummary?.netSpend || 0) + Number(unifiedSummary?.netSpend || 0)
   const averagePoValue = totalPOs > 0 ? netSpend / totalPOs : 0
 
   return {
@@ -65,9 +93,9 @@ exports.getPoSummary = ({ fromDate, toDate }) => {
     netSpend: Number(netSpend.toFixed(2)),
     averagePoValue: Number(averagePoValue.toFixed(2)),
     approvalStats: {
-      adminApprovedCount: Number(summary?.adminApprovedCount || 0),
-      supplierApprovedCount: Number(summary?.supplierApprovedCount || 0),
-      pendingAdminApprovalCount: Number(summary?.pendingAdminApprovalCount || 0),
+      adminApprovedCount: Number(legacySummary?.adminApprovedCount || 0) + Number(unifiedSummary?.adminApprovedCount || 0),
+      supplierApprovedCount: Number(legacySummary?.supplierApprovedCount || 0) + Number(unifiedSummary?.supplierApprovedCount || 0),
+      pendingAdminApprovalCount: Number(legacySummary?.pendingAdminApprovalCount || 0) + Number(unifiedSummary?.pendingAdminApprovalCount || 0),
     },
   }
 }
@@ -294,6 +322,51 @@ exports.getTopProcuredTyres = ({ fromDate, toDate, limit = 10 }) => {
     netSpend: Number(Number(r.netSpend || 0).toFixed(2)),
     averageUnitPrice: Number(Number(r.averageUnitPrice || 0).toFixed(2)),
   }))
+}
+
+exports.getTopProcuredProducts = ({ fromDate, toDate, limit = 10, productTypeId = null }) => {
+  const range = sanitizeDateRange(fromDate, toDate)
+  const safeLimit = Math.max(1, Math.min(Number(limit) || 10, 50))
+  const ptId = productTypeId !== null && productTypeId !== undefined && productTypeId !== "" ? Number(productTypeId) : null
+
+  const conds = ["substr(p.Date, 1, 10) BETWEEN ? AND ?"]
+  const params = [range.fromDate, range.toDate]
+  if (ptId) {
+    conds.push("pi.ProductTypeId = ?")
+    params.push(ptId)
+  }
+
+  return db
+    .prepare(`
+      SELECT
+        pm.Id AS productId,
+        pm.Code AS productCode,
+        pm.Name AS productName,
+        pm.Brand AS brand,
+        pm.Model AS model,
+        ptm.Id AS productTypeId,
+        ptm.Name AS productTypeName,
+        SUM(pi.Qty) AS unitsOrdered,
+        SUM(pi.UnitPrice * pi.Qty) AS grossSpend,
+        SUM(pi.LineTotal) AS netSpend,
+        ROUND(SUM(pi.LineTotal) / NULLIF(SUM(pi.Qty), 0), 2) AS averageUnitPrice
+      FROM POItems pi
+      INNER JOIN PO p ON p.ID = pi.POId
+      INNER JOIN ProductM pm ON pm.Id = pi.ProductId
+      INNER JOIN ProductTypeM ptm ON ptm.Id = pi.ProductTypeId
+      WHERE ${conds.join(" AND ")}
+      GROUP BY pm.Id, pm.Code, pm.Name, pm.Brand, pm.Model, ptm.Id, ptm.Name
+      ORDER BY netSpend DESC
+      LIMIT ?
+    `)
+    .all(...params, safeLimit)
+    .map((r) => ({
+      ...r,
+      unitsOrdered: Number(r.unitsOrdered || 0),
+      grossSpend: Number(Number(r.grossSpend || 0).toFixed(2)),
+      netSpend: Number(Number(r.netSpend || 0).toFixed(2)),
+      averageUnitPrice: Number(Number(r.averageUnitPrice || 0).toFixed(2)),
+    }))
 }
 
 /**

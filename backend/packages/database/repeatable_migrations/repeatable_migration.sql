@@ -435,3 +435,15 @@ ALTER TABLE POGoodsReceiptBatches ADD COLUMN ExpiryDate TEXT;
 CREATE INDEX IF NOT EXISTS idx_po_grn_lines_po_item ON POGoodsReceiptLines (POItemId, GoodsReceiptID);
 CREATE INDEX IF NOT EXISTS idx_po_grn_lines_po_item_supplier ON POGoodsReceiptLines (POItemSupplierId, GoodsReceiptID);
 CREATE INDEX IF NOT EXISTS idx_po_grn_lines_product ON POGoodsReceiptLines (ProductId);
+
+-- 12. Unified Sales Returns & DAG Product extensions (Phase 6)
+ALTER TABLE SalesReturnLine ADD COLUMN SOItemId INTEGER REFERENCES SOItems(Id);
+ALTER TABLE SalesReturnLine ADD COLUMN ProductId INTEGER REFERENCES ProductM(Id);
+ALTER TABLE SalesReturnLine ADD COLUMN ProductStorageId INTEGER REFERENCES ProductStorage(Id);
+ALTER TABLE SalesReturnLine ADD COLUMN ProductBatchId INTEGER REFERENCES ProductStorageBatch(Id);
+
+CREATE INDEX IF NOT EXISTS idx_sales_return_line_so_item ON SalesReturnLine (SOItemId);
+CREATE INDEX IF NOT EXISTS idx_sales_return_line_product ON SalesReturnLine (ProductId);
+
+ALTER TABLE DAGTyres ADD COLUMN ProductId INTEGER REFERENCES ProductM(Id);
+CREATE INDEX IF NOT EXISTS idx_dag_tyres_product_id ON DAGTyres (ProductId);

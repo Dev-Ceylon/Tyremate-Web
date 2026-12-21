@@ -29,22 +29,46 @@ function sanitizeDateRange(fromDate, toDate) {
  * Covers Tyre Sales Orders (SO), DAG Retreading (DAGSales), Bay Services (OtherService),
  * and Deductions (CreditNoteM).
  */
-exports.getSalesSummary = ({ fromDate, toDate }) => {
+exports.getSalesSummary = ({ fromDate, toDate, productTypeId = null }) => {
   const range = sanitizeDateRange(fromDate, toDate)
+  const ptId = productTypeId !== null && productTypeId !== undefined && productTypeId !== "" ? Number(productTypeId) : null
 
-  // 1a. Tyre Sales Orders
-  const soSummary = db
+  // 1a. Tyre Sales Orders (skipped when filtering by a specific ProductTypeId)
+  const soSummary = ptId
+    ? { orderCount: 0, grossAmount: 0, discountAmount: 0, netAmount: 0 }
+    : db
+        .prepare(`
+          SELECT
+            COUNT(DISTINCT s.SoID) AS orderCount,
+            COALESCE(SUM(st.Price * st.Qty), 0) AS grossAmount,
+            COALESCE(SUM(st.Price * st.Qty * (COALESCE(st.Discount, 0) / 100.0)), 0) AS discountAmount,
+            COALESCE(SUM(st.Price * st.Qty * (1 - COALESCE(st.Discount, 0) / 100.0)), 0) AS netAmount
+          FROM SO s
+          LEFT JOIN SoTyres st ON st.SoID = s.SoID
+          WHERE COALESCE(s.Category, 'tyre') <> 'unified'
+            AND COALESCE(s.Date, substr(s.CreatedDateTime, 1, 10)) BETWEEN ? AND ?
+        `)
+        .get(range.fromDate, range.toDate)
+
+  // 1a-ii. Unified Sales Orders (SOItems)
+  const unifiedConditions = ["COALESCE(s.Date, substr(s.CreatedDateTime, 1, 10)) BETWEEN ? AND ?"]
+  const unifiedParams = [range.fromDate, range.toDate]
+  if (ptId) {
+    unifiedConditions.push("si.ProductTypeId = ?")
+    unifiedParams.push(ptId)
+  }
+  const unifiedSummary = db
     .prepare(`
       SELECT
         COUNT(DISTINCT s.SoID) AS orderCount,
-        COALESCE(SUM(st.Price * st.Qty), 0) AS grossAmount,
-        COALESCE(SUM(st.Price * st.Qty * (COALESCE(st.Discount, 0) / 100.0)), 0) AS discountAmount,
-        COALESCE(SUM(st.Price * st.Qty * (1 - COALESCE(st.Discount, 0) / 100.0)), 0) AS netAmount
-      FROM SO s
-      LEFT JOIN SoTyres st ON st.SoID = s.SoID
-      WHERE COALESCE(s.Date, substr(s.CreatedDateTime, 1, 10)) BETWEEN ? AND ?
+        COALESCE(SUM(si.UnitPrice * si.Quantity), 0) AS grossAmount,
+        COALESCE(SUM(si.UnitPrice * si.Quantity * (COALESCE(si.DiscountPercent, 0) / 100.0)), 0) AS discountAmount,
+        COALESCE(SUM(si.LineTotal), 0) AS netAmount
+      FROM SOItems si
+      INNER JOIN SO s ON s.SoID = si.SOId
+      WHERE ${unifiedConditions.join(" AND ")}
     `)
-    .get(range.fromDate, range.toDate)
+    .get(...unifiedParams)
 
   // 1b. DAG Retreading Services
   const dagSummary = db
@@ -88,22 +112,27 @@ exports.getSalesSummary = ({ fromDate, toDate }) => {
   const tyreNet = Number(soSummary?.netAmount || 0)
   const tyreOrders = Number(soSummary?.orderCount || 0)
 
-  const dagGross = Number(dagSummary?.netAmount || 0)
+  const unifiedGross = Number(unifiedSummary?.grossAmount || 0)
+  const unifiedDiscounts = Number(unifiedSummary?.discountAmount || 0)
+  const unifiedNet = Number(unifiedSummary?.netAmount || 0)
+  const unifiedOrders = Number(unifiedSummary?.orderCount || 0)
+
+  const dagGross = ptId ? 0 : Number(dagSummary?.netAmount || 0)
   const dagNet = dagGross
-  const dagTakes = Number(dagSummary?.takeCount || 0)
+  const dagTakes = ptId ? 0 : Number(dagSummary?.takeCount || 0)
 
-  const serviceGross = Number(serviceSummary?.netAmount || 0)
+  const serviceGross = ptId ? 0 : Number(serviceSummary?.netAmount || 0)
   const serviceNet = serviceGross
-  const serviceCount = Number(serviceSummary?.serviceCount || 0)
+  const serviceCount = ptId ? 0 : Number(serviceSummary?.serviceCount || 0)
 
-  const returnsDeduction = Number(creditNotesSummary?.returnAmount || 0)
+  const returnsDeduction = ptId ? 0 : Number(creditNotesSummary?.returnAmount || 0)
   const returnsCount = Number(creditNotesSummary?.returnCount || 0)
 
-  const grossRevenue = tyreGross + dagGross + serviceGross
-  const totalDiscounts = tyreDiscounts
+  const grossRevenue = tyreGross + unifiedGross + dagGross + serviceGross
+  const totalDiscounts = tyreDiscounts + unifiedDiscounts
   const totalReturns = returnsDeduction
-  const netRevenue = (tyreNet + dagNet + serviceNet) - totalReturns
-  const totalTransactions = tyreOrders + dagTakes + serviceCount
+  const netRevenue = (tyreNet + unifiedNet + dagNet + serviceNet) - totalReturns
+  const totalTransactions = tyreOrders + unifiedOrders + dagTakes + serviceCount
   const averageOrderValue = totalTransactions > 0 ? (netRevenue / totalTransactions) : 0
 
   return {
@@ -115,6 +144,12 @@ exports.getSalesSummary = ({ fromDate, toDate }) => {
     totalTransactions,
     averageOrderValue: Number(averageOrderValue.toFixed(2)),
     channels: {
+      unified: {
+        orderCount: unifiedOrders,
+        grossAmount: Number(unifiedGross.toFixed(2)),
+        discountAmount: Number(unifiedDiscounts.toFixed(2)),
+        netAmount: Number(unifiedNet.toFixed(2)),
+      },
       tyres: {
         orderCount: tyreOrders,
         grossAmount: Number(tyreGross.toFixed(2)),
@@ -365,14 +400,54 @@ exports.getPaymentMethodBreakdown = ({ fromDate, toDate }) => {
  * 4. Get top-selling products / services.
  * category: 'all' | 'tyres' | 'dag' | 'consumables'
  */
-exports.getTopSellingProducts = ({ fromDate, toDate, limit = 10, category = "all" }) => {
+exports.getTopSellingProducts = ({ fromDate, toDate, limit = 10, category = "all", productTypeId = null }) => {
   const range = sanitizeDateRange(fromDate, toDate)
   const safeLimit = Math.max(1, Math.min(Number(limit) || 10, 100))
+  const ptId = productTypeId !== null && productTypeId !== undefined && productTypeId !== "" ? Number(productTypeId) : null
 
   const results = {
+    products: [],
     tyres: [],
     dagTyres: [],
     consumables: [],
+  }
+
+  // Unified Products (SOItems)
+  if (category === "all" || category === "unified") {
+    const conds = ["COALESCE(s.Date, substr(s.CreatedDateTime, 1, 10)) BETWEEN ? AND ?"]
+    const params = [range.fromDate, range.toDate]
+    if (ptId) {
+      conds.push("si.ProductTypeId = ?")
+      params.push(ptId)
+    }
+    results.products = db
+      .prepare(`
+        SELECT
+          pm.Id AS productId,
+          pm.Code AS productCode,
+          pm.Name AS productName,
+          pm.Brand AS brand,
+          pm.Model AS model,
+          ptm.Id AS productTypeId,
+          ptm.Name AS productTypeName,
+          SUM(si.Quantity) AS unitsSold,
+          COALESCE(SUM(si.UnitPrice * si.Quantity), 0) AS grossRevenue,
+          COALESCE(SUM(si.LineTotal), 0) AS netRevenue
+        FROM SOItems si
+        INNER JOIN SO s ON s.SoID = si.SOId
+        INNER JOIN ProductM pm ON pm.Id = si.ProductId
+        INNER JOIN ProductTypeM ptm ON ptm.Id = si.ProductTypeId
+        WHERE ${conds.join(" AND ")}
+        GROUP BY pm.Id, pm.Code, pm.Name, pm.Brand, pm.Model, ptm.Id, ptm.Name
+        ORDER BY unitsSold DESC, netRevenue DESC
+        LIMIT ?
+      `)
+      .all(...params, safeLimit)
+      .map((r) => ({
+        ...r,
+        grossRevenue: Number(Number(r.grossRevenue).toFixed(2)),
+        netRevenue: Number(Number(r.netRevenue).toFixed(2)),
+      }))
   }
 
   // 4a. Top Tyres
@@ -723,5 +798,88 @@ exports.getSalesTransactions = ({
       page: Math.floor(safeOffset / safeLimit) + 1,
       totalPages: Math.ceil((totalStats?.totalCount || 0) / safeLimit) || 1,
     },
+  }
+}
+
+/**
+ * 7. Unified Stock Valuation, Low-Stock & Expiry/Recharge Health Report.
+ * Replaces legacy battery-only health/expiry queries with ProductTypeM-aware metrics.
+ */
+exports.getUnifiedStockValuationAndExpiry = ({ productTypeId = null, branchId = null, limit = 25 } = {}) => {
+  const safeLimit = Math.max(1, Math.min(Number(limit) || 25, 100))
+  const ptId = productTypeId !== null && productTypeId !== undefined && productTypeId !== "" ? Number(productTypeId) : null
+  const bId = branchId !== null && branchId !== undefined && branchId !== "" ? Number(branchId) : null
+
+  const storageConds = ["ps.Quantity > 0"]
+  const storageParams = []
+  if (ptId) {
+    storageConds.push("pm.ProductTypeId = ?")
+    storageParams.push(ptId)
+  }
+  if (bId) {
+    storageConds.push("ps.BranchId = ?")
+    storageParams.push(bId)
+  }
+
+  const valuation = db
+    .prepare(`
+      SELECT
+        COALESCE(SUM(ps.Quantity), 0) AS totalUnits,
+        COALESCE(SUM(ps.ReservedQuantity), 0) AS totalReservedUnits,
+        COALESCE(SUM(ps.Quantity * COALESCE(pm.CostPrice, 0)), 0) AS totalCostValue,
+        COALESCE(SUM(ps.Quantity * COALESCE(pm.UnitPrice, 0)), 0) AS totalRetailValue,
+        COUNT(DISTINCT CASE WHEN (ps.Quantity - ps.ReservedQuantity) <= pm.ReorderLevel THEN ps.ProductId END) AS lowStockProductCount
+      FROM ProductStorage ps
+      INNER JOIN ProductM pm ON pm.Id = ps.ProductId
+      WHERE ${storageConds.join(" AND ")}
+    `)
+    .get(...storageParams)
+
+  const batchConds = ["b.Quantity > 0", "b.ExpiryDate IS NOT NULL", "b.ExpiryDate <> ''"]
+  const batchParams = []
+  if (ptId) {
+    batchConds.push("pm.ProductTypeId = ?")
+    batchParams.push(ptId)
+  }
+  if (bId) {
+    batchConds.push("ps.BranchId = ?")
+    batchParams.push(bId)
+  }
+
+  const expiringBatches = db
+    .prepare(`
+      SELECT
+        b.Id AS batchId,
+        b.ProductId AS productId,
+        pm.Code AS productCode,
+        pm.Name AS productName,
+        ptm.Name AS productTypeName,
+        b.LocationId AS locationId,
+        sl.LocationName AS locationName,
+        b.BatchCode AS batchCode,
+        b.DotOrSerial AS dotOrSerial,
+        b.ExpiryDate AS expiryDate,
+        b.Quantity AS quantity,
+        b.UnitCost AS unitCost
+      FROM ProductStorageBatch b
+      INNER JOIN ProductStorage ps ON ps.Id = b.ProductStorageId
+      INNER JOIN ProductM pm ON pm.Id = b.ProductId
+      INNER JOIN ProductTypeM ptm ON ptm.Id = pm.ProductTypeId
+      INNER JOIN StorageLocationM sl ON sl.Id = b.LocationId
+      WHERE ${batchConds.join(" AND ")}
+      ORDER BY b.ExpiryDate ASC, b.Id ASC
+      LIMIT ?
+    `)
+    .all(...batchParams, safeLimit)
+
+  return {
+    summary: {
+      totalUnits: Number(valuation?.totalUnits || 0),
+      totalReservedUnits: Number(valuation?.totalReservedUnits || 0),
+      totalCostValue: Number(Number(valuation?.totalCostValue || 0).toFixed(2)),
+      totalRetailValue: Number(Number(valuation?.totalRetailValue || 0).toFixed(2)),
+      lowStockProductCount: Number(valuation?.lowStockProductCount || 0),
+    },
+    expiringBatches,
   }
 }

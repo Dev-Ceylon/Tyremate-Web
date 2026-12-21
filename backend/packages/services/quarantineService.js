@@ -11,6 +11,8 @@ const soBatteryAllocationRepo = require("../repositories/soBatteryStorageAllocat
 const batteryStorageManagerRepo = require("../repositories/batteryStorageManagerRepository")
 const batteryStorageManagerBatchRepo = require("../repositories/batteryStorageManagerBatchRepository")
 const batteryStorageManagerService = require("./batteryStorageManagerService")
+const productStorageRepo = require("../repositories/productStorageRepository")
+const productStorageBatchRepo = require("../repositories/productStorageBatchRepository")
 const productStorageService = require("./productStorageService")
 const { getStorageSourceId } = require("../constants/storageSourceConstants")
 const {
@@ -116,8 +118,41 @@ exports.receiveToQuarantine = (payload = {}, ctx = {}) => {
         continue
       }
 
+      const isUnifiedLine = Boolean(line.ProductId || line.SOItemId)
       const isBatteryLine = Boolean(line.SoBatteryID || line.BatteryID)
       const qty = normalizeQty(line.ReturnedQty || line.Qty, "ReturnedQty")
+
+      if (isUnifiedLine) {
+        const created = quarantineRepo.createQuarantineStock({
+          SourceTypeId: sourceTypeId,
+          SourceId: salesReturnId,
+          SourceLineId: line.SalesReturnLineID,
+          ProductId: line.ProductId,
+          ProductStorageId: line.ProductStorageId ?? null,
+          ProductBatchId: line.ProductBatchId ?? null,
+          SerialNo: line.SerialNo ?? null,
+          Qty: qty,
+          UnitCost: 0,
+          UnitPrice: line.UnitPrice || 0,
+          StatusId: statusHoldId,
+          Reason: line.ReturnReason || salesReturn.Notes || null,
+          ReceivedBy: receivedBy,
+          Notes: null,
+        })
+
+        quarantineRepo.createQuarantineMovement({
+          QuarantineID: created.QuarantineID,
+          FromStatusId: null,
+          ToStatusId: statusHoldId,
+          ActionId: actionReceiveId,
+          Qty: qty,
+          MovedBy: receivedBy,
+          Notes: line.ReturnReason || "Received into quarantine from unified customer return",
+        })
+
+        results.push(created)
+        continue
+      }
 
       if (isBatteryLine) {
         const soBattery = soBatteriesRepo.getSoBatteryById(line.SoBatteryID)
@@ -324,8 +359,53 @@ exports.transferToSaleable = (payload = {}, ctx = {}) => {
         continue
       }
 
+      const isUnifiedLine = Boolean(line.ProductId || line.SOItemId)
       const isBatteryLine = Boolean(line.SoBatteryID || line.BatteryID)
       const qty = normalizeQty(line.ReturnedQty, "ReturnedQty")
+
+      if (isUnifiedLine) {
+        let targetLocationId = payload.locationId ? Number(payload.locationId) : null
+        if (!targetLocationId && line.ProductStorageId) {
+          const srcStorage = productStorageRepo.getById(line.ProductStorageId)
+          targetLocationId = srcStorage?.LocationId ?? null
+        }
+        if (!targetLocationId) {
+          const summary = productStorageRepo.getStockByProductIds([line.ProductId])[0]
+          targetLocationId = summary?.Locations?.[0]?.LocationId ?? null
+        }
+        if (!targetLocationId) {
+          throw new Error(`No target storage location found to restock ProductId ${line.ProductId}`)
+        }
+
+        const srcBatch = line.ProductBatchId ? productStorageBatchRepo.getById(line.ProductBatchId) : null
+        productStorageService.stockIn({
+          productId: line.ProductId,
+          locationId: targetLocationId,
+          quantity: qty,
+          batchCode: srcBatch?.BatchCode ?? line.SerialNo ?? `RET-${salesReturnId}-${line.SalesReturnLineID}`,
+          dotOrSerial: srcBatch?.DotOrSerial ?? line.SerialNo ?? null,
+          manufactureDate: srcBatch?.ManufactureDate ?? null,
+          expiryDate: srcBatch?.ExpiryDate ?? null,
+          unitCost: srcBatch?.UnitCost ?? 0,
+        })
+
+        quarantineRepo.updateQuarantineStockStatus(quarantine.QuarantineID, statusReleasedId, {
+          ReleasedBy: releasedBy,
+          setReleasedDate: true,
+        })
+        quarantineRepo.createQuarantineMovement({
+          QuarantineID: quarantine.QuarantineID,
+          FromStatusId: quarantine.StatusId,
+          ToStatusId: statusReleasedId,
+          ActionId: actionTransferId,
+          Qty: qty,
+          MovedBy: releasedBy,
+          Notes: "Restocked unified product into saleable storage",
+        })
+
+        results.push(quarantineRepo.getQuarantineStockById(quarantine.QuarantineID))
+        continue
+      }
 
       if (isBatteryLine) {
         const soBattery = soBatteriesRepo.getSoBatteryById(line.SoBatteryID)

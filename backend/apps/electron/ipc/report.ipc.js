@@ -21,6 +21,11 @@ registerIpcHandler("reports:getTransactions", { permission: "reports.view" }, as
   return reportService.getSalesTransactionsReport(params)
 })
 
+// 1b-ii. Get Unified Stock Valuation & Expiry Report
+registerIpcHandler("reports:getUnifiedStockValuationAndExpiry", { permission: "reports.view" }, async (_event, params = {}) => {
+  return reportService.getUnifiedStockValuationAndExpiry(params)
+})
+
 // 1c. Export Sales Data to CSV (Returns Raw Content & Filename)
 registerIpcHandler("reports:exportToCsv", { permission: "reports.view" }, async (_event, params = {}) => {
   return reportExportService.exportToCsv(params)

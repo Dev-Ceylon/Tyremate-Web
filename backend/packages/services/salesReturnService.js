@@ -6,6 +6,8 @@ const soTyresRepo = require("../repositories/soTyresRepository")
 const soTyreReturnRepo = require("../repositories/soTyreReturnRepository")
 const allocationRepo = require("../repositories/soTyreStorageAllocationRepository")
 const soBatteriesRepo = require("../repositories/soBatteriesRepository")
+const soItemsRepo = require("../repositories/soItemsRepository")
+const soItemAllocationRepo = require("../repositories/soItemAllocationRepository")
 const soBatteryReturnRepo = require("../repositories/soBatteryReturnRepository")
 const batteryAllocationRepo = require("../repositories/soBatteryStorageAllocationRepository")
 const batteryStorageManagerBatchRepo = require("../repositories/batteryStorageManagerBatchRepository")
@@ -64,7 +66,9 @@ exports.createRequest = (payload = {}, ctx = {}) => {
     if (!so) {
       throw new Error(`Sales Order with ID ${soId} not found`)
     }
-    const category = so.Category === "battery" ? "battery" : "tyre"
+    const rawLines = Array.isArray(payload.lines) ? payload.lines : []
+    const isUnified = so.Category === "unified" || rawLines.some((l) => l.SOItemId || l.soItemId)
+    const category = isUnified ? "unified" : so.Category === "battery" ? "battery" : "tyre"
 
     const returnTypeId = getSalesReturnTypeIdByCode(returnType)
     if (!returnTypeId) {
@@ -84,7 +88,7 @@ exports.createRequest = (payload = {}, ctx = {}) => {
     const temp = salesReturnRepo.createSalesReturn({
       ReturnNo: `SR-TEMP-${Date.now()}`,
       SoID: soId,
-      Category: category,
+      Category: category === "battery" ? "battery" : "tyre",
       InvoiceID: invoiceId,
       CustomerID: customerId,
       WalkinCustomerID: walkinCustomerId,
@@ -101,6 +105,72 @@ exports.createRequest = (payload = {}, ctx = {}) => {
     const lines = Array.isArray(payload.lines) ? payload.lines : []
     if (lines.length === 0) {
       throw new Error("At least one return line is required")
+    }
+
+    if (category === "unified") {
+      const soItems = soItemsRepo.getBySoId(soId)
+      const soItemMap = new Map(soItems.map((item) => [Number(item.Id), item]))
+      const allAllocs = soItemAllocationRepo.getBySoId(soId)
+      const allocBySoItem = new Map()
+      for (const a of allAllocs) {
+        const list = allocBySoItem.get(Number(a.SOItemId)) || []
+        list.push(a)
+        allocBySoItem.set(Number(a.SOItemId), list)
+      }
+
+      const requestedBySoItem = new Map()
+
+      for (const line of lines) {
+        const soItemId = normalizeId(line.soItemId || line.SOItemId, "SOItemId")
+        const soItem = soItemMap.get(soItemId)
+        if (!soItem) {
+          throw new Error(`SOItem with ID ${soItemId} not found for SO ${soId}`)
+        }
+
+        const returnedQty = normalizeQty(line.returnedQty || line.ReturnedQty || line.Qty, "ReturnedQty")
+        requestedBySoItem.set(soItemId, (requestedBySoItem.get(soItemId) || 0) + returnedQty)
+
+        const itemAllocs = allocBySoItem.get(soItemId) || []
+        const firstAlloc = itemAllocs[0] || null
+        const productStorageId = line.productStorageId ?? line.ProductStorageId ?? firstAlloc?.ProductStorageId ?? null
+        const productBatchId = line.productBatchId ?? line.ProductBatchId ?? firstAlloc?.BatchId ?? null
+
+        const unitPrice = Number(line.unitPrice ?? line.UnitPrice ?? soItem.UnitPrice ?? 0)
+        const discount = Number(line.discount ?? line.Discount ?? soItem.DiscountPercent ?? 0)
+        const lineAmount = Math.round(returnedQty * unitPrice * (1 - discount / 100) * 100) / 100
+
+        salesReturnLineRepo.createSalesReturnLine({
+          SalesReturnID: temp.SalesReturnID,
+          SOItemId: soItemId,
+          ProductId: soItem.ProductId,
+          ProductStorageId: productStorageId,
+          ProductBatchId: productBatchId,
+          SerialNo: line.serialNo || line.SerialNo || null,
+          ReturnedQty: returnedQty,
+          UnitPrice: unitPrice,
+          Discount: discount,
+          LineAmount: lineAmount,
+          ReturnReason: line.returnReason || line.ReturnReason || null,
+          ConditionId: null,
+          DispositionId: null,
+          Inspected: 0,
+          Approved: 0,
+          InspectionNotes: null,
+        })
+      }
+
+      for (const [soItemId, requestedQty] of requestedBySoItem) {
+        const soItem = soItemMap.get(soItemId)
+        const alreadyReturned = salesReturnLineRepo.getReturnedQtyBySOItemId(soItemId) - requestedQty
+        const deliverableBase = Number(soItem.DeliveredQuantity || 0) > 0 ? Number(soItem.DeliveredQuantity) : Number(soItem.Quantity || 0)
+        const remaining = deliverableBase - alreadyReturned
+        if (requestedQty > remaining) {
+          throw new Error(`Return quantity (${requestedQty}) exceeds remaining returnable quantity (${Math.max(0, remaining)}) for SOItemId ${soItemId}`)
+        }
+      }
+
+      quarantineService.receiveToQuarantine({ salesReturnId: temp.SalesReturnID, receivedBy: requestedBy })
+      return salesReturnRepo.getSalesReturnById(temp.SalesReturnID)
     }
 
     if (category === "battery") {
