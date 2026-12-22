@@ -1,5 +1,5 @@
 "use client"
-import { useCallback, useEffect, useState, type ChangeEvent } from "react"
+import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from "react"
 import { useAuthorization } from "../../../shared/hooks/auth/useAuthorization"
 import type { ProductTypeRecord, UnifiedStockSnapshotRecord } from "../../products/models/productTypes"
 
@@ -79,6 +79,11 @@ export function useUnifiedStockSnapshotPage() {
     setPage(1)
   }, [])
 
+  const handleTypeTabChange = useCallback((key: string) => {
+    setSelectedTypeId(key === "all" ? "" : Number(key))
+    setPage(1)
+  }, [])
+
   const handleBranchChange = useCallback((e: ChangeEvent<HTMLSelectElement>) => {
     setSelectedBranchId(e.target.value === "" ? "" : Number(e.target.value))
     setPage(1)
@@ -89,9 +94,55 @@ export function useUnifiedStockSnapshotPage() {
     setPage(1)
   }, [])
 
+  const handleSelectAllStock = useCallback(() => {
+    setLowStockOnly(false)
+    setPage(1)
+  }, [])
+
+  const handleSelectLowStockOnly = useCallback(() => {
+    setLowStockOnly(true)
+    setPage(1)
+  }, [])
+
   const handleSearchChange = useCallback((e: ChangeEvent<HTMLInputElement>) => {
     setSearchInput(e.target.value)
   }, [])
+
+  const handleClearFilters = useCallback(() => {
+    setSelectedTypeId("")
+    setSelectedBranchId("")
+    setLowStockOnly(false)
+    setSearchInput("")
+    setSearchQuery("")
+    setPage(1)
+  }, [])
+
+  const typeTabs = useMemo(
+    () => [
+      { key: "all", label: "All Types" },
+      ...productTypes.map((pt) => ({
+        key: String(pt.Id),
+        label: pt.Name,
+      })),
+    ],
+    [productTypes],
+  )
+
+  const hasActiveFilters =
+    selectedTypeId !== "" ||
+    selectedBranchId !== "" ||
+    lowStockOnly ||
+    searchInput.trim() !== ""
+
+  const stats = useMemo(() => {
+    const onHand = items.reduce((sum, r) => sum + Number(r.OnHandQty || 0), 0)
+    const reserved = items.reduce((sum, r) => sum + Number(r.ReservedQty || 0), 0)
+    const available = items.reduce((sum, r) => sum + Number(r.AvailableToSellQty || 0), 0)
+    const lowStockCount = items.filter(
+      (r) => Number(r.AvailableToSellQty || 0) <= Number(r.ReorderLevel || 0),
+    ).length
+    return { onHand, reserved, available, lowStockCount }
+  }, [items])
 
   const handlePrevPage = useCallback(() => setPage((p) => Math.max(1, p - 1)), [])
   const handleNextPage = useCallback(() => setPage((p) => Math.min(totalPages, p + 1)), [totalPages])
@@ -104,6 +155,9 @@ export function useUnifiedStockSnapshotPage() {
     selectedBranchId,
     lowStockOnly,
     searchInput,
+    typeTabs,
+    hasActiveFilters,
+    stats,
     page,
     total,
     totalPages,
@@ -111,9 +165,13 @@ export function useUnifiedStockSnapshotPage() {
     loading,
     error,
     handleTypeChange,
+    handleTypeTabChange,
     handleBranchChange,
     handleLowStockToggle,
+    handleSelectAllStock,
+    handleSelectLowStockOnly,
     handleSearchChange,
+    handleClearFilters,
     handlePrevPage,
     handleNextPage,
   }
