@@ -5,7 +5,13 @@ exports.getPendingGoodsReceipts = (filters = {}) => {
   const cat = filters.Category ? String(filters.Category).trim().toLowerCase() : "all"
   const includeTyres = (cat === "all" || cat === "tyre") && filters.ProductTypeId == null && filters.POItemId == null
   const includeBatteries = (cat === "all" || cat === "battery") && filters.ProductTypeId == null && filters.POItemId == null
-  const includeUnified = cat === "all" || cat === "unified" || filters.ProductTypeId != null || filters.POItemId != null
+  const includeUnified =
+    cat === "all" ||
+    cat === "unified" ||
+    cat === "tyre" ||
+    cat === "battery" ||
+    filters.ProductTypeId != null ||
+    filters.POItemId != null
 
   const buildTyreQuery = () => {
     const conditions = [
