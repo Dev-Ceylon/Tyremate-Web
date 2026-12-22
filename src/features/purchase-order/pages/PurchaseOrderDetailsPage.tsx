@@ -8,7 +8,6 @@ import { PurchaseOrderLineRow } from "../components/PurchaseOrderLineRow"
 import { PurchaseOrderUnifiedItemsTable } from "../components/PurchaseOrderUnifiedItemsTable"
 import { ReassignPoSupplierModal } from "../components/ReassignPoSupplierModal"
 import { GoodsReceiptModal } from "../../goods-receipt/components/GoodsReceiptModal"
-import { LinkedInquiriesCard } from "../../inquiry/components/LinkedInquiriesCard"
 import { LoadingState } from "../../../shared/ui/progress"
 
 export default function PurchaseOrderDetailsPage() {
@@ -177,8 +176,6 @@ export default function PurchaseOrderDetailsPage() {
           </div>
         )}
       </section>
-
-      <LinkedInquiriesCard inquiries={order.LinkedInquiries} />
 
       <PrinterModal
         isOpen={isPrinterModalOpen}

@@ -254,6 +254,9 @@ exports.getPendingGoodsReceipts = (filters = {}) => {
     if (filters.ProductTypeId != null) {
       conditions.push("pi.ProductTypeId = ?")
       params.push(Number(filters.ProductTypeId))
+    } else if (cat === "tyre" || cat === "battery") {
+      conditions.push("UPPER(ptm.Code) = ?")
+      params.push(cat.toUpperCase())
     }
 
     if (filters.ExpectedFrom) {

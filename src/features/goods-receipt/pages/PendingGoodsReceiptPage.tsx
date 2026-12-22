@@ -61,9 +61,17 @@ export default function PendingGoodsReceiptPage() {
     if (poCategoryFilter === "unified") {
       list = list.filter((r) => r.Category === "unified")
     } else if (poCategoryFilter === "tyre") {
-      list = list.filter((r) => r.Category !== "battery" && r.Category !== "unified")
+      list = list.filter(
+        (r) =>
+          (r.Category !== "battery" && r.Category !== "unified") ||
+          String(r.ProductTypeCode || "").toUpperCase() === "TYRE",
+      )
     } else if (poCategoryFilter === "battery") {
-      list = list.filter((r) => r.Category === "battery")
+      list = list.filter(
+        (r) =>
+          r.Category === "battery" ||
+          String(r.ProductTypeCode || "").toUpperCase() === "BATTERY",
+      )
     }
 
     const query = searchQuery.trim().toLowerCase()
