@@ -18,18 +18,31 @@ export function useUnifiedProductSearchSelect({
   const [isOpen, setIsOpen] = useState(false)
   const [loading, setLoading] = useState(false)
   const requestSeqRef = useRef(0)
+  const containerRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     setQuery(value ? `${value.Code} — ${value.Name}` : "")
   }, [value])
+
+  useEffect(() => {
+    if (!isOpen) return
+    const handlePointerDown = (event: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setIsOpen(false)
+      }
+    }
+    document.addEventListener("mousedown", handlePointerDown)
+    return () => document.removeEventListener("mousedown", handlePointerDown)
+  }, [isOpen])
 
   const runSearch = useCallback(
     async (term: string) => {
       const seq = ++requestSeqRef.current
       setLoading(true)
       try {
+        const cleanedTerm = term.replace(/\s*—\s*/g, " ").trim()
         const items = await window.api.products.search({
-          query: term,
+          query: cleanedTerm,
           productTypeId,
           activeOnly: true,
           limit: 25,
@@ -52,9 +65,10 @@ export function useUnifiedProductSearchSelect({
 
   useEffect(() => {
     if (!isOpen) return
+    const delay = query.trim() === "" ? 0 : 250
     const timer = setTimeout(() => {
       void runSearch(query)
-    }, 250)
+    }, delay)
     return () => clearTimeout(timer)
   }, [isOpen, query, runSearch])
 
@@ -74,22 +88,32 @@ export function useUnifiedProductSearchSelect({
     setIsOpen(true)
   }, [])
 
+  const handleClear = useCallback(() => {
+    setQuery("")
+    if (value) {
+      onSelect(null)
+    }
+    setIsOpen(true)
+  }, [onSelect, value])
+
   const handleChoose = useCallback(
     (item: ProductRecord) => {
       onSelect(item)
-      setQuery(`${item.Code} — ${item.Name}`)
+      setQuery(value ? `${item.Code} — ${item.Name}` : "")
       setIsOpen(false)
     },
-    [onSelect],
+    [onSelect, value],
   )
 
   return {
+    containerRef,
     query,
     results,
     isOpen,
     loading,
     handleInputChange,
     handleFocus,
+    handleClear,
     handleChoose,
   }
 }

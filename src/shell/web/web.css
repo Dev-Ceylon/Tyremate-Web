@@ -812,6 +812,14 @@ td > .flex-column { display: flex; flex-direction: column; gap: 2px; }
   box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
   padding: 4px;
 }
+.tm-product-search-dropdown {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  margin-top: 6px;
+  max-height: 300px;
+}
 .tm-product-search-option {
   width: 100%;
   text-align: left;

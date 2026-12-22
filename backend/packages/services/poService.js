@@ -1096,13 +1096,8 @@ const normalizeUnifiedPOItems = (items = []) => {
     throw new Error("At least one product line is required")
   }
 
-  const seenProductIds = new Set()
   const parsed = items.map((line, idx) => {
     const productId = normalizeId(line.ProductId ?? line.productId, `Items[${idx}].ProductId`)
-    if (seenProductIds.has(productId)) {
-      throw new Error(`Duplicate product in PO lines (ProductId: ${productId})`)
-    }
-    seenProductIds.add(productId)
 
     const qty = Number(line.Qty ?? line.Quantity ?? 1)
     if (!Number.isInteger(qty) || qty <= 0) {

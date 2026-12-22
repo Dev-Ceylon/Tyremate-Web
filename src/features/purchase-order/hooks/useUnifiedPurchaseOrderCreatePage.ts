@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "@/lib/router"
 import { poClient } from "../services/poClient"
 import { supplierService } from "../../master-data/suppliers/services/supplierService"
@@ -35,6 +35,7 @@ export function useUnifiedPurchaseOrderCreatePage() {
   const [lines, setLines] = useState<UnifiedPOLineDraft[]>([])
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const lineSeqRef = useRef(0)
 
   useEffect(() => {
     let active = true
@@ -120,7 +121,7 @@ export function useUnifiedPurchaseOrderCreatePage() {
       return [
         ...prev,
         {
-          key: `po-line-${product.Id}`,
+          key: `po-line-${product.Id}-${++lineSeqRef.current}`,
           product,
           qty: 1,
           unitPrice: defaultCost,
@@ -135,16 +136,29 @@ export function useUnifiedPurchaseOrderCreatePage() {
   }, [])
 
   const handleUpdateLine = useCallback(
-    (productId: number, patch: Partial<UnifiedPOLineDraft>) => {
+    (lineKey: string, patch: Partial<UnifiedPOLineDraft>) => {
       setLines((prev) =>
-        prev.map((l) => (l.product.Id === productId ? { ...l, ...patch } : l)),
+        prev.map((l) => (l.key === lineKey ? { ...l, ...patch } : l)),
       )
     },
     [],
   )
 
-  const handleRemoveLine = useCallback((productId: number) => {
-    setLines((prev) => prev.filter((l) => l.product.Id !== productId))
+  const handleDuplicateLine = useCallback((lineKey: string) => {
+    setLines((prev) => {
+      const idx = prev.findIndex((l) => l.key === lineKey)
+      if (idx === -1) return prev
+      const source = prev[idx]
+      const copy: UnifiedPOLineDraft = {
+        ...source,
+        key: `po-line-${source.product.Id}-${++lineSeqRef.current}`,
+      }
+      return [...prev.slice(0, idx + 1), copy, ...prev.slice(idx + 1)]
+    })
+  }, [])
+
+  const handleRemoveLine = useCallback((lineKey: string) => {
+    setLines((prev) => prev.filter((l) => l.key !== lineKey))
   }, [])
 
   const netTotal = useMemo(() => {
@@ -232,6 +246,7 @@ export function useUnifiedPurchaseOrderCreatePage() {
     handleAdminApprovedChange,
     handleAddProduct,
     handleUpdateLine,
+    handleDuplicateLine,
     handleRemoveLine,
     handleCancel,
     handleSubmit,

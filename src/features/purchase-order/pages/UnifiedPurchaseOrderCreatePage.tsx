@@ -24,6 +24,7 @@ export default function UnifiedPurchaseOrderCreatePage() {
     handleAdminApprovedChange,
     handleAddProduct,
     handleUpdateLine,
+    handleDuplicateLine,
     handleRemoveLine,
     handleCancel,
     handleSubmit,
@@ -175,6 +176,7 @@ export default function UnifiedPurchaseOrderCreatePage() {
                     suppliers={suppliers}
                     locations={locations}
                     onUpdate={handleUpdateLine}
+                    onDuplicate={handleDuplicateLine}
                     onRemove={handleRemoveLine}
                   />
                 ))

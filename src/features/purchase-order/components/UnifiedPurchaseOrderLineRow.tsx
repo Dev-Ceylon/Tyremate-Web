@@ -7,8 +7,9 @@ interface UnifiedPurchaseOrderLineRowProps {
   line: UnifiedPOLineDraft
   suppliers: SupplierRecord[]
   locations: StorageLocationRecord[]
-  onUpdate: (productId: number, patch: Partial<UnifiedPOLineDraft>) => void
-  onRemove: (productId: number) => void
+  onUpdate: (lineKey: string, patch: Partial<UnifiedPOLineDraft>) => void
+  onDuplicate: (lineKey: string) => void
+  onRemove: (lineKey: string) => void
 }
 
 export function UnifiedPurchaseOrderLineRow({
@@ -16,9 +17,10 @@ export function UnifiedPurchaseOrderLineRow({
   suppliers,
   locations,
   onUpdate,
+  onDuplicate,
   onRemove,
 }: UnifiedPurchaseOrderLineRowProps) {
-  const productId = line.product.Id
+  const lineKey = line.key
   const [qtyInput, setQtyInput] = useState(String(line.qty))
 
   useEffect(() => {
@@ -41,13 +43,13 @@ export function UnifiedPurchaseOrderLineRow({
       const raw = e.target.value
       setQtyInput(raw)
       if (raw.trim() === "") {
-        onUpdate(productId, { qty: 0 })
+        onUpdate(lineKey, { qty: 0 })
         return
       }
       const parsed = Math.floor(Number(raw))
-      onUpdate(productId, { qty: Number.isFinite(parsed) && parsed >= 0 ? parsed : 0 })
+      onUpdate(lineKey, { qty: Number.isFinite(parsed) && parsed >= 0 ? parsed : 0 })
     },
-    [onUpdate, productId],
+    [lineKey, onUpdate],
   )
 
   const handleQtyBlur = useCallback(() => {
@@ -55,50 +57,54 @@ export function UnifiedPurchaseOrderLineRow({
     const normalized = qtyInput.trim() !== "" && Number.isFinite(parsed) && parsed >= 0 ? parsed : 0
     setQtyInput(String(normalized))
     if (normalized !== line.qty) {
-      onUpdate(productId, { qty: normalized })
+      onUpdate(lineKey, { qty: normalized })
     }
-  }, [line.qty, onUpdate, productId, qtyInput])
+  }, [line.qty, lineKey, onUpdate, qtyInput])
 
   const handleUnitCostChange = useCallback(
     (e: ChangeEvent<HTMLInputElement>) => {
-      onUpdate(productId, { unitPrice: Math.max(0, Number(e.target.value) || 0) })
+      onUpdate(lineKey, { unitPrice: Math.max(0, Number(e.target.value) || 0) })
     },
-    [onUpdate, productId],
+    [lineKey, onUpdate],
   )
 
   const handleDiscountChange = useCallback(
     (e: ChangeEvent<HTMLInputElement>) => {
-      onUpdate(productId, {
+      onUpdate(lineKey, {
         discountPercent: Math.max(0, Math.min(100, Number(e.target.value) || 0)),
       })
     },
-    [onUpdate, productId],
+    [lineKey, onUpdate],
   )
 
   const handleSupplierChange = useCallback(
     (e: ChangeEvent<HTMLSelectElement>) => {
-      onUpdate(productId, { supplierId: e.target.value ? Number(e.target.value) : null })
+      onUpdate(lineKey, { supplierId: e.target.value ? Number(e.target.value) : null })
     },
-    [onUpdate, productId],
+    [lineKey, onUpdate],
   )
 
   const handleEtaChange = useCallback(
     (e: ChangeEvent<HTMLInputElement>) => {
-      onUpdate(productId, { expectedDeliveryDate: e.target.value })
+      onUpdate(lineKey, { expectedDeliveryDate: e.target.value })
     },
-    [onUpdate, productId],
+    [lineKey, onUpdate],
   )
 
   const handleLocationChange = useCallback(
     (e: ChangeEvent<HTMLSelectElement>) => {
-      onUpdate(productId, { locationId: e.target.value ? Number(e.target.value) : null })
+      onUpdate(lineKey, { locationId: e.target.value ? Number(e.target.value) : null })
     },
-    [onUpdate, productId],
+    [lineKey, onUpdate],
   )
 
+  const handleDuplicateClick = useCallback(() => {
+    onDuplicate(lineKey)
+  }, [lineKey, onDuplicate])
+
   const handleRemoveClick = useCallback(() => {
-    onRemove(productId)
-  }, [onRemove, productId])
+    onRemove(lineKey)
+  }, [lineKey, onRemove])
 
   return (
     <tr>
@@ -179,14 +185,23 @@ export function UnifiedPurchaseOrderLineRow({
       <td className="text-right mono-text">
         <strong>Rs {lineTotal.toFixed(2)}</strong>
       </td>
-      <td className="text-right">
-        <button
-          type="button"
-          className="text-link danger-text"
-          onClick={handleRemoveClick}
-        >
-          Remove
-        </button>
+      <td>
+        <div className="table-actions catalog-row-actions">
+          <button
+            type="button"
+            className="secondary-action catalog-btn-sm"
+            onClick={handleDuplicateClick}
+          >
+            Duplicate
+          </button>
+          <button
+            type="button"
+            className="text-link danger-text"
+            onClick={handleRemoveClick}
+          >
+            Remove
+          </button>
+        </div>
       </td>
     </tr>
   )
