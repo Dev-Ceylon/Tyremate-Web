@@ -61,6 +61,26 @@ export function useUnifiedPurchaseOrderCreatePage() {
     setSelectedProductTypeId(value ? Number(value) : null)
   }, [])
 
+  const handleTypeTabChange = useCallback((key: string) => {
+    setSelectedProductTypeId(key === "all" ? null : Number(key))
+  }, [])
+
+  const typeTabs = useMemo(
+    () => [
+      { key: "all", label: "All Types" },
+      ...productTypes.map((pt) => ({
+        key: String(pt.Id),
+        label: pt.Name,
+      })),
+    ],
+    [productTypes],
+  )
+
+  const totalUnits = useMemo(
+    () => lines.reduce((sum, l) => sum + Number(l.qty || 0), 0),
+    [lines],
+  )
+
   const handleDateChange = useCallback((value: string) => {
     setDate(value)
   }, [])
@@ -143,6 +163,13 @@ export function useUnifiedPurchaseOrderCreatePage() {
       setError("Add at least one product line.")
       return
     }
+    const invalidLine = lines.find((l) => !Number.isInteger(l.qty) || l.qty <= 0)
+    if (invalidLine) {
+      const msg = `Quantity for "${invalidLine.product.Name}" must be at least 1.`
+      setError(msg)
+      showToast({ variant: "error", title: "Invalid quantity", message: msg })
+      return
+    }
     setIsSubmitting(true)
     setError(null)
     try {
@@ -172,7 +199,7 @@ export function useUnifiedPurchaseOrderCreatePage() {
       showToast({
         variant: "success",
         title: `PO #${created.ID} created`,
-        message: "Unified purchase order saved.",
+        message: "Purchase order saved.",
       })
       navigate(`/purchase-orders/${created.ID}`)
     } catch (err) {
@@ -187,16 +214,19 @@ export function useUnifiedPurchaseOrderCreatePage() {
   return {
     productTypes,
     selectedProductTypeId,
+    typeTabs,
     suppliers,
     locations,
     date,
     soId,
     isAdminApproved,
     lines,
+    totalUnits,
     netTotal,
     isSubmitting,
     error,
     handleProductTypeFilterChange,
+    handleTypeTabChange,
     handleDateChange,
     handleSoIdChange,
     handleAdminApprovedChange,

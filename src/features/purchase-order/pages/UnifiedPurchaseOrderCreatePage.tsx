@@ -1,21 +1,24 @@
-import { useCallback } from "react"
-import { useUnifiedPurchaseOrderCreatePage } from "../hooks/useUnifiedPurchaseOrderCreatePage"
+import { useCallback, type ChangeEvent } from "react"
+import { FilterTabs } from "../../../shared/ui/filterTabs/FilterTabs"
 import { UnifiedProductSearchSelect } from "../../../shared/components/UnifiedProductSearchSelect"
+import { UnifiedPurchaseOrderLineRow } from "../components/UnifiedPurchaseOrderLineRow"
+import { useUnifiedPurchaseOrderCreatePage } from "../hooks/useUnifiedPurchaseOrderCreatePage"
 
 export default function UnifiedPurchaseOrderCreatePage() {
   const {
-    productTypes,
     selectedProductTypeId,
+    typeTabs,
     suppliers,
     locations,
     date,
     soId,
     isAdminApproved,
     lines,
+    totalUnits,
     netTotal,
     isSubmitting,
     error,
-    handleProductTypeFilterChange,
+    handleTypeTabChange,
     handleDateChange,
     handleSoIdChange,
     handleAdminApprovedChange,
@@ -26,20 +29,16 @@ export default function UnifiedPurchaseOrderCreatePage() {
     handleSubmit,
   } = useUnifiedPurchaseOrderCreatePage()
 
-  const onTypeChange = useCallback(
-    (e: React.ChangeEvent<HTMLSelectElement>) => handleProductTypeFilterChange(e.target.value),
-    [handleProductTypeFilterChange],
-  )
   const onDateInput = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => handleDateChange(e.target.value),
+    (e: ChangeEvent<HTMLInputElement>) => handleDateChange(e.target.value),
     [handleDateChange],
   )
   const onSoIdInput = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => handleSoIdChange(e.target.value),
+    (e: ChangeEvent<HTMLInputElement>) => handleSoIdChange(e.target.value),
     [handleSoIdChange],
   )
   const onApprovedInput = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => handleAdminApprovedChange(e.target.checked),
+    (e: ChangeEvent<HTMLInputElement>) => handleAdminApprovedChange(e.target.checked),
     [handleAdminApprovedChange],
   )
 
@@ -48,7 +47,7 @@ export default function UnifiedPurchaseOrderCreatePage() {
       <section className="page-header panel">
         <div>
           <p className="eyebrow">Purchasing</p>
-          <h1>Create Unified Purchase Order</h1>
+          <h1>Create Purchase Order</h1>
           <p className="hero-text">Order any mix of product types with supplier and storage allocations.</p>
         </div>
         <div className="header-actions">
@@ -66,15 +65,42 @@ export default function UnifiedPurchaseOrderCreatePage() {
         </div>
       </section>
 
-      {error && <p className="hero-text error-text">{error}</p>}
+      {error && <div className="alert-banner alert-danger">{error}</div>}
 
-      <section className="panel panel-strong mt-4">
+      <section className="catalog-kpi-strip" aria-label="Purchase order summary">
+        <div className="panel catalog-kpi-card">
+          <span className="catalog-kpi-label">Line Items</span>
+          <strong className="catalog-kpi-value">{lines.length}</strong>
+          <span className="secondary-text">Distinct products on order</span>
+        </div>
+        <div className="panel catalog-kpi-card">
+          <span className="catalog-kpi-label">Total Units</span>
+          <strong className="catalog-kpi-value">{totalUnits.toLocaleString()}</strong>
+          <span className="secondary-text">Across all order lines</span>
+        </div>
+        <div className="panel catalog-kpi-card">
+          <span className="catalog-kpi-label">Estimated Net Total</span>
+          <strong className="catalog-kpi-value">
+            Rs {netTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </strong>
+          <span className="secondary-text">After line discounts</span>
+        </div>
+      </section>
+
+      <section className="table-panel panel panel-strong filter-tabs-spacing">
+        <div className="table-panel-header">
+          <div>
+            <p className="section-label">Order Details</p>
+            <h2>PO Metadata</h2>
+          </div>
+        </div>
+
         <div className="form-grid-3">
-          <label className="form-field">
+          <label className="field-label">
             <span>PO Date</span>
             <input type="date" className="text-input" value={date} onChange={onDateInput} />
           </label>
-          <label className="form-field">
+          <label className="field-label">
             <span>Linked Sales Order ID (optional)</span>
             <input
               type="number"
@@ -84,40 +110,42 @@ export default function UnifiedPurchaseOrderCreatePage() {
               onChange={onSoIdInput}
             />
           </label>
-          <label className="form-field checkbox-field">
+          <label className="field-label checkbox-field">
             <input type="checkbox" checked={isAdminApproved} onChange={onApprovedInput} />
             <span>Pre-approve PO (Admin)</span>
           </label>
         </div>
       </section>
 
-      <section className="panel panel-strong mt-4">
+      <section className="table-panel panel panel-strong">
         <div className="table-panel-header">
-          <h2>Add Products</h2>
-          <div className="header-actions">
-            <select
-              className="select-input"
-              value={selectedProductTypeId ?? ""}
-              onChange={onTypeChange}
-            >
-              <option value="">All Product Types</option>
-              {productTypes.map((pt) => (
-                <option key={pt.Id} value={pt.Id}>
-                  {pt.Name}
-                </option>
-              ))}
-            </select>
+          <div>
+            <p className="section-label">Line Items</p>
+            <h2>Add Products</h2>
           </div>
+          <span className="stat-badge">
+            {lines.length} line{lines.length === 1 ? "" : "s"}
+          </span>
         </div>
 
-        <UnifiedProductSearchSelect
-          value={null}
-          productTypeId={selectedProductTypeId}
-          onSelect={handleAddProduct}
-          placeholder="Search product by code, name, brand, or model..."
-        />
+        <div className="filter-tabs-spacing">
+          <FilterTabs
+            tabs={typeTabs}
+            activeKey={selectedProductTypeId === null ? "all" : String(selectedProductTypeId)}
+            onChange={handleTypeTabChange}
+          />
+        </div>
 
-        <div className="table-scroll mt-4">
+        <div className="filter-tabs-spacing">
+          <UnifiedProductSearchSelect
+            value={null}
+            productTypeId={selectedProductTypeId}
+            onSelect={handleAddProduct}
+            placeholder="Search product by code, name, brand, or model..."
+          />
+        </div>
+
+        <div className="table-scroll">
           <table className="product-table">
             <thead>
               <tr>
@@ -129,144 +157,30 @@ export default function UnifiedPurchaseOrderCreatePage() {
                 <th>ETA</th>
                 <th>Location</th>
                 <th className="text-right">Line Total</th>
-                <th></th>
+                <th className="text-right">Action</th>
               </tr>
             </thead>
             <tbody>
               {lines.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="empty-state-message">
+                  <td colSpan={9} className="table-empty">
                     Search and select products above to add PO lines.
                   </td>
                 </tr>
               ) : (
-                lines.map((line) => {
-                  const lineTotal = line.qty * line.unitPrice * (1 - line.discountPercent / 100)
-                  const validLocations = locations.filter(
-                    (loc) =>
-                      (loc as { AllowedProductTypeId?: number | null }).AllowedProductTypeId == null ||
-                      Number((loc as { AllowedProductTypeId?: number | null }).AllowedProductTypeId) === Number(line.product.ProductTypeId),
-                  )
-                  return (
-                    <tr key={line.key}>
-                      <td>
-                        <strong>{line.product.Code}</strong> — {line.product.Name}
-                        <div className="secondary-text">{line.product.ProductTypeName}</div>
-                      </td>
-                      <td className="text-right">
-                        <input
-                          type="number"
-                          min={1}
-                          className="text-input input-narrow"
-                          value={line.qty}
-                          onChange={(e) =>
-                            handleUpdateLine(line.product.Id, {
-                              qty: Math.max(1, Number(e.target.value) || 1),
-                            })
-                          }
-                        />
-                      </td>
-                      <td className="text-right">
-                        <input
-                          type="number"
-                          min={0}
-                          step="0.01"
-                          className="text-input input-narrow"
-                          value={line.unitPrice}
-                          onChange={(e) =>
-                            handleUpdateLine(line.product.Id, {
-                              unitPrice: Math.max(0, Number(e.target.value) || 0),
-                            })
-                          }
-                        />
-                      </td>
-                      <td className="text-right">
-                        <input
-                          type="number"
-                          min={0}
-                          max={100}
-                          step="0.1"
-                          className="text-input input-narrow"
-                          value={line.discountPercent}
-                          onChange={(e) =>
-                            handleUpdateLine(line.product.Id, {
-                              discountPercent: Math.max(0, Math.min(100, Number(e.target.value) || 0)),
-                            })
-                          }
-                        />
-                      </td>
-                      <td>
-                        <select
-                          className="select-input"
-                          value={line.supplierId ?? ""}
-                          onChange={(e) =>
-                            handleUpdateLine(line.product.Id, {
-                              supplierId: e.target.value ? Number(e.target.value) : null,
-                            })
-                          }
-                        >
-                          <option value="">Select supplier...</option>
-                          {suppliers.map((s) => (
-                            <option key={s.SupplierID} value={s.SupplierID}>
-                              {s.Name}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td>
-                        <input
-                          type="date"
-                          className="text-input"
-                          value={line.expectedDeliveryDate}
-                          onChange={(e) =>
-                            handleUpdateLine(line.product.Id, {
-                              expectedDeliveryDate: e.target.value,
-                            })
-                          }
-                        />
-                      </td>
-                      <td>
-                        <select
-                          className="select-input"
-                          value={line.locationId ?? ""}
-                          onChange={(e) =>
-                            handleUpdateLine(line.product.Id, {
-                              locationId: e.target.value ? Number(e.target.value) : null,
-                            })
-                          }
-                        >
-                          <option value="">Allocate later</option>
-                          {validLocations.map((loc) => (
-                            <option key={loc.Id} value={loc.Id}>
-                              {loc.LocationCode} — {loc.LocationName}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td className="text-right">
-                        <strong>Rs {lineTotal.toFixed(2)}</strong>
-                      </td>
-                      <td>
-                        <button
-                          type="button"
-                          className="text-link danger-text"
-                          onClick={() => handleRemoveLine(line.product.Id)}
-                        >
-                          Remove
-                        </button>
-                      </td>
-                    </tr>
-                  )
-                })
+                lines.map((line) => (
+                  <UnifiedPurchaseOrderLineRow
+                    key={line.key}
+                    line={line}
+                    suppliers={suppliers}
+                    locations={locations}
+                    onUpdate={handleUpdateLine}
+                    onRemove={handleRemoveLine}
+                  />
+                ))
               )}
             </tbody>
           </table>
-        </div>
-
-        <div className="table-panel-footer">
-          <span className="stat-badge">
-            Estimated Net Total: Rs {netTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-          </span>
         </div>
       </section>
     </main>
