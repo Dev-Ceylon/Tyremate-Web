@@ -184,8 +184,8 @@ export function DatabaseMaintenanceCard() {
     const ok = await confirm({
       title: "Load sample master data?",
       message:
-        "Adds demo branches, suppliers, customers, contractors, tyres, batteries, storage locations, battery locations, and bank accounts" +
-        (includeStock ? ", plus opening stock for tyres and batteries." : ".") +
+        "Adds demo branches, suppliers, customers, contractors, product types, unified products, storage locations, and bank accounts" +
+        (includeStock ? ", plus opening stock & batches for all unified products." : ".") +
         " Intended for training/demo databases.",
       confirmLabel: "Load sample data",
     })
@@ -283,11 +283,11 @@ export function DatabaseMaintenanceCard() {
                 disabled={!canSeedSampleData || busy !== null}
                 onChange={(e) => setIncludeStock(e.target.checked)}
               />
-              <span>Include opening stock (tyres &amp; batteries)</span>
+              <span>Include opening stock (all unified products)</span>
             </label>
             <p className="tm-note">
-              Populates master records (branches, suppliers, customers, contractors, tyres, batteries, locations, bank accounts)
-              {includeStock ? " and 10 units of opening stock for each product in Kandy stores." : "."}
+              Populates master records (branches, suppliers, customers, contractors, product types, unified products, storage locations, bank accounts)
+              {includeStock ? " and 10 units of opening stock for each product in Kandy store." : "."}
             </p>
             {!canSeedSampleData ? (
               <p className="tm-message tm-message-error">

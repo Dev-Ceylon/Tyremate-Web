@@ -554,7 +554,7 @@ const getValidSeedDot = (dot, tyre) => {
 
 const seedDevelopmentStock = (txDb, stats) => {
   const location = txDb.prepare(`
-    SELECT sl.Id, sl.Capacity, slt.LocationTypeCode,
+    SELECT sl.Id, sl.BranchId, sl.Capacity, slt.LocationTypeCode,
       COALESCE((SELECT SUM(sm.Qty) FROM StorageManager sm WHERE sm.LocationID = sl.Id), 0) AS UsedCapacity
     FROM StorageLocationM sl
     LEFT JOIN StorageLocationTypeM slt ON slt.Id = sl.LocationTypeId
@@ -664,6 +664,62 @@ const seedDevelopmentStock = (txDb, stats) => {
         console.log(`Seeded development stock battery: ${battery.brand} ${battery.model}, qty ${DEV_MASTER_DATA_STOCK_QTY}`)
       })
     }
+  }
+
+  // 3. Unified ProductStorage & ProductStorageBatch opening stock seeding
+  const products = txDb.prepare(`
+    SELECT p.Id, p.Code, p.Name, p.CostPrice, pt.Code AS ProductTypeCode, pt.TrackBatch, pt.TrackExpiry
+    FROM ProductM p
+    INNER JOIN ProductTypeM pt ON pt.Id = p.ProductTypeId
+    WHERE p.IsActive = 1
+    ORDER BY p.Id ASC
+  `).all()
+
+  const selectExistingProductStorage = txDb.prepare(
+    "SELECT Id FROM ProductStorage WHERE ProductId = ? AND LocationId = ?",
+  )
+  const insertProductStorage = txDb.prepare(`
+    INSERT INTO ProductStorage (ProductId, LocationId, BranchId, Quantity, ReservedQuantity)
+    VALUES (?, ?, ?, ?, 0)
+  `)
+  const insertProductBatch = txDb.prepare(`
+    INSERT INTO ProductStorageBatch (
+      ProductStorageId, ProductId, LocationId, BatchCode, DotOrSerial,
+      ManufactureDate, ExpiryDate, Quantity, UnitCost
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `)
+
+  for (const prod of products) {
+    const existing = selectExistingProductStorage.get(prod.Id, location.Id)
+    if (existing) continue
+
+    const storageRes = insertProductStorage.run(
+      prod.Id,
+      location.Id,
+      location.BranchId,
+      DEV_MASTER_DATA_STOCK_QTY,
+    )
+    const productStorageId = Number(storageRes.lastInsertRowid)
+    const isTyre = String(prod.ProductTypeCode || "").toUpperCase() === "TYRE"
+    const isExpiryTracked = Number(prod.TrackExpiry) === 1
+
+    if (Number(prod.TrackBatch) === 1 || isExpiryTracked) {
+      insertProductBatch.run(
+        productStorageId,
+        prod.Id,
+        location.Id,
+        isTyre ? null : `SEED-${prod.Code}`,
+        isTyre ? "1426" : prod.Code,
+        isExpiryTracked ? "2026-01-01" : null,
+        isExpiryTracked ? "2028-01-01" : null,
+        DEV_MASTER_DATA_STOCK_QTY,
+        Number(prod.CostPrice || 0),
+      )
+    }
+
+    stats.stockLots += 1
+    stats.stockQty += DEV_MASTER_DATA_STOCK_QTY
   }
 }
 
