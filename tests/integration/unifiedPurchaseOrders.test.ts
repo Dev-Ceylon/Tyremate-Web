@@ -386,4 +386,57 @@ describe.each([
     const updatedPo = await backend.invoke("po:getById", po.ID)
     expect(updatedPo.StatusCode).toBe("arr")
   })
+
+  it("enforces setting delivery date only after supplier approval", async () => {
+    resetBackendModules()
+    const backend = await bootBackend(await getTarget())
+    await backend.login()
+    await backend.invoke("admin:seedSampleData", { includeStock: false })
+
+    const suppliers = await backend.invoke("suppliers:getAll")
+    const supplier = suppliers[0]
+    const locations = await backend.invoke("storageLocations:getAll")
+    const loc = locations[0]
+    const products = await backend.invoke("products:getPaged", { page: 1, limit: 1 })
+    const prod = products.items[0]
+
+    // 1. Even if ExpectedDeliveryDate is sent on create, pending allocation starts with null
+    const po = await backend.invoke("po:createUnified", {
+      Date: "2026-12-22",
+      IsAdminApproved: true,
+      Items: [
+        {
+          ProductId: prod.Id,
+          Qty: 5,
+          UnitPrice: 1000,
+          DiscountPercent: 0,
+          LocationId: loc.Id,
+          Suppliers: [
+            {
+              SupplierId: supplier.SupplierID,
+              Qty: 5,
+              ExpectedDeliveryDate: "2026-12-25",
+            },
+          ],
+        },
+      ],
+    })
+
+    const allocId = po.Items[0].Suppliers[0].Id
+    expect(po.Items[0].Suppliers[0].ExpectedDeliveryDate).toBeNull()
+
+    // 2. Setting delivery date while pending must fail
+    await expect(
+      backend.invoke("po:updateItemSupplierDeliveryDates", allocId, {
+        ExpectedDeliveryDate: "2026-12-30",
+      }),
+    ).rejects.toThrow(/after the supplier has approved/i)
+
+    // 3. Approve supplier -> setting delivery date succeeds
+    await backend.invoke("po:updateItemSupplierApproval", allocId, true)
+    const updatedAlloc = await backend.invoke("po:updateItemSupplierDeliveryDates", allocId, {
+      ExpectedDeliveryDate: "2026-12-30",
+    })
+    expect(updatedAlloc.ExpectedDeliveryDate).toBe("2026-12-30")
+  })
 })

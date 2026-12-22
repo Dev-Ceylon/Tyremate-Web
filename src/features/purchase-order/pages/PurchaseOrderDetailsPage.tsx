@@ -52,6 +52,7 @@ export default function PurchaseOrderDetailsPage() {
     handleOpenReassignSupplier,
     handleCloseReassignSupplier,
     handleReassignSupplierSubmit,
+    handleUpdateUnifiedDeliveryDate,
   } = usePurchaseOrderDetailsPage()
 
   if (loading) return <main className="app-shell"><LoadingState message="Loading order details…" /></main>
@@ -133,9 +134,11 @@ export default function PurchaseOrderDetailsPage() {
             items={order.Items ?? []}
             poStatusCode={statusCode}
             isUpdatingApproval={isUpdatingApproval}
+            isUpdatingDeliveryDates={isUpdatingDeliveryDates}
             onApproveSupplier={handleUnifiedApproveSupplier}
             onReceiveGrn={handleUnifiedReceiveGrn}
             onReassignSupplier={handleOpenReassignSupplier}
+            onUpdateDeliveryDate={handleUpdateUnifiedDeliveryDate}
           />
         ) : (
           <div className="table-scroll">

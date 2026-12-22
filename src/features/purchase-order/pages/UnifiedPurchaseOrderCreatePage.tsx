@@ -155,7 +155,6 @@ export default function UnifiedPurchaseOrderCreatePage() {
                 <th className="text-right">Unit Cost</th>
                 <th className="text-right">Disc %</th>
                 <th>Supplier</th>
-                <th>ETA</th>
                 <th>Location</th>
                 <th className="text-right">Line Total</th>
                 <th className="text-right">Action</th>
@@ -164,7 +163,7 @@ export default function UnifiedPurchaseOrderCreatePage() {
             <tbody>
               {lines.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="table-empty">
+                  <td colSpan={8} className="table-empty">
                     Search and select products above to add PO lines.
                   </td>
                 </tr>

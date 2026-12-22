@@ -14,7 +14,6 @@ export interface UnifiedPOLineDraft {
   unitPrice: number
   discountPercent: number
   supplierId: number | null
-  expectedDeliveryDate: string
   locationId: number | null
   notes: string
 }
@@ -127,7 +126,6 @@ export function useUnifiedPurchaseOrderCreatePage() {
           unitPrice: defaultCost,
           discountPercent: 0,
           supplierId: defaultSupplierId,
-          expectedDeliveryDate: "",
           locationId: null,
           notes: "",
         },
@@ -204,7 +202,6 @@ export function useUnifiedPurchaseOrderCreatePage() {
                   SupplierId: l.supplierId,
                   Qty: l.qty,
                   UnitCost: l.unitPrice,
-                  ExpectedDeliveryDate: l.expectedDeliveryDate || null,
                 },
               ]
             : [],

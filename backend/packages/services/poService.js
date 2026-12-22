@@ -1209,7 +1209,7 @@ exports.createUnifiedPO = (payload = {}, ctx) => {
           Qty: s.Qty,
           UnitCost: s.UnitCost,
           IsApproved: s.IsApproved,
-          ExpectedDeliveryDate: s.ExpectedDeliveryDate,
+          ExpectedDeliveryDate: Number(s.IsApproved) === 1 ? (s.ExpectedDeliveryDate ?? null) : null,
         })
       }
 
@@ -1294,7 +1294,7 @@ exports.updateUnifiedPO = (id, payload = {}, ctx) => {
           Qty: s.Qty,
           UnitCost: s.UnitCost,
           IsApproved: s.IsApproved,
-          ExpectedDeliveryDate: s.ExpectedDeliveryDate,
+          ExpectedDeliveryDate: Number(s.IsApproved) === 1 ? (s.ExpectedDeliveryDate ?? null) : null,
         })
       }
 
@@ -1483,20 +1483,13 @@ exports.reassignItemSupplier = (id, payload = {}, ctx) => {
 
     const before = exports.getPOById(existing.POId)
 
-    const expectedDeliveryDate =
-      payload.ExpectedDeliveryDate !== undefined
-        ? payload.ExpectedDeliveryDate || null
-        : payload.expectedDeliveryDate !== undefined
-          ? payload.expectedDeliveryDate || null
-          : existing.ExpectedDeliveryDate ?? null
-
     const created = poItemSuppliersRepo.create({
       POItemId: existing.POItemId,
       SupplierId: newSupplierId,
       Qty: qty,
       UnitCost: unitCost,
       IsApproved: null,
-      ExpectedDeliveryDate: expectedDeliveryDate,
+      ExpectedDeliveryDate: null,
     })
 
     if (activeSuppliers.length === 0 && unitCost !== Number(poItem.UnitPrice || 0)) {
@@ -1541,9 +1534,27 @@ exports.updateItemSupplierDeliveryDates = (id, dates = {}, ctx) => {
   const existing = poItemSuppliersRepo.getById(supplierId)
   if (!existing) throw new Error("PO supplier allocation not found")
 
+  if (
+    existing.IsApproved === null ||
+    existing.IsApproved === undefined ||
+    Number(existing.IsApproved) !== 1
+  ) {
+    throw new Error("Delivery date can only be set after the supplier has approved the order")
+  }
+
+  const normalizeDateInput = (val, fieldName) => {
+    if (val === undefined) return undefined
+    if (val === null || String(val).trim() === "") return null
+    const trimmed = String(val).trim()
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+      throw new Error(`${fieldName} must be in YYYY-MM-DD format`)
+    }
+    return trimmed
+  }
+
   const updated = poItemSuppliersRepo.updateDeliveryDates(supplierId, {
-    ExpectedDeliveryDate: dates.ExpectedDeliveryDate,
-    ActualDeliveryDate: dates.ActualDeliveryDate,
+    ExpectedDeliveryDate: normalizeDateInput(dates.ExpectedDeliveryDate, "ExpectedDeliveryDate"),
+    ActualDeliveryDate: normalizeDateInput(dates.ActualDeliveryDate, "ActualDeliveryDate"),
   })
   poAuditLogService.recordPOAction({
     action: AUDIT_ACTIONS.UPDATE,

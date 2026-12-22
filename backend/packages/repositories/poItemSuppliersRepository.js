@@ -77,17 +77,21 @@ exports.updateApproval = (id, isApproved) => {
 }
 
 exports.updateDeliveryDates = (id, { ExpectedDeliveryDate, ActualDeliveryDate }) => {
+  const hasExpected = ExpectedDeliveryDate !== undefined
+  const hasActual = ActualDeliveryDate !== undefined
   const result = db
     .prepare(`
       UPDATE POItemSuppliers
       SET
-        ExpectedDeliveryDate = COALESCE(?, ExpectedDeliveryDate),
-        ActualDeliveryDate = COALESCE(?, ActualDeliveryDate)
+        ExpectedDeliveryDate = CASE WHEN ? THEN ? ELSE ExpectedDeliveryDate END,
+        ActualDeliveryDate = CASE WHEN ? THEN ? ELSE ActualDeliveryDate END
       WHERE Id = ?
     `)
     .run(
-      ExpectedDeliveryDate !== undefined ? ExpectedDeliveryDate : null,
-      ActualDeliveryDate !== undefined ? ActualDeliveryDate : null,
+      hasExpected ? 1 : 0,
+      hasExpected ? (ExpectedDeliveryDate || null) : null,
+      hasActual ? 1 : 0,
+      hasActual ? (ActualDeliveryDate || null) : null,
       Number(id),
     )
   if (result.changes === 0) return null

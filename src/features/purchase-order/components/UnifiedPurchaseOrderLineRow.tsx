@@ -85,13 +85,6 @@ export function UnifiedPurchaseOrderLineRow({
     [lineKey, onUpdate],
   )
 
-  const handleEtaChange = useCallback(
-    (e: ChangeEvent<HTMLInputElement>) => {
-      onUpdate(lineKey, { expectedDeliveryDate: e.target.value })
-    },
-    [lineKey, onUpdate],
-  )
-
   const handleLocationChange = useCallback(
     (e: ChangeEvent<HTMLSelectElement>) => {
       onUpdate(lineKey, { locationId: e.target.value ? Number(e.target.value) : null })
@@ -160,14 +153,6 @@ export function UnifiedPurchaseOrderLineRow({
             </option>
           ))}
         </select>
-      </td>
-      <td>
-        <input
-          type="date"
-          className="text-input"
-          value={line.expectedDeliveryDate}
-          onChange={handleEtaChange}
-        />
       </td>
       <td>
         <select

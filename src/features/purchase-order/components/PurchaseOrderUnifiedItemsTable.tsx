@@ -1,5 +1,5 @@
-import { useCallback } from "react"
-import { Check, PackageCheck, RefreshCw, X } from "lucide-react"
+import { useCallback, useEffect, useState, type ChangeEvent } from "react"
+import { Calendar, Check, PackageCheck, RefreshCw, X } from "lucide-react"
 import type { PoItemRecord, PoItemSupplierRecord } from "../models/purchaseOrder"
 import { STATUS_CODES } from "../../../shared/constants/statusConstants"
 import { StatusBadge } from "../../../shared/ui/StatusBadge"
@@ -8,9 +8,11 @@ type PurchaseOrderUnifiedItemsTableProps = {
   items: PoItemRecord[]
   poStatusCode: string
   isUpdatingApproval: boolean
+  isUpdatingDeliveryDates: boolean
   onApproveSupplier: (supplierId: number, isApproved: boolean) => void
   onReceiveGrn: (item: PoItemRecord, supplierId: number) => void
   onReassignSupplier: (item: PoItemRecord, supplier: PoItemSupplierRecord) => void
+  onUpdateDeliveryDate: (supplierId: number, expectedDeliveryDate: string | null) => Promise<void>
 }
 
 function getPoItemStatusMeta(statusCode?: string | null): {
@@ -53,9 +55,11 @@ type SupplierAllocationRowProps = {
   poStatusCode: string
   remainingQty: number
   isUpdatingApproval: boolean
+  isUpdatingDeliveryDates: boolean
   onApproveSupplier: (supplierId: number, isApproved: boolean) => void
   onReceiveGrn: (item: PoItemRecord, supplierId: number) => void
   onReassignSupplier: (item: PoItemRecord, supplier: PoItemSupplierRecord) => void
+  onUpdateDeliveryDate: (supplierId: number, expectedDeliveryDate: string | null) => Promise<void>
 }
 
 function SupplierAllocationRow({
@@ -64,10 +68,19 @@ function SupplierAllocationRow({
   poStatusCode,
   remainingQty,
   isUpdatingApproval,
+  isUpdatingDeliveryDates,
   onApproveSupplier,
   onReceiveGrn,
   onReassignSupplier,
+  onUpdateDeliveryDate,
 }: SupplierAllocationRowProps) {
+  const [isEditingEta, setIsEditingEta] = useState(false)
+  const [etaDraft, setEtaDraft] = useState(supplier.ExpectedDeliveryDate || "")
+
+  useEffect(() => {
+    setEtaDraft(supplier.ExpectedDeliveryDate || "")
+  }, [supplier.ExpectedDeliveryDate])
+
   const handleApprove = useCallback(() => {
     onApproveSupplier(supplier.Id, true)
   }, [onApproveSupplier, supplier.Id])
@@ -84,8 +97,28 @@ function SupplierAllocationRow({
     onReassignSupplier(item, supplier)
   }, [item, onReassignSupplier, supplier])
 
+  const handleOpenEtaEdit = useCallback(() => {
+    setEtaDraft(supplier.ExpectedDeliveryDate || "")
+    setIsEditingEta(true)
+  }, [supplier.ExpectedDeliveryDate])
+
+  const handleCancelEtaEdit = useCallback(() => {
+    setEtaDraft(supplier.ExpectedDeliveryDate || "")
+    setIsEditingEta(false)
+  }, [supplier.ExpectedDeliveryDate])
+
+  const handleEtaInputChange = useCallback((e: ChangeEvent<HTMLInputElement>) => {
+    setEtaDraft(e.target.value)
+  }, [])
+
+  const handleSaveEta = useCallback(async () => {
+    await onUpdateDeliveryDate(supplier.Id, etaDraft.trim() || null)
+    setIsEditingEta(false)
+  }, [etaDraft, onUpdateDeliveryDate, supplier.Id])
+
   const isPendingApproval = supplier.IsApproved === null || supplier.IsApproved === undefined
   const isApproved = Number(supplier.IsApproved) === 1
+  const canEditDeliveryDate = isApproved && poStatusCode !== STATUS_CODES.COMPLETED
   const canReceiveGrn =
     isApproved && item.StatusCode === STATUS_CODES.ARRIVING && poStatusCode !== STATUS_CODES.COMPLETED
   const canReassign =
@@ -96,8 +129,11 @@ function SupplierAllocationRow({
       <div className="unified-po-supplier-meta">
         <span className="unified-po-supplier-name">{supplier.SupplierName}</span>
         <span className="unified-po-qty-pill">Qty {supplier.Qty}</span>
-        {supplier.ExpectedDeliveryDate && (
+        {isApproved && supplier.ExpectedDeliveryDate && (
           <span className="unified-po-eta-pill">ETA {supplier.ExpectedDeliveryDate}</span>
+        )}
+        {isApproved && !supplier.ExpectedDeliveryDate && (
+          <span className="unified-po-eta-missing">ETA not set</span>
         )}
       </div>
       <div className="unified-po-supplier-actions">
@@ -131,6 +167,19 @@ function SupplierAllocationRow({
         ) : (
           <StatusBadge label="Rejected" tone="rejected" />
         )}
+        {canEditDeliveryDate && !isEditingEta && (
+          <button
+            type="button"
+            className="row-action-btn row-action-duplicate"
+            disabled={isUpdatingDeliveryDates}
+            onClick={handleOpenEtaEdit}
+            aria-label={`Set delivery date for ${supplier.SupplierName}`}
+            title={supplier.ExpectedDeliveryDate ? "Update expected delivery date" : "Set expected delivery date"}
+          >
+            <Calendar size={13} strokeWidth={2.2} />
+            <span>{supplier.ExpectedDeliveryDate ? "Edit ETA" : "Set ETA"}</span>
+          </button>
+        )}
         {canReassign && (
           <button
             type="button"
@@ -155,6 +204,36 @@ function SupplierAllocationRow({
           </button>
         )}
       </div>
+      {canEditDeliveryDate && isEditingEta && (
+        <div className="unified-po-eta-editor">
+          <input
+            type="date"
+            className="text-input unified-po-eta-input"
+            value={etaDraft}
+            onChange={handleEtaInputChange}
+            disabled={isUpdatingDeliveryDates}
+            aria-label={`Expected delivery date for ${supplier.SupplierName}`}
+          />
+          <button
+            type="button"
+            className="row-action-btn row-action-approve"
+            disabled={isUpdatingDeliveryDates}
+            onClick={handleSaveEta}
+          >
+            <Check size={13} strokeWidth={2.2} />
+            <span>{isUpdatingDeliveryDates ? "Saving..." : "Save"}</span>
+          </button>
+          <button
+            type="button"
+            className="row-action-btn row-action-remove"
+            disabled={isUpdatingDeliveryDates}
+            onClick={handleCancelEtaEdit}
+          >
+            <X size={13} strokeWidth={2.2} />
+            <span>Cancel</span>
+          </button>
+        </div>
+      )}
     </div>
   )
 }
@@ -163,9 +242,11 @@ export function PurchaseOrderUnifiedItemsTable({
   items,
   poStatusCode,
   isUpdatingApproval,
+  isUpdatingDeliveryDates,
   onApproveSupplier,
   onReceiveGrn,
   onReassignSupplier,
+  onUpdateDeliveryDate,
 }: PurchaseOrderUnifiedItemsTableProps) {
   if (items.length === 0) {
     return <p className="empty-state-message">No unified product lines on this purchase order.</p>
@@ -238,9 +319,11 @@ export function PurchaseOrderUnifiedItemsTable({
                           poStatusCode={poStatusCode}
                           remainingQty={remainingQty}
                           isUpdatingApproval={isUpdatingApproval}
+                          isUpdatingDeliveryDates={isUpdatingDeliveryDates}
                           onApproveSupplier={onApproveSupplier}
                           onReceiveGrn={onReceiveGrn}
                           onReassignSupplier={onReassignSupplier}
+                          onUpdateDeliveryDate={onUpdateDeliveryDate}
                         />
                       ))}
                     </div>

@@ -13,7 +13,6 @@ type ReassignPoSupplierModalProps = {
     SupplierId: number
     Qty: number
     UnitCost: number
-    ExpectedDeliveryDate: string | null
   }) => Promise<void>
 }
 
@@ -30,7 +29,6 @@ export function ReassignPoSupplierModal({
     supplierId,
     qtyText,
     unitCostText,
-    expectedDeliveryDate,
     maxAssignableQty,
     submitting,
     error,
@@ -39,7 +37,6 @@ export function ReassignPoSupplierModal({
     handleQtyBlur,
     handleUnitCostChange,
     handleUnitCostBlur,
-    handleEtaChange,
     handleSubmit,
   } = useReassignPoSupplierModal({
     isOpen,
@@ -67,13 +64,6 @@ export function ReassignPoSupplierModal({
       handleUnitCostChange(e.target.value)
     },
     [handleUnitCostChange],
-  )
-
-  const onEtaInput = useCallback(
-    (e: ChangeEvent<HTMLInputElement>) => {
-      handleEtaChange(e.target.value)
-    },
-    [handleEtaChange],
   )
 
   return (
@@ -155,17 +145,6 @@ export function ReassignPoSupplierModal({
                 />
               </label>
             </div>
-
-            <label className="form-field">
-              <span>Expected Delivery Date (ETA)</span>
-              <input
-                type="date"
-                className="text-input"
-                value={expectedDeliveryDate}
-                onChange={onEtaInput}
-                disabled={submitting}
-              />
-            </label>
           </div>
 
           <div className="modal-actions">

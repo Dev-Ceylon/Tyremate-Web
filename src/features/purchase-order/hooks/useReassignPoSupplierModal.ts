@@ -18,7 +18,6 @@ type UseReassignPoSupplierModalArgs = {
     SupplierId: number
     Qty: number
     UnitCost: number
-    ExpectedDeliveryDate: string | null
   }) => Promise<void>
 }
 
@@ -33,7 +32,6 @@ export function useReassignPoSupplierModal({
   const [supplierId, setSupplierId] = useState<number>(0)
   const [qtyText, setQtyText] = useState<string>("1")
   const [unitCostText, setUnitCostText] = useState<string>("0")
-  const [expectedDeliveryDate, setExpectedDeliveryDate] = useState<string>("")
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -52,7 +50,6 @@ export function useReassignPoSupplierModal({
     setSupplierId(rejectedSupplier.SupplierId)
     setQtyText(String(Math.min(rejectedSupplier.Qty || 1, maxAssignableQty)))
     setUnitCostText(String(rejectedSupplier.UnitCost ?? item.UnitPrice ?? 0))
-    setExpectedDeliveryDate(rejectedSupplier.ExpectedDeliveryDate || "")
     setError(null)
     setLoadingSuppliers(true)
 
@@ -143,10 +140,6 @@ export function useReassignPoSupplierModal({
     }
   }, [unitCostText])
 
-  const handleEtaChange = useCallback((value: string) => {
-    setExpectedDeliveryDate(value)
-  }, [])
-
   const handleSubmit = useCallback(
     async (e: FormEvent) => {
       e.preventDefault()
@@ -172,7 +165,6 @@ export function useReassignPoSupplierModal({
           SupplierId: supplierId,
           Qty: parsedQty,
           UnitCost: parsedCost,
-          ExpectedDeliveryDate: expectedDeliveryDate.trim() || null,
         })
       } catch (err: any) {
         setError(err?.message || "Failed to reassign supplier.")
@@ -180,7 +172,7 @@ export function useReassignPoSupplierModal({
         setSubmitting(false)
       }
     },
-    [supplierId, qtyText, unitCostText, expectedDeliveryDate, maxAssignableQty, onSubmit],
+    [supplierId, qtyText, unitCostText, maxAssignableQty, onSubmit],
   )
 
   return {
@@ -189,7 +181,6 @@ export function useReassignPoSupplierModal({
     supplierId,
     qtyText,
     unitCostText,
-    expectedDeliveryDate,
     maxAssignableQty,
     submitting,
     error,
@@ -198,7 +189,6 @@ export function useReassignPoSupplierModal({
     handleQtyBlur,
     handleUnitCostChange,
     handleUnitCostBlur,
-    handleEtaChange,
     handleSubmit,
   }
 }

@@ -21,6 +21,7 @@ export function usePurchaseOrderDetailsPage() {
   } | null>(null)
   const [expandedRowKey, setExpandedRowKey] = useState<string | null>(null)
   const [isUpdatingUnifiedApproval, setIsUpdatingUnifiedApproval] = useState(false)
+  const [isUpdatingUnifiedDeliveryDate, setIsUpdatingUnifiedDeliveryDate] = useState(false)
 
   const {
     order,
@@ -114,7 +115,6 @@ export function usePurchaseOrderDetailsPage() {
       SupplierId: number
       Qty: number
       UnitCost: number
-      ExpectedDeliveryDate: string | null
     }) => {
       if (!reassignTarget) return
       await poClient.reassignItemSupplier(reassignTarget.supplier.Id, payload)
@@ -127,6 +127,35 @@ export function usePurchaseOrderDetailsPage() {
       await actions.refresh({ silent: true })
     },
     [actions, reassignTarget, showToast],
+  )
+
+  const handleUpdateUnifiedDeliveryDate = useCallback(
+    async (supplierId: number, expectedDeliveryDate: string | null) => {
+      setIsUpdatingUnifiedDeliveryDate(true)
+      try {
+        await poClient.updateItemSupplierDeliveryDates(supplierId, {
+          ExpectedDeliveryDate: expectedDeliveryDate,
+        })
+        showToast({
+          variant: "success",
+          title: "Delivery Date Updated",
+          message: expectedDeliveryDate
+            ? `Expected delivery date set to ${expectedDeliveryDate}.`
+            : "Expected delivery date cleared.",
+        })
+        await actions.refresh({ silent: true })
+      } catch (err: any) {
+        showToast({
+          variant: "error",
+          title: "Delivery Date Update Failed",
+          message: err?.message || "Failed to update expected delivery date.",
+        })
+        throw err
+      } finally {
+        setIsUpdatingUnifiedDeliveryDate(false)
+      }
+    },
+    [actions, showToast],
   )
 
   const handlePrintClick = useCallback(() => {
@@ -181,7 +210,7 @@ export function usePurchaseOrderDetailsPage() {
     lineItemCount,
     expandedRowKey,
     isUpdatingApproval: isUpdatingApproval || isUpdatingUnifiedApproval,
-    isUpdatingDeliveryDates,
+    isUpdatingDeliveryDates: isUpdatingDeliveryDates || isUpdatingUnifiedDeliveryDate,
     isPostingGoodsReceipt,
     isDeleting,
     isPrinting,
@@ -210,5 +239,6 @@ export function usePurchaseOrderDetailsPage() {
     handleOpenReassignSupplier,
     handleCloseReassignSupplier,
     handleReassignSupplierSubmit,
+    handleUpdateUnifiedDeliveryDate,
   }
 }
