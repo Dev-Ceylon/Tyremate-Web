@@ -84,11 +84,8 @@ export default function PurchaseOrderListPage() {
           <p className="hero-text">View and manage all supplier purchase orders and procurement logs.</p>
         </div>
         <div className="header-actions">
-          <button className="primary-action" onClick={() => navigate("/purchase-orders/new-unified")}>
-            New Unified PO
-          </button>
-          <button className="secondary-action" onClick={() => navigate("/purchase-orders/new")}>
-            New Legacy PO
+          <button className="primary-action" onClick={() => navigate("/purchase-orders/new")}>
+            New PO
           </button>
         </div>
       </section>

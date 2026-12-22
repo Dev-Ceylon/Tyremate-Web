@@ -1,5 +1,7 @@
 "use client"
-// Generated route wrapper: renders the original renderer page client-side only.
-import dynamic from "next/dynamic"
 
-export default dynamic(() => import("@/features/inquiry/pages/InquiryCreatePage"), { ssr: false })
+import UnifiedInquiryCreatePage from "../../../src/features/inquiry/pages/UnifiedInquiryCreatePage"
+
+export default function NewInquiryPage() {
+  return <UnifiedInquiryCreatePage />
+}

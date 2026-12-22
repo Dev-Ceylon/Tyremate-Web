@@ -216,7 +216,6 @@ export default function AppLayout() {
               items={[
                 { label: "Sales Reports", to: "/reports/sales" },
                 { label: "Purchase Order Reports", to: "/reports/purchase-orders" },
-                { label: "Battery Reports", to: "/reports/batteries" },
                 { label: "Daily Cash Flow Reports", to: "/reports/cash-flow" },
                 { label: "AR Aging Report", to: "/reports/ar-aging" },
                 { label: "AP Aging Report", to: "/reports/ap-aging" },

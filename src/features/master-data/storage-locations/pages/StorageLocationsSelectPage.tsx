@@ -16,25 +16,13 @@ export default function StorageLocationsSelectPage() {
       <section className="module-grid">
         <article className="info-panel panel panel-strong module-card">
           <p className="section-label">Reference Data</p>
-          <h2>Tyre Locations</h2>
+          <h2>Product Storage Locations</h2>
           <p>
-            Manage storage locations used for tyre inventory. Define
-            branches, capacity, and location codes for warehouse tracking.
+            Manage storage locations used across all product types. Define
+            branches, capacity, allowed product types, and location codes for warehouse tracking.
           </p>
           <Link className="text-link" to="/master-data/storage-locations/tyres">
-            Go to tyre locations
-          </Link>
-        </article>
-
-        <article className="info-panel panel panel-strong module-card">
-          <p className="section-label">Reference Data</p>
-          <h2>Battery Locations</h2>
-          <p>
-            Manage storage locations used for battery stock. Define
-            branches, charging bays, capacity, and shelf-life tracking.
-          </p>
-          <Link className="text-link" to="/master-data/battery-locations">
-            Go to battery locations
+            Go to storage locations
           </Link>
         </article>
 

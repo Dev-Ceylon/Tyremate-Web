@@ -1,5 +1,7 @@
 "use client"
-// Generated route wrapper: renders the original renderer page client-side only.
-import dynamic from "next/dynamic"
 
-export default dynamic(() => import("@/features/stock-snapshot/pages/StockSnapshotPage"), { ssr: false })
+import UnifiedStockSnapshotPage from "../../src/features/stock-snapshot/pages/UnifiedStockSnapshotPage"
+
+export default function StockSnapshotPage() {
+  return <UnifiedStockSnapshotPage />
+}

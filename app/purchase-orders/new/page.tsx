@@ -1,5 +1,7 @@
 "use client"
-// Generated route wrapper: renders the original renderer page client-side only.
-import dynamic from "next/dynamic"
 
-export default dynamic(() => import("@/features/purchase-order/pages/PurchaseOrderCreatePage"), { ssr: false })
+import UnifiedPurchaseOrderCreatePage from "../../../src/features/purchase-order/pages/UnifiedPurchaseOrderCreatePage"
+
+export default function NewPurchaseOrderPage() {
+  return <UnifiedPurchaseOrderCreatePage />
+}
