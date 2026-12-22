@@ -1,5 +1,5 @@
 "use client"
-import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from "react"
+import { useCallback, useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react"
 import { useAuthorization } from "../../../shared/hooks/auth/useAuthorization"
 import type {
   ProductRecord,
@@ -117,9 +117,47 @@ export function useUnifiedProductStoragePage() {
     setPage(1)
   }, [])
 
+  const handleTypeTabChange = useCallback((key: string) => {
+    setSelectedTypeId(key === "all" ? "" : Number(key))
+    setPage(1)
+  }, [])
+
   const handleSearchChange = useCallback((e: ChangeEvent<HTMLInputElement>) => {
     setSearchInput(e.target.value)
   }, [])
+
+  const handleClearFilters = useCallback(() => {
+    setSelectedBranchId("")
+    setSelectedLocationId("")
+    setSelectedTypeId("")
+    setSearchInput("")
+    setSearchQuery("")
+    setPage(1)
+  }, [])
+
+  const typeTabs = useMemo(
+    () => [
+      { key: "all", label: "All Types" },
+      ...productTypes.map((pt) => ({
+        key: String(pt.Id),
+        label: pt.Name,
+      })),
+    ],
+    [productTypes],
+  )
+
+  const hasActiveFilters =
+    selectedBranchId !== "" ||
+    selectedLocationId !== "" ||
+    selectedTypeId !== "" ||
+    searchInput.trim() !== ""
+
+  const stats = useMemo(() => {
+    const onHand = items.reduce((sum, r) => sum + Number(r.Quantity || 0), 0)
+    const reserved = items.reduce((sum, r) => sum + Number(r.ReservedQuantity || 0), 0)
+    const available = items.reduce((sum, r) => sum + Number(r.AvailableQuantity || 0), 0)
+    return { onHand, reserved, available }
+  }, [items])
 
   const handleOpenStockIn = useCallback(() => {
     setStockInProduct(null)
@@ -202,6 +240,9 @@ export function useUnifiedProductStoragePage() {
     selectedLocationId,
     selectedTypeId,
     searchInput,
+    typeTabs,
+    hasActiveFilters,
+    stats,
     page,
     total,
     totalPages,
@@ -230,7 +271,9 @@ export function useUnifiedProductStoragePage() {
     handleBranchChange,
     handleLocationChange,
     handleTypeChange,
+    handleTypeTabChange,
     handleSearchChange,
+    handleClearFilters,
     handleOpenStockIn,
     handleCloseStockIn,
     handleSubmitStockIn,
