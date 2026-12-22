@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react"
 import { useParams } from "@/lib/router"
 import { purchaseOrderService } from "../services/purchaseOrderService"
+import { poClient } from "../services/poClient"
 import type { PoDetailedRecord, PoTyreAllocationPayload } from "../models/purchaseOrder"
 import type { StorageLocationRecord } from "../../master-data/storage-locations/models/storageLocation"
 
@@ -20,12 +21,17 @@ export function usePurchaseOrderStorageAllocation(options?: UsePurchaseOrderStor
 
   // Initialize local allocation state when order data is loaded
   useEffect(() => {
-    const lines = (order?.Category === "battery" ? order?.Batteries : order?.Tyres) || order?.Lines || []
+    const lines =
+      order?.Category === "unified"
+        ? order?.Items || []
+        : (order?.Category === "battery" ? order?.Batteries : order?.Tyres) || order?.Lines || []
     if (lines.length > 0) {
       const initialMap: Record<number, number> = {}
       lines.forEach((item: any) => {
-        if (item.LocationId) {
-          initialMap[item.ID] = item.LocationId
+        const lineId = Number(item.Id ?? item.ID)
+        const locId = item.AllocatedLocationId ?? item.LocationId
+        if (lineId && locId) {
+          initialMap[lineId] = Number(locId)
         }
       })
       setLocalAllocations(initialMap)
@@ -41,7 +47,11 @@ export function usePurchaseOrderStorageAllocation(options?: UsePurchaseOrderStor
       const numericPoId = Number(poId)
       const orderData = await purchaseOrderService.getPurchaseOrderById(numericPoId)
       let locationData: any[] = []
-      if (orderData.Category === "battery") {
+      if (orderData.Category === "unified") {
+        locationData = window.api.storageLocations?.getStorageLocations
+          ? await window.api.storageLocations.getStorageLocations()
+          : await purchaseOrderService.getStorageLocationsByLocationType(1)
+      } else if (orderData.Category === "battery") {
         if (window.api.batteryLocations?.getBatteryLocations) {
           locationData = await window.api.batteryLocations.getBatteryLocations()
         }
@@ -90,10 +100,14 @@ export function usePurchaseOrderStorageAllocation(options?: UsePurchaseOrderStor
     async () => {
       if (!order) return false
 
-      const rawLines = (order.Category === "battery" ? order.Batteries : order.Tyres) || order.Lines || []
+      const rawLines =
+        order.Category === "unified"
+          ? order.Items || []
+          : (order.Category === "battery" ? order.Batteries : order.Tyres) || order.Lines || []
       const tyreQtyByTyreId: Record<number, number> = {}
       rawLines.forEach((item: any) => {
-        tyreQtyByTyreId[item.ID] = item.Qty
+        const lineId = Number(item.Id ?? item.ID)
+        if (lineId) tyreQtyByTyreId[lineId] = item.Qty
       })
 
       const reserved = getReservedByLocation(tyreQtyByTyreId)
@@ -115,15 +129,34 @@ export function usePurchaseOrderStorageAllocation(options?: UsePurchaseOrderStor
       setSubmitting(true)
       setError(null)
       try {
-        const payloads: PoTyreAllocationPayload[] = Object.entries(localAllocations)
-          .filter(([, locationId]) => locationId)
-          .map(([lineId, locationId]) => ({
-            POID: order.ID,
-            ...(order.Category === "battery" ? { PoBatteriesID: Number(lineId) } : { PoTyresID: Number(lineId) }),
-            LocationId: locationId,
-          }))
+        if (order.Category === "unified") {
+          const payloads = Object.entries(localAllocations)
+            .filter(([, locationId]) => Boolean(locationId))
+            .map(([lineId, locationId]) => ({
+              POId: order.ID,
+              POItemId: Number(lineId),
+              LocationId: Number(locationId),
+            }))
 
-        await purchaseOrderService.allocateLocations(payloads)
+          if (payloads.length === 0) {
+            const msg = "Please select at least one storage location."
+            setError(msg)
+            options?.onError?.(msg)
+            return { success: false, error: msg }
+          }
+
+          await poClient.allocateItemLocations(payloads)
+        } else {
+          const payloads: PoTyreAllocationPayload[] = Object.entries(localAllocations)
+            .filter(([, locationId]) => locationId)
+            .map(([lineId, locationId]) => ({
+              POID: order.ID,
+              ...(order.Category === "battery" ? { PoBatteriesID: Number(lineId) } : { PoTyresID: Number(lineId) }),
+              LocationId: locationId,
+            }))
+
+          await purchaseOrderService.allocateLocations(payloads)
+        }
         options?.onSuccess?.()
         return { success: true }
       } catch (err: any) {

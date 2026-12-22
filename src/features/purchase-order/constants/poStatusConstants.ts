@@ -27,6 +27,8 @@ export const PO_EDITABLE_STATUSES: readonly StatusCode[] = [
 export const PO_LOCATION_ALLOCATABLE_STATUSES: readonly StatusCode[] = [
   STATUS_CODES.DRAFT,
   STATUS_CODES.PENDING,
+  STATUS_CODES.ARRIVING,
+  STATUS_CODES.ARRIVED,
 ];
 
 /** PO statuses that may be deleted. Once sent to a supplier, records are locked. */
