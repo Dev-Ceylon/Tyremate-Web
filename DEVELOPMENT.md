@@ -78,6 +78,7 @@ Browser constraints are handled explicitly in `next.config.mjs` (`electron` alia
 7. **Extract JSX event handlers into named methods.** Do not write multi-line or `async` inline arrow functions directly inside JSX props (e.g., `onCreated={async (item) => { ... }}` on dialogs). Extract them into named `useCallback` handlers above the `return` statement so JSX remains declarative, readable, and easy to maintain.
 8. **Avoid inline CSS in JSX.** Do not put static inline `style={{ ... }}` objects on JSX elements; define reusable CSS classes in `src/shell/web/web.css` or `src/App.css` (reserve `style` only for truly dynamic runtime values such as calculated coordinates).
 9. **Keep UI components pure; extract data & state logic into custom hooks.** Page and dialog components should focus on rendering and delegating events; move `window.api` calls, `useEffect` data fetching, async mutations, and form/filter state orchestration into dedicated `src/features/<feature>/hooks/use*.ts` hooks.
+10. **Extract modals and dialogs into dedicated component files.** Do not embed `<AppModal>` or `<div className="modal-backdrop">` markup inline inside page components. Place each modal in its own `src/features/<feature>/components/*Dialog.tsx` (or `*Modal.tsx`) file and pass state/callbacks from the page's hook or a dedicated modal hook.
 
 ### 2.4 Performance-First Coding & Refactoring Standards (Backend, Database, Frontend)
 

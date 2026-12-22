@@ -2,9 +2,9 @@
 import { useCallback } from "react"
 import { Link, Navigate } from "@/lib/router"
 import { FilterTabs } from "../../../shared/ui/filterTabs/FilterTabs"
-import { AppModal } from "../../../shared/ui/modal/AppModal"
 import { LoadingState } from "../../../shared/ui/progress"
-import { UnifiedProductSearchSelect } from "../../../shared/components/UnifiedProductSearchSelect"
+import { ProductStockInDialog } from "../components/ProductStockInDialog"
+import { ProductStorageBatchesDialog } from "../components/ProductStorageBatchesDialog"
 import { useUnifiedProductStoragePage } from "../hooks/useUnifiedProductStoragePage"
 import type { ProductStorageRecord } from "../../products/models/productTypes"
 
@@ -278,148 +278,34 @@ export default function UnifiedProductStoragePage() {
         </div>
       </section>
 
-      <AppModal
+      <ProductStockInDialog
         isOpen={isStockInOpen}
-        title="Unified Stock In"
+        saving={savingStockIn}
+        product={stockInProduct}
+        locationId={stockInLocationId}
+        locations={locations}
+        quantity={stockInQty}
+        unitCost={stockInUnitCost}
+        batchCode={stockInBatchCode}
+        dotOrSerial={stockInDotOrSerial}
+        expiryDate={stockInExpiryDate}
+        onProductChange={setStockInProduct}
+        onLocationChange={setStockInLocationId}
+        onQuantityChange={setStockInQty}
+        onUnitCostChange={setStockInUnitCost}
+        onBatchCodeChange={setStockInBatchCode}
+        onDotOrSerialChange={setStockInDotOrSerial}
+        onExpiryDateChange={setStockInExpiryDate}
         onClose={handleCloseStockIn}
-        closeDisabled={savingStockIn}
-      >
-        <form className="login-form" onSubmit={handleSubmitStockIn}>
-          <div className="field-label login-form-full-span">
-            <span>Product *</span>
-            <UnifiedProductSearchSelect
-              value={stockInProduct}
-              onSelect={setStockInProduct}
-            />
-          </div>
+        onSubmit={handleSubmitStockIn}
+      />
 
-          <label className="field-label login-form-full-span">
-            <span>Location *</span>
-            <select
-              className="text-input"
-              value={stockInLocationId}
-              onChange={(e) => setStockInLocationId(Number(e.target.value))}
-              required
-            >
-              {locations.map((loc) => (
-                <option key={loc.Id} value={loc.Id}>
-                  {loc.LocationName} ({loc.LocationCode})
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="field-label">
-            <span>Quantity *</span>
-            <input
-              type="number"
-              min="1"
-              className="text-input"
-              value={stockInQty}
-              onChange={(e) => setStockInQty(e.target.value)}
-              required
-            />
-          </label>
-
-          <label className="field-label">
-            <span>Unit Cost (Rs)</span>
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              className="text-input"
-              value={stockInUnitCost}
-              onChange={(e) => setStockInUnitCost(e.target.value)}
-            />
-          </label>
-
-          <label className="field-label">
-            <span>Batch Code</span>
-            <input
-              type="text"
-              className="text-input"
-              value={stockInBatchCode}
-              onChange={(e) => setStockInBatchCode(e.target.value)}
-              placeholder="Optional lot/batch code"
-            />
-          </label>
-
-          <label className="field-label">
-            <span>DOT / Serial</span>
-            <input
-              type="text"
-              className="text-input"
-              value={stockInDotOrSerial}
-              onChange={(e) => setStockInDotOrSerial(e.target.value)}
-              placeholder="e.g. 1426 or Serial #"
-            />
-          </label>
-
-          <label className="field-label login-form-full-span">
-            <span>Expiry Date</span>
-            <input
-              type="date"
-              className="text-input"
-              value={stockInExpiryDate}
-              onChange={(e) => setStockInExpiryDate(e.target.value)}
-            />
-          </label>
-
-          <div className="header-actions">
-            <button type="button" className="secondary-action" onClick={handleCloseStockIn} disabled={savingStockIn}>
-              Cancel
-            </button>
-            <button type="submit" className="primary-action" disabled={savingStockIn || !stockInProduct}>
-              {savingStockIn ? "Saving..." : "Save Stock In"}
-            </button>
-          </div>
-        </form>
-      </AppModal>
-
-      <AppModal
-        isOpen={Boolean(batchStorage)}
-        title={batchStorage ? `Batches — ${batchStorage.ProductCode} (${batchStorage.LocationName})` : "Batches"}
+      <ProductStorageBatchesDialog
+        storage={batchStorage}
+        batches={batches}
+        loading={loadingBatches}
         onClose={handleCloseBatches}
-      >
-        {loadingBatches ? (
-          <LoadingState message="Loading batches…" />
-        ) : batches.length === 0 ? (
-          <p className="table-empty">No active batches at this location.</p>
-        ) : (
-          <div className="table-scroll">
-            <table className="product-table">
-              <thead>
-                <tr>
-                  <th>Batch Code</th>
-                  <th>DOT / Serial</th>
-                  <th>Expiry</th>
-                  <th>Last Recharged</th>
-                  <th className="text-right">Qty</th>
-                  <th className="text-right">Unit Cost</th>
-                </tr>
-              </thead>
-              <tbody>
-                {batches.map((b) => (
-                  <tr key={b.Id}>
-                    <td>
-                      <span className="mono-text catalog-code-pill">{b.BatchCode || `#${b.Id}`}</span>
-                    </td>
-                    <td className="mono-text">{b.DotOrSerial || "-"}</td>
-                    <td>{b.ExpiryDate || "-"}</td>
-                    <td>{b.LastRechargedDate || "-"}</td>
-                    <td className="text-right mono-text">
-                      <strong>{b.Quantity}</strong>
-                    </td>
-                    <td className="text-right mono-text">
-                      Rs {Number(b.UnitCost || 0).toFixed(2)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </AppModal>
+      />
     </main>
   )
 }
