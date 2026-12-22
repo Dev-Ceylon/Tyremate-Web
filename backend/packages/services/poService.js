@@ -16,6 +16,7 @@ const poItemsRepo = require("../repositories/poItemsRepository")
 const poItemSuppliersRepo = require("../repositories/poItemSuppliersRepository")
 const poItemAllocationsRepo = require("../repositories/poItemAllocationsRepository")
 const poItemBatchesRepo = require("../repositories/poItemBatchesRepository")
+const supplierRepo = require("../repositories/supplierRepository")
 const productRepo = require("../repositories/productRepository")
 const storageLocationRepo = require("../repositories/storageLocationRepository")
 const soItemsRepo = require("../repositories/soItemsRepository")
@@ -1425,6 +1426,111 @@ exports.updateItemSupplierApproval = (id, isApproved, ctx) => {
       ctx,
     })
     return updated
+  })
+
+  return runTx()
+}
+
+exports.reassignItemSupplier = (id, payload = {}, ctx) => {
+  const supplierAllocationId = normalizeId(id, "POItemSupplierId")
+  const newSupplierId = normalizeId(payload.SupplierId ?? payload.supplierId, "SupplierId")
+
+  const runTx = db.transaction(() => {
+    const existing = poItemSuppliersRepo.getById(supplierAllocationId)
+    if (!existing) throw new Error("PO supplier allocation not found")
+    if (
+      existing.IsApproved === null ||
+      existing.IsApproved === undefined ||
+      Number(existing.IsApproved) !== 0
+    ) {
+      throw new Error("Only rejected supplier allocations can be reassigned")
+    }
+
+    const po = poRepo.getPOById(existing.POId)
+    const poItem = poItemsRepo.getById(existing.POItemId)
+    if (!po || !poItem) throw new Error("Purchase order item not found")
+    if (po.StatusCode === STATUS_CODES.COMPLETED) {
+      throw new Error("Cannot reassign suppliers on a completed purchase order")
+    }
+
+    const supplierRow = supplierRepo.getBasicById(newSupplierId)
+    if (!supplierRow) throw new Error("Selected supplier not found")
+
+    const qty = Number(payload.Qty ?? payload.qty ?? existing.Qty)
+    if (!Number.isInteger(qty) || qty <= 0) {
+      throw new Error("Quantity must be a positive whole number")
+    }
+
+    const rawUnitCost = payload.UnitCost ?? payload.unitCost
+    const unitCost =
+      rawUnitCost !== undefined && rawUnitCost !== null && rawUnitCost !== ""
+        ? Number(rawUnitCost)
+        : Number(existing.UnitCost ?? poItem.UnitPrice ?? 0)
+    if (!Number.isFinite(unitCost) || unitCost < 0) {
+      throw new Error("Unit cost must be a valid non-negative number")
+    }
+
+    const itemSuppliers = poItemSuppliersRepo.getByPOItemId(existing.POItemId)
+    const activeSuppliers = itemSuppliers.filter(
+      (s) => s.IsApproved === null || s.IsApproved === undefined || Number(s.IsApproved) === 1,
+    )
+    const activeQty = activeSuppliers.reduce((sum, s) => sum + Number(s.Qty || 0), 0)
+    if (activeQty + qty > Number(poItem.Qty || 0)) {
+      throw new Error(
+        `Assigned quantity (${activeQty + qty}) exceeds the line item quantity (${poItem.Qty}).`,
+      )
+    }
+
+    const before = exports.getPOById(existing.POId)
+
+    const expectedDeliveryDate =
+      payload.ExpectedDeliveryDate !== undefined
+        ? payload.ExpectedDeliveryDate || null
+        : payload.expectedDeliveryDate !== undefined
+          ? payload.expectedDeliveryDate || null
+          : existing.ExpectedDeliveryDate ?? null
+
+    const created = poItemSuppliersRepo.create({
+      POItemId: existing.POItemId,
+      SupplierId: newSupplierId,
+      Qty: qty,
+      UnitCost: unitCost,
+      IsApproved: null,
+      ExpectedDeliveryDate: expectedDeliveryDate,
+    })
+
+    if (activeSuppliers.length === 0 && unitCost !== Number(poItem.UnitPrice || 0)) {
+      const discount = Number(poItem.DiscountPercent || 0)
+      const lineTotal = unitCost * Number(poItem.Qty || 0) * (1 - discount / 100)
+      poItemsRepo.update(poItem.Id, { UnitPrice: unitCost, LineTotal: lineTotal })
+    }
+
+    const hasApproved = activeSuppliers.some((s) => Number(s.IsApproved) === 1)
+    if (!hasApproved) {
+      const pendingStatusId = getStatusIdByCode(STATUS_CODES.PENDING)
+      if (pendingStatusId && poItem.StatusCode !== STATUS_CODES.PENDING) {
+        poItemsRepo.updateStatus(poItem.Id, pendingStatusId)
+      }
+    }
+
+    const after = exports.getPOById(existing.POId)
+    poAuditLogService.recordPOAction({
+      action: AUDIT_ACTIONS.UPDATE,
+      poId: existing.POId,
+      eventData: {
+        previousSupplierAllocationId: supplierAllocationId,
+        newSupplierAllocationId: created.Id,
+        previousSupplierId: existing.SupplierId,
+        newSupplierId,
+        qty,
+        unitCost,
+      },
+      before,
+      after,
+      ctx,
+    })
+
+    return after
   })
 
   return runTx()

@@ -6,6 +6,7 @@ import { OrderSummaryCard } from "../components/OrderSummaryCard"
 import { ProcurementValueCard } from "../components/ProcurementValueCard"
 import { PurchaseOrderLineRow } from "../components/PurchaseOrderLineRow"
 import { PurchaseOrderUnifiedItemsTable } from "../components/PurchaseOrderUnifiedItemsTable"
+import { ReassignPoSupplierModal } from "../components/ReassignPoSupplierModal"
 import { GoodsReceiptModal } from "../../goods-receipt/components/GoodsReceiptModal"
 import { LinkedInquiriesCard } from "../../inquiry/components/LinkedInquiriesCard"
 import { LoadingState } from "../../../shared/ui/progress"
@@ -33,6 +34,7 @@ export default function PurchaseOrderDetailsPage() {
     goodsReceiptReceivedToDate,
     goodsReceiptItemLabel,
     unifiedGrnProps,
+    reassignTarget,
     actions,
     handleAssignSuppliersClick,
     handleAllocateLocationClick,
@@ -47,6 +49,9 @@ export default function PurchaseOrderDetailsPage() {
     handleUnifiedApproveSupplier,
     handleUnifiedReceiveGrn,
     handleCloseUnifiedGrn,
+    handleOpenReassignSupplier,
+    handleCloseReassignSupplier,
+    handleReassignSupplierSubmit,
   } = usePurchaseOrderDetailsPage()
 
   if (loading) return <main className="app-shell"><LoadingState message="Loading order details…" /></main>
@@ -130,6 +135,7 @@ export default function PurchaseOrderDetailsPage() {
             isUpdatingApproval={isUpdatingApproval}
             onApproveSupplier={handleUnifiedApproveSupplier}
             onReceiveGrn={handleUnifiedReceiveGrn}
+            onReassignSupplier={handleOpenReassignSupplier}
           />
         ) : (
           <div className="table-scroll">
@@ -207,6 +213,13 @@ export default function PurchaseOrderDetailsPage() {
           onPost={actions.postGoodsReceipt}
         />
       )}
+      <ReassignPoSupplierModal
+        isOpen={reassignTarget !== null}
+        item={reassignTarget?.item ?? null}
+        rejectedSupplier={reassignTarget?.supplier ?? null}
+        onClose={handleCloseReassignSupplier}
+        onSubmit={handleReassignSupplierSubmit}
+      />
     </main>
   )
 }

@@ -29,6 +29,13 @@ export const poClient = {
     return window.api.po.updateItemSupplierApproval(id, isApproved)
   },
 
+  reassignItemSupplier(
+    id: number,
+    payload: { SupplierId: number; Qty?: number; UnitCost?: number; ExpectedDeliveryDate?: string | null },
+  ): Promise<PoDetailedRecord> {
+    return window.api.po.reassignItemSupplier(id, payload)
+  },
+
   updateItemSupplierDeliveryDates(id: number, dates: { ExpectedDeliveryDate?: string | null; ActualDeliveryDate?: string | null }): Promise<any> {
     return window.api.po.updateItemSupplierDeliveryDates(id, dates)
   },

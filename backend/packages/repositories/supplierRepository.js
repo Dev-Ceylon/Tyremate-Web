@@ -38,6 +38,12 @@ exports.getAllSuppliers = () => {
     .all()
 }
 
+exports.getBasicById = (supplierId) => {
+  return db
+    .prepare("SELECT SupplierID, SupplierCode, Name FROM SupplierM WHERE SupplierID = ?")
+    .get(Number(supplierId))
+}
+
 exports.getSupplierById = (supplierId) => {
   return db
     .prepare(`

@@ -7,7 +7,7 @@ import { poClient } from "../services/poClient"
 import { usePurchaseOrderDetails, type PurchaseOrderDisplayRow } from "./usePurchaseOrderDetails"
 import { useDeletePurchaseOrder } from "./useDeletePurchaseOrder"
 import { usePrintPurchaseOrder } from "./usePrintPurchaseOrder"
-import type { PoItemRecord } from "../models/purchaseOrder"
+import type { PoItemRecord, PoItemSupplierRecord } from "../models/purchaseOrder"
 
 export function usePurchaseOrderDetailsPage() {
   const navigate = useNavigate()
@@ -15,6 +15,10 @@ export function usePurchaseOrderDetailsPage() {
 
   const [goodsReceiptTarget, setGoodsReceiptTarget] = useState<PurchaseOrderDisplayRow | null>(null)
   const [unifiedGrnTarget, setUnifiedGrnTarget] = useState<{ item: PoItemRecord; supplierId: number } | null>(null)
+  const [reassignTarget, setReassignTarget] = useState<{
+    item: PoItemRecord
+    supplier: PoItemSupplierRecord
+  } | null>(null)
   const [expandedRowKey, setExpandedRowKey] = useState<string | null>(null)
   const [isUpdatingUnifiedApproval, setIsUpdatingUnifiedApproval] = useState(false)
 
@@ -94,6 +98,37 @@ export function usePurchaseOrderDetailsPage() {
     setUnifiedGrnTarget(null)
   }, [])
 
+  const handleOpenReassignSupplier = useCallback(
+    (item: PoItemRecord, supplier: PoItemSupplierRecord) => {
+      setReassignTarget({ item, supplier })
+    },
+    [],
+  )
+
+  const handleCloseReassignSupplier = useCallback(() => {
+    setReassignTarget(null)
+  }, [])
+
+  const handleReassignSupplierSubmit = useCallback(
+    async (payload: {
+      SupplierId: number
+      Qty: number
+      UnitCost: number
+      ExpectedDeliveryDate: string | null
+    }) => {
+      if (!reassignTarget) return
+      await poClient.reassignItemSupplier(reassignTarget.supplier.Id, payload)
+      showToast({
+        variant: "success",
+        title: "Supplier Reassigned",
+        message: "A new pending supplier allocation has been created.",
+      })
+      setReassignTarget(null)
+      await actions.refresh({ silent: true })
+    },
+    [actions, reassignTarget, showToast],
+  )
+
   const handlePrintClick = useCallback(() => {
     handlePrint()
   }, [handlePrint])
@@ -157,6 +192,7 @@ export function usePurchaseOrderDetailsPage() {
     goodsReceiptReceivedToDate,
     goodsReceiptItemLabel,
     unifiedGrnProps,
+    reassignTarget,
     actions,
     handleAssignSuppliersClick,
     handleAllocateLocationClick,
@@ -171,5 +207,8 @@ export function usePurchaseOrderDetailsPage() {
     handleUnifiedApproveSupplier,
     handleUnifiedReceiveGrn,
     handleCloseUnifiedGrn,
+    handleOpenReassignSupplier,
+    handleCloseReassignSupplier,
+    handleReassignSupplierSubmit,
   }
 }

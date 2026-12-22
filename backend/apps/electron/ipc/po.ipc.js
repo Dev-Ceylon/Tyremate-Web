@@ -28,6 +28,8 @@ registerServiceHandler("po:updateSupplierApproval", { permission: "po.approve" }
 
 registerServiceHandler("po:updateItemSupplierApproval", { permission: "po.approve" }, poService, "updateItemSupplierApproval")
 
+registerServiceHandler("po:reassignItemSupplier", { permission: "po.edit" }, poService, "reassignItemSupplier")
+
 registerServiceHandler("po:updateSupplierDeliveryDate", { permission: "po.edit" }, poTyresSuppliersService, "updateDeliveryDatesById")
 
 registerServiceHandler("po:updateItemSupplierDeliveryDates", { permission: "po.edit" }, poService, "updateItemSupplierDeliveryDates")

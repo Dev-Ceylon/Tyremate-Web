@@ -287,4 +287,103 @@ describe.each([
     expect(po.Items[0].Qty).toBe(5)
     expect(po.Items[1].Qty).toBe(3)
   })
+
+  it("reassigns a rejected supplier allocation to a new supplier or the same supplier", async () => {
+    resetBackendModules()
+    const backend = await bootBackend(await getTarget())
+    await backend.login()
+    await backend.invoke("admin:seedSampleData", { includeStock: false })
+
+    const suppliers = await backend.invoke("suppliers:getAll")
+    const supA = suppliers[0]
+    const supB = suppliers[1]
+    const locations = await backend.invoke("storageLocations:getAll")
+    const loc = locations[0]
+    const products = await backend.invoke("products:getPaged", { page: 1, limit: 2 })
+    const prod1 = products.items[0]
+    const prod2 = products.items[1]
+
+    const po = await backend.invoke("po:createUnified", {
+      Date: "2026-12-22",
+      IsAdminApproved: true,
+      Items: [
+        {
+          ProductId: prod1.Id,
+          Qty: 6,
+          UnitPrice: 1000,
+          DiscountPercent: 0,
+          LocationId: loc.Id,
+          Suppliers: [{ SupplierId: supA.SupplierID, Qty: 6 }],
+        },
+        {
+          ProductId: prod2.Id,
+          Qty: 4,
+          UnitPrice: 2000,
+          DiscountPercent: 0,
+          LocationId: loc.Id,
+          Suppliers: [{ SupplierId: supA.SupplierID, Qty: 4 }],
+        },
+      ],
+    })
+
+    const alloc1Id = po.Items[0].Suppliers[0].Id
+    const alloc2Id = po.Items[1].Suppliers[0].Id
+
+    // Cannot reassign before rejection
+    await expect(
+      backend.invoke("po:reassignItemSupplier", alloc1Id, {
+        SupplierId: supB.SupplierID,
+        Qty: 6,
+        UnitCost: 950,
+      }),
+    ).rejects.toThrow(/Only rejected supplier allocations/i)
+
+    // Reject both supplier allocations
+    await backend.invoke("po:updateItemSupplierApproval", alloc1Id, false)
+    await backend.invoke("po:updateItemSupplierApproval", alloc2Id, false)
+
+    // Line 1: Reassign to a DIFFERENT supplier (supB)
+    const afterNewSup = await backend.invoke("po:reassignItemSupplier", alloc1Id, {
+      SupplierId: supB.SupplierID,
+      Qty: 6,
+      UnitCost: 950,
+      ExpectedDeliveryDate: "2026-12-28",
+    })
+    const line1Suppliers = afterNewSup.Items[0].Suppliers
+    expect(line1Suppliers).toHaveLength(2)
+    expect(line1Suppliers[0].IsApproved).toBe(0)
+    expect(line1Suppliers[1].SupplierId).toBe(supB.SupplierID)
+    expect(line1Suppliers[1].IsApproved).toBeNull()
+    expect(line1Suppliers[1].UnitCost).toBe(950)
+    expect(afterNewSup.Items[0].UnitPrice).toBe(950)
+
+    // Cannot reassign a second time when active qty already covers line qty
+    await expect(
+      backend.invoke("po:reassignItemSupplier", alloc1Id, {
+        SupplierId: supB.SupplierID,
+        Qty: 1,
+        UnitCost: 950,
+      }),
+    ).rejects.toThrow(/exceeds the line item quantity/i)
+
+    // Line 2: Reassign to the EXACT SAME supplier (supA) with updated cost
+    const afterSameSup = await backend.invoke("po:reassignItemSupplier", alloc2Id, {
+      SupplierId: supA.SupplierID,
+      Qty: 4,
+      UnitCost: 1900,
+      ExpectedDeliveryDate: "2026-12-29",
+    })
+    const line2Suppliers = afterSameSup.Items[1].Suppliers
+    expect(line2Suppliers).toHaveLength(2)
+    expect(line2Suppliers[0].IsApproved).toBe(0)
+    expect(line2Suppliers[1].SupplierId).toBe(supA.SupplierID)
+    expect(line2Suppliers[1].IsApproved).toBeNull()
+    expect(line2Suppliers[1].UnitCost).toBe(1900)
+
+    // Approve both reassigned allocations -> PO moves to arriving
+    await backend.invoke("po:updateItemSupplierApproval", line1Suppliers[1].Id, true)
+    await backend.invoke("po:updateItemSupplierApproval", line2Suppliers[1].Id, true)
+    const updatedPo = await backend.invoke("po:getById", po.ID)
+    expect(updatedPo.StatusCode).toBe("arr")
+  })
 })

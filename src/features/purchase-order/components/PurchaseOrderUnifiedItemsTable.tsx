@@ -1,5 +1,5 @@
 import { useCallback } from "react"
-import { Check, PackageCheck, X } from "lucide-react"
+import { Check, PackageCheck, RefreshCw, X } from "lucide-react"
 import type { PoItemRecord, PoItemSupplierRecord } from "../models/purchaseOrder"
 import { STATUS_CODES } from "../../../shared/constants/statusConstants"
 import { StatusBadge } from "../../../shared/ui/StatusBadge"
@@ -10,6 +10,7 @@ type PurchaseOrderUnifiedItemsTableProps = {
   isUpdatingApproval: boolean
   onApproveSupplier: (supplierId: number, isApproved: boolean) => void
   onReceiveGrn: (item: PoItemRecord, supplierId: number) => void
+  onReassignSupplier: (item: PoItemRecord, supplier: PoItemSupplierRecord) => void
 }
 
 function getPoItemStatusMeta(statusCode?: string | null): {
@@ -50,18 +51,22 @@ type SupplierAllocationRowProps = {
   item: PoItemRecord
   supplier: PoItemSupplierRecord
   poStatusCode: string
+  remainingQty: number
   isUpdatingApproval: boolean
   onApproveSupplier: (supplierId: number, isApproved: boolean) => void
   onReceiveGrn: (item: PoItemRecord, supplierId: number) => void
+  onReassignSupplier: (item: PoItemRecord, supplier: PoItemSupplierRecord) => void
 }
 
 function SupplierAllocationRow({
   item,
   supplier,
   poStatusCode,
+  remainingQty,
   isUpdatingApproval,
   onApproveSupplier,
   onReceiveGrn,
+  onReassignSupplier,
 }: SupplierAllocationRowProps) {
   const handleApprove = useCallback(() => {
     onApproveSupplier(supplier.Id, true)
@@ -75,10 +80,16 @@ function SupplierAllocationRow({
     onReceiveGrn(item, supplier.Id)
   }, [item, onReceiveGrn, supplier.Id])
 
+  const handleReassign = useCallback(() => {
+    onReassignSupplier(item, supplier)
+  }, [item, onReassignSupplier, supplier])
+
   const isPendingApproval = supplier.IsApproved === null || supplier.IsApproved === undefined
   const isApproved = Number(supplier.IsApproved) === 1
   const canReceiveGrn =
     isApproved && item.StatusCode === STATUS_CODES.ARRIVING && poStatusCode !== STATUS_CODES.COMPLETED
+  const canReassign =
+    !isPendingApproval && !isApproved && poStatusCode !== STATUS_CODES.COMPLETED && remainingQty > 0
 
   return (
     <div className="unified-po-supplier-card">
@@ -120,6 +131,18 @@ function SupplierAllocationRow({
         ) : (
           <StatusBadge label="Rejected" tone="rejected" />
         )}
+        {canReassign && (
+          <button
+            type="button"
+            className="row-action-btn row-action-duplicate"
+            onClick={handleReassign}
+            aria-label={`Reassign supplier for ${supplier.SupplierName}`}
+            title="Reassign to a new supplier or resubmit to the same supplier"
+          >
+            <RefreshCw size={13} strokeWidth={2.2} />
+            <span>Reassign</span>
+          </button>
+        )}
         {canReceiveGrn && (
           <button
             type="button"
@@ -142,6 +165,7 @@ export function PurchaseOrderUnifiedItemsTable({
   isUpdatingApproval,
   onApproveSupplier,
   onReceiveGrn,
+  onReassignSupplier,
 }: PurchaseOrderUnifiedItemsTableProps) {
   if (items.length === 0) {
     return <p className="empty-state-message">No unified product lines on this purchase order.</p>
@@ -167,6 +191,10 @@ export function PurchaseOrderUnifiedItemsTable({
         <tbody>
           {items.map((item) => {
             const suppliers = item.Suppliers || []
+            const activeQty = suppliers
+              .filter((s) => s.IsApproved === null || s.IsApproved === undefined || Number(s.IsApproved) === 1)
+              .reduce((sum, s) => sum + Number(s.Qty || 0), 0)
+            const remainingQty = Math.max(0, Number(item.Qty || 0) - activeQty)
             const statusMeta = getPoItemStatusMeta(item.StatusCode)
             const subtitle = [item.ProductBrand, item.ProductModel].filter(Boolean).join(" ")
             const showSubtitle = Boolean(subtitle) && !String(item.ProductName || "").includes(subtitle)
@@ -208,9 +236,11 @@ export function PurchaseOrderUnifiedItemsTable({
                           item={item}
                           supplier={s}
                           poStatusCode={poStatusCode}
+                          remainingQty={remainingQty}
                           isUpdatingApproval={isUpdatingApproval}
                           onApproveSupplier={onApproveSupplier}
                           onReceiveGrn={onReceiveGrn}
+                          onReassignSupplier={onReassignSupplier}
                         />
                       ))}
                     </div>

@@ -520,6 +520,7 @@ const api = {
     deletePO: (id) => ipcRenderer.invoke("po:delete", id),
     updateSupplierApproval: (id, isApproved) => ipcRenderer.invoke("po:updateSupplierApproval", id, isApproved),
     updateItemSupplierApproval: (id, isApproved) => ipcRenderer.invoke("po:updateItemSupplierApproval", id, isApproved),
+    reassignItemSupplier: (id, payload) => ipcRenderer.invoke("po:reassignItemSupplier", id, payload),
     updateSupplierDeliveryDate: (id, dates) => ipcRenderer.invoke("po:updateSupplierDeliveryDate", id, dates),
     updateItemSupplierDeliveryDates: (id, dates) => ipcRenderer.invoke("po:updateItemSupplierDeliveryDates", id, dates),
     setSupplierExpectedDeliveryDate: (id, expectedDeliveryDate) => ipcRenderer.invoke("po:setSupplierExpectedDeliveryDate", id, expectedDeliveryDate),

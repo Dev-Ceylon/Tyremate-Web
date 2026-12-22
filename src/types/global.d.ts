@@ -800,6 +800,7 @@ declare global {
         deletePO: (id: number) => Promise<{ success: true }>
         updateSupplierApproval: (id: number, isApproved: boolean | null) => Promise<any>
         updateItemSupplierApproval: (id: number, isApproved: boolean | null) => Promise<any>
+        reassignItemSupplier: (id: number, payload: { SupplierId: number; Qty?: number; UnitCost?: number; ExpectedDeliveryDate?: string | null }) => Promise<PoDetailedRecord>
         updateSupplierDeliveryDate: (id: number, dates: { ExpectedDeliveryDate?: string | null; ActualDeliveryDate?: string | null }) => Promise<any>
         updateItemSupplierDeliveryDates: (id: number, dates: { ExpectedDeliveryDate?: string | null; ActualDeliveryDate?: string | null }) => Promise<any>
         setSupplierExpectedDeliveryDate: (id: number, expectedDeliveryDate: string | null) => Promise<any>
