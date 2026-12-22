@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type ChangeEvent } from "react"
+import { Icons } from "../../../shared/ui/icons/icon"
 import type { UnifiedPOLineDraft } from "../hooks/useUnifiedPurchaseOrderCreatePage"
 import type { SupplierRecord } from "../../master-data/suppliers/models/supplier"
 import type { StorageLocationRecord } from "../../master-data/storage-locations/models/storageLocation"
@@ -189,17 +190,21 @@ export function UnifiedPurchaseOrderLineRow({
         <div className="table-actions catalog-row-actions">
           <button
             type="button"
-            className="secondary-action catalog-btn-sm"
+            className="row-action-btn row-action-icon-btn row-action-duplicate"
             onClick={handleDuplicateClick}
+            title={`Duplicate ${line.product.Name}`}
+            aria-label={`Duplicate ${line.product.Name}`}
           >
-            Duplicate
+            <Icons.Copy size={16} aria-hidden="true" />
           </button>
           <button
             type="button"
-            className="text-link danger-text"
+            className="row-action-btn row-action-icon-btn row-action-remove"
             onClick={handleRemoveClick}
+            title={`Remove ${line.product.Name}`}
+            aria-label={`Remove ${line.product.Name}`}
           >
-            Remove
+            <Icons.Trash size={16} aria-hidden="true" />
           </button>
         </div>
       </td>
