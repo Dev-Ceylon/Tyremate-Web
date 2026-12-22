@@ -240,4 +240,51 @@ describe.each([
     expect(pagedPos.items).toHaveLength(1)
     expect(pagedPos.items[0].ID).toBe(po.ID)
   })
+
+  it("allows creating a unified PO with duplicate ProductId rows", async () => {
+    resetBackendModules()
+    const backend = await bootBackend(await getTarget())
+    await backend.login()
+    await backend.invoke("admin:seedSampleData", { includeStock: false })
+
+    const suppliers = await backend.invoke("suppliers:getAll")
+    const supplier = suppliers[0]
+    const locations = await backend.invoke("storageLocations:getAll")
+    const loc1 = locations[0]
+    const loc2 = locations[1] ?? locations[0]
+
+    const products = await backend.invoke("products:getPaged", { page: 1, limit: 1 })
+    const prod = products.items[0]
+    expect(prod).toBeDefined()
+
+    const po = await backend.invoke("po:createUnified", {
+      Date: "2026-12-22",
+      IsAdminApproved: false,
+      Items: [
+        {
+          ProductId: prod.Id,
+          Qty: 5,
+          UnitPrice: 1000,
+          DiscountPercent: 0,
+          LocationId: loc1.Id,
+          Suppliers: [{ SupplierId: supplier.SupplierID, Qty: 5 }],
+        },
+        {
+          ProductId: prod.Id,
+          Qty: 3,
+          UnitPrice: 1200,
+          DiscountPercent: 5,
+          LocationId: loc2.Id,
+          Suppliers: [{ SupplierId: supplier.SupplierID, Qty: 3 }],
+        },
+      ],
+    })
+
+    expect(po.ID).toBeGreaterThan(0)
+    expect(po.Items).toHaveLength(2)
+    expect(po.Items[0].ProductId).toBe(prod.Id)
+    expect(po.Items[1].ProductId).toBe(prod.Id)
+    expect(po.Items[0].Qty).toBe(5)
+    expect(po.Items[1].Qty).toBe(3)
+  })
 })

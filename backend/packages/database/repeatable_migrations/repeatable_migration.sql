@@ -447,3 +447,112 @@ CREATE INDEX IF NOT EXISTS idx_sales_return_line_product ON SalesReturnLine (Pro
 
 ALTER TABLE DAGTyres ADD COLUMN ProductId INTEGER REFERENCES ProductM(Id);
 CREATE INDEX IF NOT EXISTS idx_dag_tyres_product_id ON DAGTyres (ProductId);
+
+-- 13. Rebuild POItems without UNIQUE (POId, ProductId) so duplicate product rows are allowed
+DROP TABLE IF EXISTS POItems_new;
+
+CREATE TABLE POItems_new (
+  Id INTEGER PRIMARY KEY AUTOINCREMENT,
+  POId INTEGER NOT NULL,
+  ProductId INTEGER NOT NULL,
+  ProductTypeId INTEGER NOT NULL,
+  Qty INTEGER NOT NULL DEFAULT 1 CHECK (Qty > 0),
+  UnitPrice REAL NOT NULL DEFAULT 0,
+  DiscountPercent REAL NOT NULL DEFAULT 0,
+  LineTotal REAL NOT NULL DEFAULT 0,
+  IsAdminApproved INTEGER NOT NULL DEFAULT 0 CHECK (IsAdminApproved IN (0, 1)),
+  StatusId INTEGER,
+  Notes TEXT,
+  CreatedAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UpdatedAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (POId) REFERENCES PO(ID) ON DELETE CASCADE,
+  FOREIGN KEY (ProductId) REFERENCES ProductM(Id),
+  FOREIGN KEY (ProductTypeId) REFERENCES ProductTypeM(Id),
+  FOREIGN KEY (StatusId) REFERENCES StatusM(Id)
+);
+
+INSERT INTO POItems_new (
+  Id, POId, ProductId, ProductTypeId, Qty, UnitPrice, DiscountPercent,
+  LineTotal, IsAdminApproved, StatusId, Notes, CreatedAt, UpdatedAt
+)
+SELECT
+  Id, POId, ProductId, ProductTypeId, Qty, UnitPrice, DiscountPercent,
+  LineTotal, IsAdminApproved, StatusId, Notes, CreatedAt, UpdatedAt
+FROM POItems;
+
+DROP TRIGGER IF EXISTS trg_realtime_po_item_suppliers_insert;
+DROP TRIGGER IF EXISTS trg_realtime_po_item_suppliers_update;
+DROP TRIGGER IF EXISTS trg_realtime_po_item_suppliers_delete;
+
+DROP TABLE POItems;
+ALTER TABLE POItems_new RENAME TO POItems;
+
+CREATE INDEX IF NOT EXISTS idx_po_items_po_id ON POItems (POId);
+CREATE INDEX IF NOT EXISTS idx_po_items_product_id ON POItems (ProductId);
+CREATE INDEX IF NOT EXISTS idx_po_items_type_id ON POItems (ProductTypeId);
+
+CREATE TRIGGER IF NOT EXISTS trg_realtime_po_items_insert
+AFTER INSERT ON POItems
+BEGIN
+  UPDATE RealtimeSyncState
+  SET Version = Version + 1,
+      LastEntityId = NEW.POId,
+      LastAction = 'INSERT',
+      UpdatedAt = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+  WHERE EntityKey = 'po';
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_realtime_po_items_update
+AFTER UPDATE ON POItems
+BEGIN
+  UPDATE RealtimeSyncState
+  SET Version = Version + 1,
+      LastEntityId = NEW.POId,
+      LastAction = 'UPDATE',
+      UpdatedAt = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+  WHERE EntityKey = 'po';
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_realtime_po_items_delete
+AFTER DELETE ON POItems
+BEGIN
+  UPDATE RealtimeSyncState
+  SET Version = Version + 1,
+      LastEntityId = OLD.POId,
+      LastAction = 'DELETE',
+      UpdatedAt = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+  WHERE EntityKey = 'po';
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_realtime_po_item_suppliers_insert
+AFTER INSERT ON POItemSuppliers
+BEGIN
+  UPDATE RealtimeSyncState
+  SET Version = Version + 1,
+      LastEntityId = (SELECT POId FROM POItems WHERE Id = NEW.POItemId),
+      LastAction = 'INSERT',
+      UpdatedAt = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+  WHERE EntityKey = 'po';
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_realtime_po_item_suppliers_update
+AFTER UPDATE ON POItemSuppliers
+BEGIN
+  UPDATE RealtimeSyncState
+  SET Version = Version + 1,
+      LastEntityId = (SELECT POId FROM POItems WHERE Id = NEW.POItemId),
+      LastAction = 'UPDATE',
+      UpdatedAt = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+  WHERE EntityKey = 'po';
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_realtime_po_item_suppliers_delete
+AFTER DELETE ON POItemSuppliers
+BEGIN
+  UPDATE RealtimeSyncState
+  SET Version = Version + 1,
+      LastEntityId = (SELECT POId FROM POItems WHERE Id = OLD.POItemId),
+      LastAction = 'DELETE',
+      UpdatedAt = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+  WHERE EntityKey = 'po';
+END;

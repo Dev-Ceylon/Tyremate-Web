@@ -67,6 +67,63 @@ const hashText = (text) => {
   return (h >>> 0).toString(16)
 }
 
+const splitSqlStatements = (sql) => {
+  const statements = []
+  let current = ""
+  let inSingleQuote = false
+  let inLineComment = false
+  let beginDepth = 0
+
+  for (let i = 0; i < sql.length; i++) {
+    const ch = sql[i]
+    const next = sql[i + 1]
+
+    if (inLineComment) {
+      current += ch
+      if (ch === "\n") inLineComment = false
+      continue
+    }
+
+    if (!inSingleQuote && ch === "-" && next === "-") {
+      inLineComment = true
+      current += "--"
+      i++
+      continue
+    }
+
+    if (ch === "'") {
+      if (inSingleQuote && next === "'") {
+        current += "''"
+        i++
+        continue
+      }
+      inSingleQuote = !inSingleQuote
+      current += ch
+      continue
+    }
+
+    if (!inSingleQuote) {
+      const rest = sql.slice(i)
+      if (/^BEGIN\b/i.test(rest) && (i === 0 || !/[A-Za-z0-9_]/.test(sql[i - 1]))) {
+        beginDepth++
+      } else if (/^END\b/i.test(rest) && (i === 0 || !/[A-Za-z0-9_]/.test(sql[i - 1])) && beginDepth > 0) {
+        beginDepth--
+      } else if (ch === ";" && beginDepth === 0) {
+        const trimmed = current.trim()
+        if (trimmed) statements.push(trimmed)
+        current = ""
+        continue
+      }
+    }
+
+    current += ch
+  }
+
+  const trimmed = current.trim()
+  if (trimmed) statements.push(trimmed)
+  return statements
+}
+
 const runRepeatableMigrations = (db, migrations) => {
   db.exec(`
     CREATE TABLE IF NOT EXISTS schema_repeatable_migrations (
@@ -87,10 +144,7 @@ const runRepeatableMigrations = (db, migrations) => {
       .get(name, contentHash)
     if (done) return
 
-    const statements = sql
-      .split(";")
-      .map((s) => s.trim())
-      .filter(Boolean)
+    const statements = splitSqlStatements(sql)
 
     let allApplied = true
     for (const statement of statements) {
