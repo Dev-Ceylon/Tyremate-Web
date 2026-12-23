@@ -149,7 +149,7 @@ export function useUnifiedInquiryCreatePage() {
 
         showToast({
           variant: "success",
-          title: "Unified Inquiry Created",
+          title: "Inquiry Created",
           message: `Inquiry #${res.InquiryID} saved with ${validLines.length} product line(s).`,
         })
         navigate(`/inquiries/${res.InquiryID}`)

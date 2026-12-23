@@ -39,8 +39,8 @@ export default function UnifiedInquiryCreatePage() {
     <main className="app-shell">
       <section className="page-header panel">
         <div>
-          <p className="eyebrow">Sales · Unified Inquiry</p>
-          <h1>Create Unified Inquiry</h1>
+          <p className="eyebrow">Sales · Inquiry</p>
+          <h1>Create Inquiry</h1>
           <p className="hero-text">
             Quote any combination of product types (Tyres, Batteries, Lubricants, Alloys, etc.) in one inquiry.
           </p>
@@ -209,7 +209,7 @@ export default function UnifiedInquiryCreatePage() {
                 Cancel
               </Link>
               <button type="submit" className="primary-action" disabled={submitting}>
-                {submitting ? "Creating..." : "Create Unified Inquiry"}
+                {submitting ? "Creating..." : "Create Inquiry"}
               </button>
             </div>
           </div>
