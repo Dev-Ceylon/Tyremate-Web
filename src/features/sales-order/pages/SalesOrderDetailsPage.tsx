@@ -214,6 +214,7 @@ export default function SalesOrderDetailsPage() {
       <DeliveriesSection
         progress={deliveryProgress}
         deliveries={deliveries}
+        isInquiryLinked={(order.LinkedInquiries?.length ?? 0) > 0}
         loading={isDeliveryLoading}
         onRecord={() => setIsDeliveryModalOpen(true)}
         onGenerateInvoice={handleGenerateDeliveryInvoice}

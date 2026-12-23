@@ -96,6 +96,10 @@ export type SoDeliveryLineRecord = {
   StorageManagerBatchID?: number | null
   BatteryStorageManagerID?: number | null
   BatteryStorageManagerBatchID?: number | null
+  SOItemId?: number | null
+  ProductId?: number | null
+  ProductCode?: string | null
+  ProductName?: string | null
   Qty: number
   Amount: number
   Brand?: string

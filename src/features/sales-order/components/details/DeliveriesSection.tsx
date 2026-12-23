@@ -5,6 +5,7 @@ import { StatusBadge } from "../../../../shared/ui/StatusBadge"
 type DeliveriesSectionProps = {
   progress: SoDeliveryProgress | null
   deliveries: SoDeliveryRecord[]
+  isInquiryLinked?: boolean
   loading?: boolean
   onRecord?: () => void
   onGenerateInvoice?: (deliveryId: number) => void
@@ -27,6 +28,7 @@ type DeliveriesSectionProps = {
 export function DeliveriesSection({
   progress,
   deliveries,
+  isInquiryLinked = false,
   loading,
   onRecord,
   onGenerateInvoice,
@@ -216,7 +218,15 @@ export function DeliveriesSection({
                             {loadingWarehouseNoteDeliveryId === delivery.ID ? "Loading..." : "Warehouse Note"}
                           </button>
                         )}
-                        {onPayInvoice && invoice && invoice.BalanceDue > 0 && invoice.Status !== INVOICE_STATUS_CODES.CANCELLED && (
+                        {!isInquiryLinked &&
+                          onPayInvoice &&
+                          ((invoice &&
+                            invoice.BalanceDue > 0 &&
+                            invoice.Status !== INVOICE_STATUS_CODES.CANCELLED) ||
+                            (!invoice &&
+                              delivery.GatePass &&
+                              !delivery.GatePass.Issued &&
+                              delivery.GatePass.Shortfall > 0)) && (
                           <button
                             className="primary-action table-action"
                             onClick={() => onPayInvoice(delivery.ID)}
@@ -254,9 +264,11 @@ export function DeliveriesSection({
                           {delivery.Lines.map((line) => (
                             <tr key={line.ID}>
                               <td>
-                                {line.Size
-                                  ? `${line.Brand || "NA"} / ${line.Size || "NA"} - ${line.Pattern || "NA"}`
-                                  : `${line.Brand || "NA"} / ${line.Model || "NA"} (${line.Capacity || "NA"} ${line.Voltage || "NA"})`}
+                                {line.ProductName
+                                  ? `${line.ProductCode ? `${line.ProductCode} — ` : ""}${line.ProductName}`
+                                  : line.Size
+                                    ? `${line.Brand || "NA"} / ${line.Size || "NA"} - ${line.Pattern || "NA"}`
+                                    : `${line.Brand || "NA"} / ${line.Model || "NA"} (${line.Capacity || "NA"} ${line.Voltage || "NA"})`}
                               </td>
                               <td>{line.LocationName || "NA"}</td>
                               <td>{line.BatchCode || line.DOT || "-"}</td>

@@ -10,6 +10,7 @@ import type { ProductRecord, ProductTypeRecord } from "../../products/models/pro
 import type { SalesOrderPaymentInput } from "../models/salesOrder"
 import type { SoGatePassEligibility } from "../models/delivery"
 import { salesOrderService } from "../services/salesOrderService"
+import { invoiceService } from "../../invoice/services/invoiceService"
 import { useSalesOrderPaymentForm } from "./useSalesOrderPaymentForm"
 import type { UnifiedSoLineAllocation } from "./useUnifiedQuantitySelectModal"
 import {
@@ -500,6 +501,17 @@ export function useUnifiedSalesOrderCreatePage() {
       setSubmitting(true)
       setWorkflowStatusText(payment ? "Saving payment and creating sales order..." : "Creating sales order...")
       try {
+        const takeNowLinesCount = !isFromInquiry
+          ? validLines.filter((l) => Math.floor(Number(l.takeNowQty || 0)) > 0).length
+          : 0
+        const hasTakeNowDelivery = takeNowLinesCount > 0
+
+        const settledTakeNowUpfront = payment
+          ? Number(payment.CashPayment?.AmountReceived ?? 0) -
+              Number(payment.CashPayment?.BalanceToReturn ?? 0) +
+              Number(payment.BankTransferPayment?.Amount ?? 0)
+          : 0
+
         const payload: any = {
           Date: orderDate,
           Category: "unified",
@@ -518,7 +530,11 @@ export function useUnifiedSalesOrderCreatePage() {
               : undefined,
           CreditOverride: creditOverride.approved ? creditOverride : undefined,
           InquiryID: linkedInquiryId || undefined,
-          Payment: payment,
+          // When Take Now items are delivered immediately, payment is recorded against
+          // Delivery #1's invoice (not left as an unallocated SO advance).
+          Payment: hasTakeNowDelivery ? undefined : payment,
+          UpfrontPaymentAmount:
+            hasTakeNowDelivery && settledTakeNowUpfront > 0 ? settledTakeNowUpfront : undefined,
           items: validLines.map((l) => ({
             ProductId: l.product!.Id,
             Quantity: Math.max(1, Math.floor(Number(l.quantity) || 1)),
@@ -539,8 +555,8 @@ export function useUnifiedSalesOrderCreatePage() {
         setCreatedSoId(created.SoID)
         setIsPaymentModalOpen(false)
 
-        // Immediate delivery for Take Now lines
-        if (!isFromInquiry) {
+        // Immediate delivery for Take Now lines -> generate invoice -> apply payment
+        if (hasTakeNowDelivery) {
           const createdItems: any[] = created.items || created.Items || []
           const deliveryLines: Array<{ SOItemId: number; Qty: number }> = []
           validLines.forEach((line, idx) => {
@@ -552,18 +568,31 @@ export function useUnifiedSalesOrderCreatePage() {
           })
 
           if (deliveryLines.length > 0) {
-            setWorkflowStatusText("Recording immediate delivery & checking gate pass...")
+            setWorkflowStatusText("Recording immediate delivery...")
             const delivery: any = await window.api.so.recordDelivery(created.SoID, {
               DeliveryDate: orderDate,
               Lines: deliveryLines,
             })
 
-            const gp = delivery?.GatePass
-            if (gp && gp.Issued === false && gp.Eligibility && Number(gp.Eligibility.Shortfall || 0) > 0) {
+            setWorkflowStatusText("Generating invoice for delivery...")
+            const deliveryInvoice = await invoiceService.generateFromDelivery(delivery.ID)
+
+            if (payment) {
+              setWorkflowStatusText("Recording payment against delivery invoice...")
+              await invoiceService.recordPayment(deliveryInvoice.InvoiceID, { Payment: payment })
+            }
+
+            setWorkflowStatusText("Checking gate-pass status...")
+            const updatedDeliveries = await salesOrderService.getDeliveries(created.SoID)
+            const refreshedDelivery =
+              updatedDeliveries.find((d) => d.ID === delivery.ID) ?? delivery
+
+            const gp = refreshedDelivery?.GatePass
+            if (gp && gp.Issued === false && Number(gp.Shortfall || 0) > 0) {
               setPendingGatePass({
                 soId: created.SoID,
                 deliveryId: delivery.ID,
-                eligibility: gp.Eligibility,
+                eligibility: gp,
               })
               setSubmitting(false)
               setWorkflowStatusText(null)

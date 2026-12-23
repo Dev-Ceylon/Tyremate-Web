@@ -91,6 +91,11 @@ export function useRecordDeliveryInvoice({
       }
 
       const createdInvoice = await invoiceService.generateFromDelivery(delivery.ID)
+      setDeliveryInvoices((prev) => {
+        const next = new Map(prev)
+        next.set(delivery.ID, createdInvoice)
+        return next
+      })
       await refresh()
 
       if (isInquiryLinked) {

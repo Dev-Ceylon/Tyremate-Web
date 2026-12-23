@@ -294,4 +294,83 @@ describe.each([
     const violations = await backend.invoke("violations:getAll", { SoID: so.SoID })
     expect(violations.some((v: any) => v.ViolationTypeCode === "fsfo")).toBe(true)
   })
+
+  it("allocates Take Now payment to Delivery #1 invoice so Delivery #2 remains unpaid until paid", async () => {
+    resetBackendModules()
+    const backend = await bootBackend(await getTarget())
+    await backend.login()
+    await backend.invoke("admin:seedSampleData", { includeStock: false })
+
+    const locations = await backend.invoke("storageLocations:getAll")
+    const loc = locations[0]
+    const customersRes = await backend.invoke("customers:search", { searchTerm: "", limit: 5, offset: 0 })
+    const customer = customersRes.items[0]
+    const products = await backend.invoke("products:getPaged", { page: 1, limit: 1 })
+    const prod = products.items[0]
+
+    await backend.invoke("productStorage:stockIn", {
+      productId: prod.Id,
+      locationId: loc.Id,
+      quantity: 5,
+      dotOrSerial: "1426",
+    })
+
+    // 1. Create SO for Qty 2 (no unallocated advance on SO)
+    const so = await backend.invoke("so:create", {
+      Date: "2026-12-23",
+      Category: "unified",
+      CustomerID: customer.CustomerID,
+      UpfrontPaymentAmount: 25725,
+      items: [{ ProductId: prod.Id, Quantity: 2, UnitPrice: 25725, DiscountPercent: 0 }],
+    })
+    const soItemId = (so.items || so.Items)[0].Id
+
+    // 2. Delivery #1 (Take Now Qty 1) -> generate invoice -> pay Delivery #1 invoice
+    const d1 = await backend.invoke("so:recordDelivery", so.SoID, {
+      DeliveryDate: "2026-12-23",
+      Lines: [{ SOItemId: soItemId, Qty: 1 }],
+    })
+    const inv1 = await backend.invoke("invoice:generateFromDelivery", d1.ID)
+    expect(inv1.BalanceDue).toBe(25725)
+
+    const inv1Paid = await backend.invoke("invoice:recordPayment", inv1.InvoiceID, {
+      Payment: {
+        CashPayment: {
+          PaymentTypeCode: "csh",
+          AmountReceived: 25725,
+          BalanceToReturn: 0,
+        },
+      },
+    })
+    expect(inv1Paid.Status).toBe("paid")
+    expect(inv1Paid.BalanceDue).toBe(0)
+
+    // 3. Delivery #2 (remaining Qty 1) -> generate invoice -> must have BalanceDue = 25725 & GatePass withheld
+    const progressBeforeD2 = await backend.invoke("so:getDeliveryProgress", so.SoID)
+    expect(progressBeforeD2.Totals.RemainingCollectable).toBe(1)
+
+    const d2 = await backend.invoke("so:recordDelivery", so.SoID, {
+      DeliveryDate: "2026-12-23",
+      Lines: [{ SOItemId: soItemId, Qty: 1 }],
+    })
+    expect(d2.GatePass?.Issued).toBe(false)
+    expect(d2.GatePass?.Shortfall).toBe(25725)
+
+    const inv2 = await backend.invoke("invoice:generateFromDelivery", d2.ID)
+    expect(inv2.Status).not.toBe("paid")
+    expect(inv2.BalanceDue).toBe(25725)
+
+    // 4. Pay Delivery #2 invoice -> fully paid & GatePass issued
+    const inv2Paid = await backend.invoke("invoice:recordPayment", inv2.InvoiceID, {
+      Payment: {
+        CashPayment: {
+          PaymentTypeCode: "csh",
+          AmountReceived: 25725,
+          BalanceToReturn: 0,
+        },
+      },
+    })
+    expect(inv2Paid.Status).toBe("paid")
+    expect(inv2Paid.BalanceDue).toBe(0)
+  })
 })
