@@ -1133,6 +1133,11 @@ exports.getDeliveryProgress = (soId) => {
   if (isUnified) {
     const soItems = soItemsRepo.getBySoId(normalizedSoId)
     const allocations = soItemAllocationRepo.getBySoId(normalizedSoId)
+    const itemDeliverySummaryById = new Map(
+      soDeliveryLineRepo
+        .getUnifiedItemDeliverySummary(normalizedSoId)
+        .map((row) => [Number(row.SOItemId), row]),
+    )
     const allocationsByLineId = new Map()
 
     const allocationDetails = allocations.map((allocation) => {
@@ -1165,8 +1170,12 @@ exports.getDeliveryProgress = (soId) => {
 
     const lines = soItems.map((item) => {
       const lineAllocations = allocationsByLineId.get(Number(item.Id)) || []
+      const summary = itemDeliverySummaryById.get(Number(item.Id))
       const orderedQty = Number(item.Quantity || 0)
-      const deliveredQty = Number(item.DeliveredQuantity || 0)
+      const recordedQty = Number(item.DeliveredQuantity || 0)
+      const deliveredQty = summary ? Number(summary.DeliveredQty || 0) : recordedQty
+      const pendingDeliveryQty = summary ? Number(summary.PendingDeliveryQty || 0) : 0
+      const allocatedDeliveryQty = summary ? Number(summary.AllocatedDeliveryQty || 0) : recordedQty
       const allocatedQty = lineAllocations.reduce((sum, a) => sum + a.Qty, 0)
       const allocDeliveredQty = lineAllocations.reduce((sum, a) => sum + a.DeliveredQty, 0)
 
@@ -1183,8 +1192,8 @@ exports.getDeliveryProgress = (soId) => {
         Model: item.ProductModel || null,
         OrderedQty: orderedQty,
         DeliveredQty: deliveredQty,
-        PendingDeliveryQty: 0,
-        RemainingToCollect: Math.max(0, orderedQty - deliveredQty),
+        PendingDeliveryQty: pendingDeliveryQty,
+        RemainingToCollect: Math.max(0, orderedQty - allocatedDeliveryQty),
         AllocatedQty: allocatedQty,
         RemainingCollectable: Math.max(0, allocatedQty - allocDeliveredQty),
         ToOrderQty: Math.max(0, orderedQty - allocatedQty),
@@ -1544,14 +1553,15 @@ exports.recordDelivery = (soId, payload, ctx) => {
         allocsByItem.set(a.SOItemId, list)
       }
 
+      const isLinkedInquirySo = isSoLinkedToInquiry(normalizedSoId)
       let delivery = soDeliveryRepo.createDelivery({
         SoID: normalizedSoId,
         DeliveryDate: deliveryDate,
         DeliveredBy: deliveredBy,
         Notes: notes,
-        IsCompleted: 1,
-        CompletedBy: ctx?.user?.id ?? null,
-        CompletedByName: resolveAuditActorName(ctx),
+        IsCompleted: isLinkedInquirySo ? 0 : 1,
+        CompletedBy: isLinkedInquirySo ? null : (ctx?.user?.id ?? null),
+        CompletedByName: isLinkedInquirySo ? null : resolveAuditActorName(ctx),
       })
 
       for (const rawLine of rawLines) {

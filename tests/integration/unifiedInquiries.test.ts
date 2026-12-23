@@ -102,5 +102,47 @@ describe.each([
     const poLines = await backend.invoke("inquiryPo:getConversionLines", createdSummary.InquiryID)
     expect(poLines).toHaveLength(3)
     expect(poLines.find((l: any) => l.ProductId === lubProd.Id).NeedToOrderQty).toBe(3)
+
+    // 7. Convert inquiry to unified SO, record delivery -> delivery must stay IsCompleted=0 until sales rep completes it
+    const so = await backend.invoke("so:create", {
+      Date: "2026-12-23",
+      Category: "unified",
+      CustomerID: customer.CustomerID,
+      InquiryID: createdSummary.InquiryID,
+      Payment: {
+        CashPayment: {
+          PaymentTypeCode: "csh",
+          AmountReceived: 6000,
+          BalanceToReturn: 0,
+        },
+      },
+      items: [
+        {
+          ProductId: lubProd.Id,
+          Quantity: 1,
+          UnitPrice: 6000,
+          DiscountPercent: 0,
+        },
+      ],
+    })
+    const soItemId = (so.items || so.Items)[0].Id
+
+    const delivery = await backend.invoke("so:recordDelivery", so.SoID, {
+      DeliveryDate: "2026-12-23",
+      Lines: [{ SOItemId: soItemId, Qty: 1, LocationId: loc.Id }],
+    })
+    expect(delivery.IsCompleted).toBe(0)
+
+    const progressPending = await backend.invoke("so:getDeliveryProgress", so.SoID)
+    expect(progressPending.Totals.PendingDeliveryQty).toBe(1)
+    expect(progressPending.Totals.DeliveredQty).toBe(0)
+    expect(progressPending.IsFullyDelivered).toBe(false)
+    expect((await backend.invoke("so:getById", so.SoID)).IsCompleted).toBe(0)
+
+    const completed = await backend.invoke("inquiries:completeDelivery", createdSummary.InquiryID, delivery.ID)
+    expect(completed.delivery.IsCompleted).toBe(1)
+    expect(completed.autoCompleted).toBe(true)
+    expect((await backend.invoke("so:getById", so.SoID)).IsCompleted).toBe(1)
+    expect((await backend.invoke("inquiries:getById", createdSummary.InquiryID)).IsCompleted).toBe(1)
   })
 })
