@@ -69,9 +69,6 @@ export default function InquiryListPage() {
         </div>
         <div className="header-actions">
           <PermissionGate permission="inquiry.create">
-            <button className="secondary-action" onClick={() => navigate("/inquiries/new-unified")}>
-              New Unified Inquiry
-            </button>
             <button className="primary-action" onClick={() => navigate("/inquiries/new")}>
               Create New Inquiry
             </button>
