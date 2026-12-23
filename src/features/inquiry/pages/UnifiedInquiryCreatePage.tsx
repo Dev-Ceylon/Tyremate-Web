@@ -221,7 +221,11 @@ export default function UnifiedInquiryCreatePage() {
                     line={line}
                     index={index}
                     productTypes={productTypes}
-                    availableStock={line.product ? (stockByProductId[line.product.Id] ?? 0) : 0}
+                    availableStock={
+                      line.product
+                        ? (stockByProductId[line.product.Id] ?? Number(line.product.AvailableQuantity ?? 0))
+                        : 0
+                    }
                     canManageProducts={canManageProducts}
                     canRemove={lines.length > 1}
                     submitting={submitting}

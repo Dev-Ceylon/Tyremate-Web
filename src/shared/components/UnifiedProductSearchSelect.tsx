@@ -88,6 +88,7 @@ export function UnifiedProductSearchSelect({
                 const brandModel = [item.Brand, item.Model].filter(Boolean).join(" · ")
                 const metaParts = [
                   item.ProductTypeName || item.ProductTypeCode,
+                  item.AvailableQuantity !== undefined ? `Stock: ${Number(item.AvailableQuantity ?? 0)}` : null,
                   item.Unit,
                   `Price: Rs ${Number(item.UnitPrice || 0).toFixed(2)}`,
                   `Cost: Rs ${Number(item.CostPrice || 0).toFixed(2)}`,

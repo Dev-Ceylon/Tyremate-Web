@@ -89,6 +89,7 @@ exports.getPaged = ({
         p.WarrantyMonths,
         p.AttributesJson,
         p.IsActive,
+        COALESCE((SELECT SUM(ps.Quantity - ps.ReservedQuantity) FROM ProductStorage ps WHERE ps.ProductId = p.Id), 0) AS AvailableQuantity,
         p.CreatedAt,
         p.UpdatedAt
       FROM ProductM p
@@ -152,7 +153,8 @@ exports.search = ({ query = "", productTypeId = null, activeOnly = true, limit =
         p.MaxDiscountPercent,
         p.WarrantyMonths,
         p.AttributesJson,
-        p.IsActive
+        p.IsActive,
+        COALESCE((SELECT SUM(ps.Quantity - ps.ReservedQuantity) FROM ProductStorage ps WHERE ps.ProductId = p.Id), 0) AS AvailableQuantity
       FROM ProductM p
       INNER JOIN ProductTypeM pt ON pt.Id = p.ProductTypeId
       ${whereSql}

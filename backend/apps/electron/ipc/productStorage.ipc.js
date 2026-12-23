@@ -5,8 +5,10 @@ registerIpcHandler("productStorage:getPaged", { permission: "inventory.view" }, 
   productStorageService.getPaged(options || {}),
 )
 
-registerIpcHandler("productStorage:getByProductIds", { permission: "inventory.view" }, (_event, productIds) =>
-  productStorageService.getStockByProductIds(productIds || []),
+registerIpcHandler(
+  "productStorage:getByProductIds",
+  { permission: ["inventory.view", "products.view", "inquiry.create", "so.create"] },
+  (_event, productIds) => productStorageService.getStockByProductIds(productIds || []),
 )
 
 registerIpcHandler("productStorage:listBatches", { permission: "inventory.view" }, (_event, storageId, options) =>

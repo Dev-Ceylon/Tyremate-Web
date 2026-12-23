@@ -75,6 +75,7 @@ export interface ProductRecord {
   AttributesJson?: string
   Attributes: Record<string, string | number | boolean>
   IsActive: boolean
+  AvailableQuantity?: number
   CreatedAt?: string
   UpdatedAt?: string
 }
