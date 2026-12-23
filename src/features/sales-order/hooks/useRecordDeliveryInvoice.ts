@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from "react"
-import { useNavigate } from "@/lib/router"
 import { INVOICE_STATUS_CODES, type InvoiceDetailedRecord, type InvoiceRecord } from "../../invoice/models/invoice"
 import { invoiceService } from "../../invoice/services/invoiceService"
 import { useInvoicePaymentForm } from "../../invoice/hooks/useInvoicePaymentForm"
@@ -11,6 +10,7 @@ type UseRecordDeliveryInvoiceOptions = {
   hasLinkedInquiry?: boolean
   recordDelivery: (payload: RecordSoDeliveryPayload) => Promise<SoDeliveryRecord>
   refresh: () => Promise<void>
+  refreshDeliveries?: () => Promise<void>
   deliveries: SoDeliveryRecord[]
   onDeliveryRecorded?: () => void
 }
@@ -24,10 +24,10 @@ export function useRecordDeliveryInvoice({
   hasLinkedInquiry = false,
   recordDelivery,
   refresh,
+  refreshDeliveries,
   deliveries,
   onDeliveryRecorded,
 }: UseRecordDeliveryInvoiceOptions) {
-  const navigate = useNavigate()
   const { showToast } = useToast()
   const [isRecordingDelivery, setIsRecordingDelivery] = useState(false)
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false)
@@ -112,15 +112,18 @@ export function useRecordDeliveryInvoice({
       setInvoice(createdInvoice)
       if (createdInvoice.BalanceDue > 0) {
         setIsPaymentModalOpen(true)
+      } else if (createdInvoice.AmountPaid > 0) {
+        showToast({
+          variant: "success",
+          title: "Delivery recorded & invoice settled",
+          message: `${createdInvoice.InvoiceNumber} was created and fully covered by the sales order advance deposit.`,
+        })
       } else {
-        if (createdInvoice.AmountPaid > 0) {
-          showToast({
-            variant: "success",
-            title: "Delivery recorded & invoice settled",
-            message: `${createdInvoice.InvoiceNumber} was fully covered by the sales order advance deposit.`,
-          })
-        }
-        navigate(`/invoices/${createdInvoice.InvoiceID}`)
+        showToast({
+          variant: "success",
+          title: "Delivery recorded",
+          message: `${createdInvoice.InvoiceNumber} was created.`,
+        })
       }
     } catch (err) {
       showToast({
@@ -131,20 +134,28 @@ export function useRecordDeliveryInvoice({
     } finally {
       setIsRecordingDelivery(false)
     }
-  }, [hasLinkedInquiry, navigate, onDeliveryRecorded, recordDelivery, refresh, showToast])
+  }, [hasLinkedInquiry, onDeliveryRecorded, recordDelivery, refresh, showToast])
 
   const handlePayment = useCallback(async (payload: { Payment: unknown }) => {
     if (!invoice) return
     setIsPaying(true)
     try {
-      await invoiceService.recordPayment(invoice.InvoiceID, payload)
+      const updatedInvoice = await invoiceService.recordPayment(invoice.InvoiceID, payload)
+      if (invoice.SourceType === "delivery" && invoice.SourceID !== null) {
+        setDeliveryInvoices((prev) => {
+          const next = new Map(prev)
+          next.set(invoice.SourceID as number, updatedInvoice)
+          return next
+        })
+      }
       setIsPaymentModalOpen(false)
+      setInvoice(null)
+      await Promise.all([refresh(), refreshDeliveries?.()])
       showToast({
         variant: "success",
-        title: "Invoice payment recorded",
-        message: `${invoice.InvoiceNumber} has been updated. The customer receipt is available on this payment in the Sales Order details.`,
+        title: "Payment recorded",
+        message: `${updatedInvoice.InvoiceNumber} has been updated.`,
       })
-      navigate(`/invoices/${invoice.InvoiceID}`)
     } catch (err) {
       showToast({
         variant: "error",
@@ -154,12 +165,17 @@ export function useRecordDeliveryInvoice({
     } finally {
       setIsPaying(false)
     }
-  }, [invoice, navigate, showToast])
+  }, [invoice, refresh, refreshDeliveries, showToast])
 
   const openDeliveryPayment = useCallback(async (deliveryId: number) => {
     setPreparingPaymentDeliveryId(deliveryId)
     try {
       const existingInvoice = await invoiceService.generateFromDelivery(deliveryId)
+      setDeliveryInvoices((prev) => {
+        const next = new Map(prev)
+        next.set(deliveryId, existingInvoice)
+        return next
+      })
       if (existingInvoice.Status === INVOICE_STATUS_CODES.CANCELLED) {
         showToast({
           variant: "error",
@@ -170,7 +186,12 @@ export function useRecordDeliveryInvoice({
       }
 
       if (existingInvoice.BalanceDue <= 0) {
-        navigate(`/invoices/${existingInvoice.InvoiceID}`)
+        await Promise.all([refresh(), refreshDeliveries?.()])
+        showToast({
+          variant: "info",
+          title: "Invoice already settled",
+          message: `${existingInvoice.InvoiceNumber} has no remaining balance.`,
+        })
         return
       }
 
@@ -185,12 +206,12 @@ export function useRecordDeliveryInvoice({
     } finally {
       setPreparingPaymentDeliveryId(null)
     }
-  }, [navigate, showToast])
+  }, [refresh, refreshDeliveries, showToast])
 
   const handleClosePayment = useCallback(() => {
     setIsPaymentModalOpen(false)
-    if (salesOrderId) navigate(`/sales-orders/${salesOrderId}`)
-  }, [navigate, salesOrderId])
+    setInvoice(null)
+  }, [])
 
   return {
     isRecordingDelivery,

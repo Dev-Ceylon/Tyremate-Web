@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useCallback, useState } from "react"
 import { useNavigate } from "@/lib/router"
 import { useSalesOrderDetails } from "../hooks/useSalesOrderDetails"
 import { usePrintSalesOrder } from "../hooks/usePrintSalesOrder"
@@ -75,6 +75,10 @@ export default function SalesOrderDetailsPage() {
     refresh: refreshDeliveries,
   } = useSalesOrderDeliveries(order?.SoID ?? null)
 
+  const handleDeliveryRecorded = useCallback(() => {
+    setIsDeliveryModalOpen(false)
+  }, [])
+
   const {
     isRecordingDelivery,
     isPaymentModalOpen: isDeliveryPaymentModalOpen,
@@ -92,8 +96,9 @@ export default function SalesOrderDetailsPage() {
     hasLinkedInquiry: (order?.LinkedInquiries?.length ?? 0) > 0,
     recordDelivery,
     refresh,
+    refreshDeliveries,
     deliveries,
-    onDeliveryRecorded: () => setIsDeliveryModalOpen(false),
+    onDeliveryRecorded: handleDeliveryRecorded,
   })
 
   const {
