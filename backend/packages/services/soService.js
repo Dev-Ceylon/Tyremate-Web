@@ -1128,6 +1128,99 @@ exports.getDeliveryProgress = (soId) => {
   }
 
   const isBattery = (so.Category || "tyre") === "battery"
+  const isUnified = (so.Category || "tyre") === "unified"
+
+  if (isUnified) {
+    const soItems = soItemsRepo.getBySoId(normalizedSoId)
+    const allocations = soItemAllocationRepo.getBySoId(normalizedSoId)
+    const allocationsByLineId = new Map()
+
+    const allocationDetails = allocations.map((allocation) => {
+      const qty = Number(allocation.AllocatedQty || 0)
+      const deliveredQty = Number(allocation.DeliveredQty || 0)
+      const remainingQty = Math.max(0, qty - deliveredQty)
+      const lineId = Number(allocation.SOItemId)
+
+      const detail = {
+        AllocationID: allocation.Id,
+        StorageManagerID: allocation.ProductStorageId,
+        StorageManagerBatchID: allocation.BatchId ?? null,
+        LocationName: allocation.LocationName,
+        DOT: allocation.DotOrSerial || allocation.BatchCode || "-",
+        BatchCode: allocation.BatchCode,
+        ExpiryDate: allocation.ExpiryDate,
+        Qty: qty,
+        DeliveredQty: deliveredQty,
+        PendingDeliveryQty: 0,
+        RemainingQty: remainingQty,
+      }
+
+      if (!allocationsByLineId.has(lineId)) {
+        allocationsByLineId.set(lineId, [])
+      }
+      allocationsByLineId.get(lineId).push(detail)
+
+      return { SOItemId: lineId, SoTyreID: lineId, ...detail }
+    })
+
+    const lines = soItems.map((item) => {
+      const lineAllocations = allocationsByLineId.get(Number(item.Id)) || []
+      const orderedQty = Number(item.Quantity || 0)
+      const deliveredQty = Number(item.DeliveredQuantity || 0)
+      const allocatedQty = lineAllocations.reduce((sum, a) => sum + a.Qty, 0)
+      const allocDeliveredQty = lineAllocations.reduce((sum, a) => sum + a.DeliveredQty, 0)
+
+      return {
+        SOItemId: item.Id,
+        SoTyreID: item.Id,
+        SoBatteryID: null,
+        ProductId: item.ProductId,
+        ProductCode: item.ProductCode,
+        ProductName: item.ProductName,
+        Brand: item.ProductBrand || "",
+        Size: item.ProductCode || "",
+        Pattern: item.ProductName || "",
+        Model: item.ProductModel || null,
+        OrderedQty: orderedQty,
+        DeliveredQty: deliveredQty,
+        PendingDeliveryQty: 0,
+        RemainingToCollect: Math.max(0, orderedQty - deliveredQty),
+        AllocatedQty: allocatedQty,
+        RemainingCollectable: Math.max(0, allocatedQty - allocDeliveredQty),
+        ToOrderQty: Math.max(0, orderedQty - allocatedQty),
+        IsFullyDelivered: orderedQty > 0 && deliveredQty >= orderedQty,
+        Allocations: lineAllocations,
+      }
+    })
+
+    const totals = lines.reduce(
+      (acc, line) => {
+        acc.OrderedQty += line.OrderedQty
+        acc.DeliveredQty += line.DeliveredQty
+        acc.PendingDeliveryQty += line.PendingDeliveryQty
+        acc.RemainingToCollect += line.RemainingToCollect
+        acc.RemainingCollectable += line.RemainingCollectable
+        acc.ToOrderQty += line.ToOrderQty
+        return acc
+      },
+      {
+        OrderedQty: 0,
+        DeliveredQty: 0,
+        PendingDeliveryQty: 0,
+        RemainingToCollect: 0,
+        RemainingCollectable: 0,
+        ToOrderQty: 0,
+      },
+    )
+
+    return {
+      SoID: normalizedSoId,
+      Lines: lines,
+      Allocations: allocationDetails,
+      Totals: totals,
+      IsFullyDelivered: lines.length > 0 && lines.every((line) => line.IsFullyDelivered),
+    }
+  }
 
   // Ensure any stock that arrived on the linked PO is allocated to this SO
   const po = poRepo.getPOBySoId(normalizedSoId)
@@ -1473,7 +1566,11 @@ exports.recordDelivery = (soId, payload, ctx) => {
           throw new Error(`Delivery qty (${qty}) exceeds remaining qty (${remaining}) for ${item.ProductName}`)
         }
 
-        const itemAllocs = allocsByItem.get(soItemId) || []
+        const targetAllocId = Number(rawLine.AllocationID ?? rawLine.SOItemStorageAllocationId ?? 0)
+        const allItemAllocs = allocsByItem.get(soItemId) || []
+        const itemAllocs = targetAllocId > 0
+          ? allItemAllocs.filter((a) => Number(a.Id) === targetAllocId)
+          : allItemAllocs
         let remainingToDeliver = qty
 
         if (itemAllocs.length > 0) {

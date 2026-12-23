@@ -66,6 +66,7 @@ export function RecordDeliveryModal({
         const qty = qtyByAllocation[allocation.AllocationID] ?? 0
         if (qty > 0) {
           built.push({
+            SOItemId: (line as { SOItemId?: number }).SOItemId,
             SoTyreStorageAllocationID: allocation.AllocationID,
             SoBatteryStorageAllocationID: allocation.AllocationID,
             AllocationID: allocation.AllocationID,
@@ -130,9 +131,11 @@ export function RecordDeliveryModal({
                 <div key={line.SoTyreID ?? line.SoBatteryID} className="delivery-pick-line">
                   <div className="delivery-pick-line-header">
                     <span className="font-medium">
-                      {line.Size
-                        ? `${line.Brand || "NA"} / ${line.Size || "NA"} - ${line.Pattern || "NA"}`
-                        : `${line.Brand || "NA"} / ${line.Model || "NA"} (${line.Capacity || "NA"} ${line.Voltage || "NA"})`}
+                      {(line as { ProductName?: string; ProductCode?: string }).ProductName
+                        ? `${(line as { ProductCode?: string }).ProductCode || ""} — ${(line as { ProductName?: string }).ProductName}`
+                        : line.Size
+                          ? `${line.Brand || "NA"} / ${line.Size || "NA"} - ${line.Pattern || "NA"}`
+                          : `${line.Brand || "NA"} / ${line.Model || "NA"} (${line.Capacity || "NA"} ${line.Voltage || "NA"})`}
                     </span>
                     <span className="stat-badge">Still to collect {line.RemainingToCollect}</span>
                   </div>

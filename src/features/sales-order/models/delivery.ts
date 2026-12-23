@@ -24,8 +24,12 @@ export type SoDeliveryAllocation = {
 // Per sales-order line view of fulfilment: ordered vs. delivered vs. still to
 // order, plus the allocations that make up the collectable quantity.
 export type SoDeliveryProgressLine = {
+  SOItemId?: number
   SoTyreID?: number
   SoBatteryID?: number
+  ProductId?: number
+  ProductCode?: string
+  ProductName?: string
   TyreID?: number | null
   BatteryID?: number | null
   Brand?: string
@@ -64,6 +68,7 @@ export type SoDeliveryProgress = {
 
 // One requested hand-over line: collect `Qty` from a specific reservation.
 export type SoDeliveryLineInput = {
+  SOItemId?: number
   SoTyreStorageAllocationID?: number
   SoBatteryStorageAllocationID?: number
   AllocationID?: number
