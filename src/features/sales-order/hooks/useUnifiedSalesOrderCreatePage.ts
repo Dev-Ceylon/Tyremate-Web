@@ -170,10 +170,45 @@ export function useUnifiedSalesOrderCreatePage() {
   useEffect(() => {
     if (!canCreate || !linkedInquiryId || !Number.isInteger(linkedInquiryId)) return
     let cancelled = false
-    window.api.inquirySo
-      .getConversionLines(linkedInquiryId)
-      .then(async (convLines) => {
-        if (cancelled || !Array.isArray(convLines) || convLines.length === 0) return
+    Promise.all([
+      window.api.inquirySo.getConversionLines(linkedInquiryId).catch(() => []),
+      window.api.inquiries.getInquiryById(linkedInquiryId).catch(() => null),
+    ])
+      .then(async ([convLines, inquiry]) => {
+        if (cancelled) return
+
+        if (inquiry) {
+          if (inquiry.Customer?.IsWalkinCustomer) {
+            setCustomerMode("walkin")
+            setSelectedCustomerId("")
+            setWalkinCustomerErrors({})
+            setWalkinCustomer({
+              CustomerName: inquiry.Customer.CustomerName || "",
+              CustomerPhone: inquiry.Customer.CustomerPhone || "",
+              CustomerAddress: inquiry.Customer.CustomerAddress || "",
+              CustomerEmail: inquiry.Customer.CustomerEmail || "",
+              VehicleNumber: inquiry.Customer.VehicleNumber || "",
+              TinNo: inquiry.Customer.TinNo || "",
+              VatNo: inquiry.Customer.VatNo || "",
+            })
+          } else if (inquiry.CustomerID) {
+            const custId = Number(inquiry.CustomerID)
+            setCustomerMode("registered")
+            setWalkinCustomerErrors({})
+            setSelectedCustomerId(custId)
+            const customerRecord = await window.api.customers.getCustomerById(custId).catch(() => null)
+            if (!cancelled && customerRecord) {
+              selectedCustomerCacheRef.current = customerRecord
+              setCustomers((prev) =>
+                prev.some((c) => c.CustomerID === customerRecord.CustomerID)
+                  ? prev
+                  : [customerRecord, ...prev],
+              )
+            }
+          }
+        }
+
+        if (!Array.isArray(convLines) || convLines.length === 0) return
         const products = await window.api.products.getByIds(convLines.map((l: any) => l.ProductId))
         if (cancelled) return
         const prodMap = new Map(products.map((p) => [p.Id, p]))
@@ -192,7 +227,7 @@ export function useUnifiedSalesOrderCreatePage() {
         )
       })
       .catch(() => {
-        // Ignore if inquiry has no unified lines
+        // Ignore if inquiry details or unified lines cannot be loaded
       })
     return () => {
       cancelled = true
