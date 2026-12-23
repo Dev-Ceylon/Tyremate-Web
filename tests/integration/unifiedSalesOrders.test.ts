@@ -443,4 +443,175 @@ describe.each([
     })
     expect((await backend.invoke("so:getById", so.SoID)).IsCompleted).toBe(1)
   })
+
+  it("handles delivery invoice cheque payment, clearance via so:completeChequePayment, gate pass release, and SO auto-completion", async () => {
+    resetBackendModules()
+    const backend = await bootBackend(await getTarget())
+    await backend.login()
+    await backend.invoke("admin:seedSampleData", { includeStock: false })
+
+    const locations = await backend.invoke("storageLocations:getAll")
+    const loc = locations[0]
+    const customersRes = await backend.invoke("customers:search", { searchTerm: "", limit: 5, offset: 0 })
+    const customer = customersRes.items[0]
+    const products = await backend.invoke("products:getPaged", { page: 1, limit: 1 })
+    const prod = products.items[0]
+
+    await backend.invoke("productStorage:stockIn", {
+      productId: prod.Id,
+      locationId: loc.Id,
+      quantity: 5,
+      dotOrSerial: "1626",
+    })
+
+    // 1. Create SO for Qty 1 (unpaid) and record delivery
+    const so = await backend.invoke("so:create", {
+      Date: "2026-12-23",
+      Category: "unified",
+      CustomerID: customer.CustomerID,
+      items: [{ ProductId: prod.Id, Quantity: 1, UnitPrice: 30000, DiscountPercent: 0 }],
+    })
+    const soItemId = (so.items || so.Items)[0].Id
+
+    const delivery = await backend.invoke("so:recordDelivery", so.SoID, {
+      DeliveryDate: "2026-12-23",
+      Lines: [{ SOItemId: soItemId, Qty: 1 }],
+    })
+    expect(delivery.GatePass?.Issued).toBe(false)
+
+    // 2. Generate delivery invoice and pay by uncleared Cheque
+    const inv = await backend.invoke("invoice:generateFromDelivery", delivery.ID)
+    expect(inv.BalanceDue).toBe(30000)
+
+    const invWithCheque = await backend.invoke("invoice:recordPayment", inv.InvoiceID, {
+      Payment: {
+        ChequePayment: {
+          PaymentTypeCode: "chq",
+          ChequeNumber: "CHQ-INV-101",
+          ChequeDate: "2026-12-30",
+          BankName: "Commercial Bank",
+          Amount: 30000,
+        },
+      },
+    })
+    // Uncleared cheque does not settle invoice or SO yet
+    expect(invWithCheque.Status).not.toBe("paid")
+    expect(invWithCheque.BalanceDue).toBe(30000)
+
+    const soBeforeClear = await backend.invoke("so:getById", so.SoID)
+    expect(soBeforeClear.IsPaymentCompleted).toBe(0)
+    expect(soBeforeClear.IsCompleted).toBe(0)
+
+    const chequePayment = soBeforeClear.Payments.find((p: any) => p.PaymentTypeCode === "chq")
+    expect(chequePayment).toBeDefined()
+
+    // 3. Collect cheque -> settles SO, releases gate pass, and auto-completes SO
+    const cleared = await backend.invoke("so:completeChequePayment", so.SoID, chequePayment.PaymentID)
+    expect(cleared.isPaymentCompleted).toBe(1)
+
+    const soAfterClear = await backend.invoke("so:getById", so.SoID)
+    expect(soAfterClear.IsPaymentCompleted).toBe(1)
+    expect(soAfterClear.IsCompleted).toBe(1)
+
+    const deliveriesAfterClear = await backend.invoke("so:getDeliveries", so.SoID)
+    expect(deliveriesAfterClear[0].GatePass?.Issued).toBe(true)
+  })
+
+  it("supports partial cash + bank transfer invoice payments, idempotent invoice generation, and invoice cancellation", async () => {
+    resetBackendModules()
+    const backend = await bootBackend(await getTarget())
+    await backend.login()
+    await backend.invoke("admin:seedSampleData", { includeStock: false })
+
+    const locations = await backend.invoke("storageLocations:getAll")
+    const loc = locations[0]
+    const customersRes = await backend.invoke("customers:search", { searchTerm: "", limit: 5, offset: 0 })
+    const customer = customersRes.items[0]
+    const products = await backend.invoke("products:getPaged", { page: 1, limit: 1 })
+    const prod = products.items[0]
+    const banks = await backend.invoke("bank-details:get-all")
+    const bank = banks[0]
+    expect(bank).toBeDefined()
+
+    await backend.invoke("productStorage:stockIn", {
+      productId: prod.Id,
+      locationId: loc.Id,
+      quantity: 5,
+      dotOrSerial: "1726",
+    })
+
+    // 1. Create SO for Qty 2 (unpaid), record Delivery #1 for Qty 1
+    const so = await backend.invoke("so:create", {
+      Date: "2026-12-23",
+      Category: "unified",
+      CustomerID: customer.CustomerID,
+      items: [{ ProductId: prod.Id, Quantity: 2, UnitPrice: 20000, DiscountPercent: 0 }],
+    })
+    const soItemId = (so.items || so.Items)[0].Id
+
+    const d1 = await backend.invoke("so:recordDelivery", so.SoID, {
+      DeliveryDate: "2026-12-23",
+      Lines: [{ SOItemId: soItemId, Qty: 1 }],
+    })
+
+    // 2. Invoice generation is idempotent
+    const inv1 = await backend.invoke("invoice:generateFromDelivery", d1.ID)
+    const inv1Again = await backend.invoke("invoice:generateFromDelivery", d1.ID)
+    expect(inv1Again.InvoiceID).toBe(inv1.InvoiceID)
+
+    // 3. Partial cash payment (8,000 of 20,000) -> partially_paid, gate pass still withheld
+    const inv1Partial = await backend.invoke("invoice:recordPayment", inv1.InvoiceID, {
+      Payment: {
+        CashPayment: {
+          PaymentTypeCode: "csh",
+          AmountReceived: 8000,
+          BalanceToReturn: 0,
+        },
+      },
+    })
+    expect(inv1Partial.Status).toBe("par")
+    expect(inv1Partial.AmountPaid).toBe(8000)
+    expect(inv1Partial.BalanceDue).toBe(12000)
+
+    const delAfterPartial = await backend.invoke("so:getDeliveries", so.SoID)
+    expect(delAfterPartial[0].GatePass?.Issued).toBe(false)
+
+    // 4. Bank transfer for remaining 12,000 -> inv1 paid, GatePass issued, SO still incomplete (1 of 2 delivered)
+    const inv1Settled = await backend.invoke("invoice:recordPayment", inv1.InvoiceID, {
+      Payment: {
+        BankTransferPayment: {
+          PaymentTypeCode: "btr",
+          BankDetailsID: bank.ID,
+          Amount: 12000,
+        },
+      },
+    })
+    expect(inv1Settled.Status).toBe("paid")
+    expect(inv1Settled.BalanceDue).toBe(0)
+
+    const delAfterSettled = await backend.invoke("so:getDeliveries", so.SoID)
+    expect(delAfterSettled[0].GatePass?.Issued).toBe(true)
+    expect((await backend.invoke("so:getById", so.SoID)).IsCompleted).toBe(0)
+
+    // 5. Delivery #2 -> generate invoice -> cancel -> cancelled invoice rejects payments
+    const d2 = await backend.invoke("so:recordDelivery", so.SoID, {
+      DeliveryDate: "2026-12-23",
+      Lines: [{ SOItemId: soItemId, Qty: 1 }],
+    })
+    const inv2 = await backend.invoke("invoice:generateFromDelivery", d2.ID)
+    const cancelled = await backend.invoke("invoice:cancel", inv2.InvoiceID, { VoidReason: "Reissue test" })
+    expect(cancelled.Status).toBe("can")
+
+    await expect(
+      backend.invoke("invoice:recordPayment", inv2.InvoiceID, {
+        Payment: {
+          CashPayment: {
+            PaymentTypeCode: "csh",
+            AmountReceived: 20000,
+            BalanceToReturn: 0,
+          },
+        },
+      }),
+    ).rejects.toThrow(/cancelled invoice/i)
+  })
 })
