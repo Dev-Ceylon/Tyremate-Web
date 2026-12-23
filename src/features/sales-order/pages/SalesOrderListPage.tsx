@@ -44,9 +44,6 @@ export default function SalesOrderListPage() {
           <p className="hero-text">View and manage all customer sales records and financial summaries.</p>
         </div>
         <div className="header-actions">
-          <button className="secondary-action" onClick={() => navigate("/sales-orders/new-unified")}>
-            New Unified SO
-          </button>
           <button className="primary-action" onClick={() => navigate("/sales-orders/new")}>
             Create New Order
           </button>
