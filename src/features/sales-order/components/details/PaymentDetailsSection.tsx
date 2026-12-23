@@ -1,3 +1,4 @@
+import { Wallet } from "lucide-react"
 import type { SoDetailedRecord, SoPaymentRecord } from "../../models/salesOrder"
 import { StatusBadge } from "../../../../shared/ui/StatusBadge"
 import { PaymentDetailCard } from "./PaymentDetailCard"
@@ -58,6 +59,7 @@ export function PaymentDetailsSection({
     <section className="table-panel panel panel-strong mt-6">
       <div className="table-panel-header">
         <div>
+          <p className="section-label">Payments</p>
           <h2>Payment Details</h2>
           {(subtitle || payments.length > 0) && (
             <p className="secondary-text">
@@ -105,21 +107,37 @@ export function PaymentDetailsSection({
         </div>
       </div>
 
-      <div className="so-payment-grid">
-        {payments.map((payment, idx) => (
-          <PaymentDetailCard
-            key={payment.PaymentID ?? idx}
-            payment={payment}
-            disabled={disabled}
-            onViewReceipts={openReceipt}
-            onCompleteCheque={onCompleteCheque}
-            onPrintCustomerReceipt={onPrintCustomerReceipt}
-            onDownloadCustomerReceipt={onDownloadCustomerReceipt}
-            printingReceipt={printingReceiptPaymentId === payment.PaymentID}
-            downloadingReceipt={downloadingReceiptPaymentId === payment.PaymentID}
-          />
-        ))}
-      </div>
+      {payments.length === 0 ? (
+        <div className="tm-section-empty-state">
+          <span className="tm-section-empty-icon" aria-hidden="true">
+            <Wallet size={18} />
+          </span>
+          <div className="tm-section-empty-body">
+            <p className="tm-section-empty-title">No payments recorded yet</p>
+            <p className="tm-section-empty-desc">
+              {showMakePayment
+                ? "Use Make payment to record a cash, bank transfer, or cheque deposit."
+                : "Customer payments and advance receipts will appear here once recorded."}
+            </p>
+          </div>
+        </div>
+      ) : (
+        <div className="so-payment-grid">
+          {payments.map((payment, idx) => (
+            <PaymentDetailCard
+              key={payment.PaymentID ?? idx}
+              payment={payment}
+              disabled={disabled}
+              onViewReceipts={openReceipt}
+              onCompleteCheque={onCompleteCheque}
+              onPrintCustomerReceipt={onPrintCustomerReceipt}
+              onDownloadCustomerReceipt={onDownloadCustomerReceipt}
+              printingReceipt={printingReceiptPaymentId === payment.PaymentID}
+              downloadingReceipt={downloadingReceiptPaymentId === payment.PaymentID}
+            />
+          ))}
+        </div>
+      )}
 
       <ReceiptPreviewModal
         isOpen={isReceiptModalOpen}

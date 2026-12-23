@@ -1499,3 +1499,47 @@ td > .flex-column { display: flex; flex-direction: column; gap: 2px; }
   align-items: center;
   gap: 0.45rem;
 }
+
+/* Reusable Empty State Card for Detail Sections (Payments, Deliveries, etc.) */
+.tm-section-empty-state {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 1rem 1.15rem;
+  border-radius: 12px;
+  border: 1px dashed rgba(148, 163, 184, 0.45);
+  background: rgba(248, 250, 252, 0.75);
+  color: var(--text-muted);
+}
+
+.tm-section-empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: rgba(var(--color-primary-rgb), 0.1);
+  color: var(--color-primary);
+  flex-shrink: 0;
+}
+
+.tm-section-empty-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.tm-section-empty-title {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.tm-section-empty-desc {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}

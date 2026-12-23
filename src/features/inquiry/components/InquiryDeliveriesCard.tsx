@@ -67,6 +67,7 @@ export function InquiryDeliveriesCard({
     <section className="table-panel panel panel-strong mt-6">
       <div className="table-panel-header">
         <div>
+          <p className="section-label">Fulfillment</p>
           <h2>Deliveries</h2>
           <p className="secondary-text">
             Track delivery completion, gate passes, and per-delivery payments.
@@ -85,11 +86,19 @@ export function InquiryDeliveriesCard({
       </div>
 
       {deliveries.length === 0 ? (
-        <p className="secondary-text">
-          {hasLinkedSo
-            ? "No deliveries have been created in the linked Sales Order yet. Once a delivery is created, you can complete it here."
-            : "Convert this inquiry to a Sales Order and create deliveries to manage delivery completion here."}
-        </p>
+        <div className="tm-section-empty-state">
+          <span className="tm-section-empty-icon" aria-hidden="true">
+            <Package size={18} />
+          </span>
+          <div className="tm-section-empty-body">
+            <p className="tm-section-empty-title">No deliveries recorded yet</p>
+            <p className="tm-section-empty-desc">
+              {hasLinkedSo
+                ? "No deliveries have been created in the linked Sales Order yet. Once a delivery is created, you can complete it here."
+                : "Convert this inquiry to a Sales Order and create deliveries to manage delivery completion here."}
+            </p>
+          </div>
+        </div>
       ) : (
         <ul className="inq-delivery-list">
           {deliveries.map((delivery) => {
