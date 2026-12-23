@@ -232,20 +232,45 @@ exports.getActiveTargetsForRep = (repId, referenceDate) => {
  * by a sales rep within a date window.
  */
 exports.getActualSalesForRep = ({ repId, startDate, endDate, category = "all" }) => {
-  const categoryFilter = category && category !== "all"
-    ? "AND COALESCE(s.Category, 'tyre') = ?"
+  const normalizedCategory = String(category || "all").toLowerCase()
+  const hasCategoryFilter = normalizedCategory !== "all"
+  const categoryFilter = hasCategoryFilter
+    ? `AND (
+        LOWER(COALESCE(s.Category, 'tyre')) = ?
+        OR (
+          LOWER(COALESCE(s.Category, 'tyre')) = 'unified'
+          AND EXISTS (
+            SELECT 1 FROM SOItems si_cat
+            INNER JOIN ProductTypeM pt_cat ON pt_cat.Id = si_cat.ProductTypeId
+            WHERE si_cat.SOId = s.SoID AND LOWER(pt_cat.Code) = ?
+          )
+        )
+      )`
     : ""
-  const params = [repId, repId, startDate, endDate]
-  if (categoryFilter) {
-    params.push(category)
+  const params = []
+  if (hasCategoryFilter) {
+    params.push(normalizedCategory, normalizedCategory)
   }
+  params.push(repId, repId, startDate, endDate)
+  if (hasCategoryFilter) {
+    params.push(normalizedCategory, normalizedCategory)
+  }
+
+  const unifiedAmountSql = hasCategoryFilter
+    ? `(SELECT COALESCE(SUM(si.LineTotal), 0) FROM SOItems si INNER JOIN ProductTypeM pt ON pt.Id = si.ProductTypeId WHERE si.SOId = s.SoID AND LOWER(pt.Code) = ?)`
+    : `(SELECT COALESCE(SUM(si.LineTotal), 0) FROM SOItems si WHERE si.SOId = s.SoID)`
+  const unifiedQtySql = hasCategoryFilter
+    ? `(SELECT COALESCE(SUM(si.Quantity), 0) FROM SOItems si INNER JOIN ProductTypeM pt ON pt.Id = si.ProductTypeId WHERE si.SOId = s.SoID AND LOWER(pt.Code) = ?)`
+    : `(SELECT COALESCE(SUM(si.Quantity), 0) FROM SOItems si WHERE si.SOId = s.SoID)`
 
   const query = `
     SELECT
       COUNT(DISTINCT s.SoID) AS orderCount,
       COALESCE(SUM(
         CASE
-          WHEN COALESCE(s.Category, 'tyre') = 'battery' THEN
+          WHEN LOWER(COALESCE(s.Category, 'tyre')) = 'unified' THEN
+            ${unifiedAmountSql}
+          WHEN LOWER(COALESCE(s.Category, 'tyre')) = 'battery' THEN
             (SELECT COALESCE(SUM(sb.Price * sb.Qty * (1 - COALESCE(sb.Discount, 0) / 100.0)), 0) FROM SoBatteries sb WHERE sb.SoID = s.SoID)
           ELSE
             (SELECT COALESCE(SUM(st.Price * st.Qty * (1 - COALESCE(st.Discount, 0) / 100.0)), 0) FROM SoTyres st WHERE st.SoID = s.SoID)
@@ -253,7 +278,9 @@ exports.getActualSalesForRep = ({ repId, startDate, endDate, category = "all" })
       ), 0) AS actualAmount,
       COALESCE(SUM(
         CASE
-          WHEN COALESCE(s.Category, 'tyre') = 'battery' THEN
+          WHEN LOWER(COALESCE(s.Category, 'tyre')) = 'unified' THEN
+            ${unifiedQtySql}
+          WHEN LOWER(COALESCE(s.Category, 'tyre')) = 'battery' THEN
             (SELECT COALESCE(SUM(sb.Qty), 0) FROM SoBatteries sb WHERE sb.SoID = s.SoID)
           ELSE
             (SELECT COALESCE(SUM(st.Qty), 0) FROM SoTyres st WHERE st.SoID = s.SoID)
@@ -266,7 +293,7 @@ exports.getActualSalesForRep = ({ repId, startDate, endDate, category = "all" })
         SELECT 1 FROM Inquiry i WHERE i.ConvertedSOID = s.SoID AND i.SalesRepID = ?
       ))
     )
-    AND s.IsAdminApproved = 1
+    AND (s.IsAdminApproved = 1 OR LOWER(COALESCE(s.Category, 'tyre')) = 'unified')
     AND substr(COALESCE(s.Date, s.CreatedDateTime), 1, 10) BETWEEN ? AND ?
     ${categoryFilter}
   `
@@ -285,19 +312,44 @@ exports.getActualSalesForRep = ({ repId, startDate, endDate, category = "all" })
  * without double-counting inquiries once their SO is approved.
  */
 exports.getPendingInquiryPipelineForRep = ({ repId, startDate, endDate, category = "all" }) => {
-  const categoryFilter = category && category !== "all"
-    ? "AND LOWER(COALESCE(i.Category, 'tyre')) = ?"
+  const normalizedCategory = String(category || "all").toLowerCase()
+  const hasCategoryFilter = normalizedCategory !== "all"
+  const categoryFilter = hasCategoryFilter
+    ? `AND (
+        LOWER(COALESCE(i.Category, 'tyre')) = ?
+        OR (
+          LOWER(COALESCE(i.Category, 'tyre')) = 'unified'
+          AND EXISTS (
+            SELECT 1 FROM InquiryItems ii_cat
+            INNER JOIN ProductTypeM pt_cat ON pt_cat.Id = ii_cat.ProductTypeId
+            WHERE ii_cat.InquiryID = i.InquiryID AND LOWER(pt_cat.Code) = ?
+          )
+        )
+      )`
     : ""
-  const params = [repId, startDate, endDate]
-  if (categoryFilter) {
-    params.push(String(category).toLowerCase())
+  const params = []
+  if (hasCategoryFilter) {
+    params.push(normalizedCategory, normalizedCategory)
   }
+  params.push(repId, startDate, endDate)
+  if (hasCategoryFilter) {
+    params.push(normalizedCategory, normalizedCategory)
+  }
+
+  const unifiedAmountSql = hasCategoryFilter
+    ? `(SELECT COALESCE(SUM(ii.LineTotal), 0) FROM InquiryItems ii INNER JOIN ProductTypeM pt ON pt.Id = ii.ProductTypeId WHERE ii.InquiryID = i.InquiryID AND LOWER(pt.Code) = ?)`
+    : `(SELECT COALESCE(SUM(ii.LineTotal), 0) FROM InquiryItems ii WHERE ii.InquiryID = i.InquiryID)`
+  const unifiedQtySql = hasCategoryFilter
+    ? `(SELECT COALESCE(SUM(ii.Quantity), 0) FROM InquiryItems ii INNER JOIN ProductTypeM pt ON pt.Id = ii.ProductTypeId WHERE ii.InquiryID = i.InquiryID AND LOWER(pt.Code) = ?)`
+    : `(SELECT COALESCE(SUM(ii.Quantity), 0) FROM InquiryItems ii WHERE ii.InquiryID = i.InquiryID)`
 
   const query = `
     SELECT
       COUNT(DISTINCT i.InquiryID) AS pendingInquiryCount,
       COALESCE(SUM(
         CASE
+          WHEN LOWER(COALESCE(i.Category, 'tyre')) = 'unified' THEN
+            ${unifiedAmountSql}
           WHEN LOWER(COALESCE(i.Category, 'tyre')) = 'battery' THEN
             (SELECT COALESCE(SUM(ib.Price * ib.Qty * (1 - COALESCE(ib.Discount, 0) / 100.0)), 0) FROM InquiryBatteries ib WHERE ib.InquiryID = i.InquiryID)
           ELSE
@@ -306,6 +358,8 @@ exports.getPendingInquiryPipelineForRep = ({ repId, startDate, endDate, category
       ), 0) AS pendingInquiryAmount,
       COALESCE(SUM(
         CASE
+          WHEN LOWER(COALESCE(i.Category, 'tyre')) = 'unified' THEN
+            ${unifiedQtySql}
           WHEN LOWER(COALESCE(i.Category, 'tyre')) = 'battery' THEN
             (SELECT COALESCE(SUM(ib.Qty), 0) FROM InquiryBatteries ib WHERE ib.InquiryID = i.InquiryID)
           ELSE
@@ -323,7 +377,7 @@ exports.getPendingInquiryPipelineForRep = ({ repId, startDate, endDate, category
           s.SoID = i.ConvertedSOID
           OR EXISTS (SELECT 1 FROM InquirySO iso WHERE iso.InquiryID = i.InquiryID AND iso.SOID = s.SoID)
         )
-        AND s.IsAdminApproved = 1
+        AND (s.IsAdminApproved = 1 OR LOWER(COALESCE(s.Category, 'tyre')) = 'unified')
       )
       ${categoryFilter}
   `

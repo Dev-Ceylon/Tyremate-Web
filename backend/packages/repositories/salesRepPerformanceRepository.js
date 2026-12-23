@@ -24,6 +24,8 @@ const SO_REP_ATTRIBUTION_SQL = `
 
 const SO_NET_REVENUE_SQL = `
   CASE
+    WHEN LOWER(COALESCE(s.Category, 'tyre')) = 'unified' THEN
+      COALESCE((SELECT SUM(si.LineTotal) FROM SOItems si WHERE si.SOId = s.SoID), 0)
     WHEN LOWER(COALESCE(s.Category, 'tyre')) = 'battery' THEN
       COALESCE((SELECT SUM(sb.Price * sb.Qty * (1 - COALESCE(sb.Discount, 0) / 100.0)) FROM SoBatteries sb WHERE sb.SoID = s.SoID), 0)
     ELSE
@@ -33,6 +35,8 @@ const SO_NET_REVENUE_SQL = `
 
 const SO_GROSS_REVENUE_SQL = `
   CASE
+    WHEN LOWER(COALESCE(s.Category, 'tyre')) = 'unified' THEN
+      COALESCE((SELECT SUM(si.UnitPrice * si.Quantity) FROM SOItems si WHERE si.SOId = s.SoID), 0)
     WHEN LOWER(COALESCE(s.Category, 'tyre')) = 'battery' THEN
       COALESCE((SELECT SUM(sb.Price * sb.Qty) FROM SoBatteries sb WHERE sb.SoID = s.SoID), 0)
     ELSE
@@ -42,6 +46,8 @@ const SO_GROSS_REVENUE_SQL = `
 
 const SO_DISCOUNT_SQL = `
   CASE
+    WHEN LOWER(COALESCE(s.Category, 'tyre')) = 'unified' THEN
+      COALESCE((SELECT SUM(si.UnitPrice * si.Quantity * (COALESCE(si.DiscountPercent, 0) / 100.0)) FROM SOItems si WHERE si.SOId = s.SoID), 0)
     WHEN LOWER(COALESCE(s.Category, 'tyre')) = 'battery' THEN
       COALESCE((SELECT SUM(sb.Price * sb.Qty * (COALESCE(sb.Discount, 0) / 100.0)) FROM SoBatteries sb WHERE sb.SoID = s.SoID), 0)
     ELSE
@@ -51,6 +57,8 @@ const SO_DISCOUNT_SQL = `
 
 const SO_UNITS_SQL = `
   CASE
+    WHEN LOWER(COALESCE(s.Category, 'tyre')) = 'unified' THEN
+      COALESCE((SELECT SUM(si.Quantity) FROM SOItems si WHERE si.SOId = s.SoID), 0)
     WHEN LOWER(COALESCE(s.Category, 'tyre')) = 'battery' THEN
       COALESCE((SELECT SUM(sb.Qty) FROM SoBatteries sb WHERE sb.SoID = s.SoID), 0)
     ELSE
@@ -111,6 +119,8 @@ const SO_CHEQUE_PENDING_SQL = `
 
 const INQ_NET_REVENUE_SQL = `
   CASE
+    WHEN LOWER(COALESCE(i.Category, 'tyre')) = 'unified' THEN
+      COALESCE((SELECT SUM(ii.LineTotal) FROM InquiryItems ii WHERE ii.InquiryID = i.InquiryID), 0)
     WHEN LOWER(COALESCE(i.Category, 'tyre')) = 'battery' THEN
       COALESCE((SELECT SUM(ib.Price * ib.Qty * (1 - COALESCE(ib.Discount, 0) / 100.0)) FROM InquiryBatteries ib WHERE ib.InquiryID = i.InquiryID), 0)
     ELSE
@@ -120,6 +130,8 @@ const INQ_NET_REVENUE_SQL = `
 
 const INQ_UNITS_SQL = `
   CASE
+    WHEN LOWER(COALESCE(i.Category, 'tyre')) = 'unified' THEN
+      COALESCE((SELECT SUM(ii.Quantity) FROM InquiryItems ii WHERE ii.InquiryID = i.InquiryID), 0)
     WHEN LOWER(COALESCE(i.Category, 'tyre')) = 'battery' THEN
       COALESCE((SELECT SUM(ib.Qty) FROM InquiryBatteries ib WHERE ib.InquiryID = i.InquiryID), 0)
     ELSE
@@ -138,7 +150,7 @@ const INQ_HAS_APPROVED_SO_SQL = `
         WHERE iso_chk.InquiryID = i.InquiryID AND iso_chk.SOID = s_chk.SoID
       )
     )
-    AND s_chk.IsAdminApproved = 1
+    AND (s_chk.IsAdminApproved = 1 OR LOWER(COALESCE(s_chk.Category, 'tyre')) = 'unified')
   )
 `
 

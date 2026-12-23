@@ -892,4 +892,63 @@ describe("Sales Targets & Performance Calculation Engine", () => {
     expect(afterApproval.monthly.PredictedAmount).toBe(50000)
     expect(afterApproval.monthly.PredictedPercentage).toBe(50)
   })
+
+  it("tracks unified inquiries in pending pipeline and unified SOs in actuals without double-counting", async () => {
+    const driver = await createSqlJsDriver()
+    const backend = await bootBackend(driver)
+
+    const today = formatLocalDate(new Date())
+    await backend.login("admin", "1234")
+    await backend.invoke("admin:seedSampleData", { includeStock: false })
+
+    const reps = await backend.invoke("salesTarget:getSalesReps")
+    const rep = reps.find((r: any) => r.username === "salesrep")
+    const customersRes = await backend.invoke("customers:search", { searchTerm: "", limit: 5, offset: 0 })
+    const customer = customersRes.items[0]
+    const products = await backend.invoke("products:getPaged", { page: 1, limit: 2 })
+    const prod = products.items[0]
+
+    await backend.invoke("salesTarget:create", {
+      SalesRepID: rep.id,
+      PeriodType: "monthly",
+      TargetAmount: 100000,
+      TargetQty: 10,
+      Category: "all",
+    })
+
+    // 1. SalesRep creates a unified inquiry (2 units x 15,000 = 30,000)
+    await backend.login("salesrep", "1234")
+    const inq = await backend.invoke("inquiries:create", {
+      Category: "unified",
+      CustomerID: customer.CustomerID,
+      Notes: "Unified pipeline inquiry",
+      items: [{ ProductId: prod.Id, Quantity: 2, UnitPrice: 15000, DiscountPercent: 0 }],
+    })
+
+    const withUnifiedInq = await backend.invoke("salesTarget:getMyActiveTargets", today)
+    expect(withUnifiedInq.monthly.PendingInquiryCount).toBe(1)
+    expect(withUnifiedInq.monthly.PendingInquiryQty).toBe(2)
+    expect(withUnifiedInq.monthly.PendingInquiryAmount).toBe(30000)
+    expect(withUnifiedInq.monthly.ActualAmount).toBe(0)
+    expect(withUnifiedInq.monthly.PredictedAmount).toBe(30000)
+
+    // 2. Admin converts the unified inquiry to a unified SO -> moves to ActualAmount without double counting
+    await backend.login("admin", "1234")
+    await backend.invoke("so:create", {
+      Date: today,
+      Category: "unified",
+      CustomerID: customer.CustomerID,
+      SalesRepID: rep.id,
+      InquiryID: inq.InquiryID,
+      items: [{ ProductId: prod.Id, Quantity: 2, UnitPrice: 15000, DiscountPercent: 0 }],
+    })
+
+    await backend.login("salesrep", "1234")
+    const afterUnifiedSo = await backend.invoke("salesTarget:getMyActiveTargets", today)
+    expect(afterUnifiedSo.monthly.ActualAmount).toBe(30000)
+    expect(afterUnifiedSo.monthly.ActualQty).toBe(2)
+    expect(afterUnifiedSo.monthly.PendingInquiryCount).toBe(0)
+    expect(afterUnifiedSo.monthly.PendingInquiryAmount).toBe(0)
+    expect(afterUnifiedSo.monthly.PredictedAmount).toBe(30000)
+  })
 })
