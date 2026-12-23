@@ -1763,7 +1763,9 @@ exports.recordDelivery = (soId, payload, ctx) => {
     }
   })
 
-  return recordDeliveryTransaction()
+  const result = recordDeliveryTransaction()
+  exports.tryAutoCompleteSalesOrder(soId, ctx)
+  return result
 }
 
 
@@ -2953,20 +2955,17 @@ exports.completeChequePayment = (soId, paymentId, ctx) => {
 };
 
 /**
- * Automatically completes a linked-inquiry Sales Order (and its linked Inquiries)
- * once BOTH conditions hold:
- *   1. Every ordered line item has been delivered and completed by the sales rep.
- *   2. Payment on the Sales Order is settled (`IsPaymentCompleted === 1`).
+ * Automatically completes a Sales Order (both standalone and inquiry-linked)
+ * once ALL conditions hold:
+ *   1. Payment on the Sales Order is settled (`IsPaymentCompleted === 1`).
+ *   2. Any linked PO has arrived.
+ *   3. Every ordered line item has been delivered (and completed by the sales rep if inquiry-linked).
  */
-exports.tryAutoCompleteLinkedInquirySo = (soId, ctx) => {
+exports.tryAutoCompleteSalesOrder = (soId, ctx) => {
   const normalizedSoId = normalizeSOId(soId);
   const existingSo = soRepo.getSOById(normalizedSoId);
 
   if (!existingSo || Number(existingSo.IsCompleted) === 1) {
-    return { autoCompleted: false };
-  }
-
-  if (!isSoLinkedToInquiry(normalizedSoId)) {
     return { autoCompleted: false };
   }
 
@@ -2987,6 +2986,9 @@ exports.tryAutoCompleteLinkedInquirySo = (soId, ctx) => {
   exports.completeSO(normalizedSoId, ctx);
   return { autoCompleted: true, soId: normalizedSoId };
 };
+
+// Backwards-compatible alias for existing callers (e.g. inquiryService)
+exports.tryAutoCompleteLinkedInquirySo = exports.tryAutoCompleteSalesOrder;
 
 /**
  * Marks a Sales Order as completed by setting IsCompleted to 1.

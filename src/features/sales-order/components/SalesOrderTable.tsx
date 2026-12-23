@@ -131,18 +131,11 @@ export const SalesOrderTable = ({
                     Rs {(so.TotalDiscount ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                   </td>
                   <td className="text-center">
-                    <div className="flex-center gap-2">
-                      {so.IsAdminApproved ? (
-                        <span className="status-badge status-approved">Approved</span>
-                      ) : (
-                        <span className="status-badge status-pending">Draft</span>
-                      )}
-                      {so.IsCompleted ? (
-                        <span className="status-badge status-completed">Completed</span>
-                      ) : (
-                        <span className="status-badge status-pending">Not Completed</span>
-                      )}
-                    </div>
+                    {so.IsCompleted === 1 ? (
+                      <span className="status-badge status-completed">Completed</span>
+                    ) : (
+                      <span className="status-badge status-pending">Pending</span>
+                    )}
                   </td>
                   <td className="text-center">
                     <DeliveryStatusBadge progress={progress} variant="table" />

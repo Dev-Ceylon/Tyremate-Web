@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import type { CustomerRecord } from "../../master-data/customers/models/customer"
 
 const MAX_VISIBLE_OPTIONS = 100
@@ -97,26 +97,44 @@ export function CustomerSearchSelect({
     return () => document.removeEventListener("mousedown", onPointerDown)
   }, [])
 
-  const closeMenu = () => {
+  const closeMenu = useCallback(() => {
     setOpen(false)
     setQuery("")
     setActiveIndex(0)
-  }
+  }, [])
 
-  const selectCustomer = (customerId: number) => {
+  const selectCustomer = useCallback((customerId: number) => {
     onChange(customerId)
     setOpen(false)
     setQuery("")
     setActiveIndex(0)
-  }
+  }, [onChange])
 
-  const clearSelection = () => {
+  const clearSelection = useCallback(() => {
     onChange("")
     setQuery("")
     setActiveIndex(0)
     setOpen(true)
     inputRef.current?.focus()
-  }
+  }, [onChange])
+
+  const handleInputFocus = useCallback(() => {
+    if (disabled) return
+    setOpen(true)
+    setQuery("")
+    setActiveIndex(0)
+  }, [disabled])
+
+  const handleInputClick = useCallback(() => {
+    if (disabled || open) return
+    setOpen(true)
+    setActiveIndex(0)
+  }, [disabled, open])
+
+  const handleClearMouseDown = useCallback((e: React.MouseEvent<HTMLButtonElement>) => {
+    e.preventDefault()
+    clearSelection()
+  }, [clearSelection])
 
   const displayValue = open
     ? query !== ""
@@ -138,7 +156,7 @@ export function CustomerSearchSelect({
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (disabled || loading) return
+    if (disabled) return
     if (e.key === "ArrowDown") {
       e.preventDefault()
       if (!open) {
@@ -180,7 +198,7 @@ export function CustomerSearchSelect({
     }
   }
 
-  const showClear = !disabled && !loading && (value !== "" || query.length > 0)
+  const showClear = !disabled && (value !== "" || query.length > 0)
 
   return (
     <div className={`tm-select-loading-wrap tm-customer-search ${isLoadingClass(loading)}`} ref={rootRef}>
@@ -196,18 +214,14 @@ export function CustomerSearchSelect({
           aria-autocomplete="list"
           aria-activedescendant={open && visible[activeIndex] ? `${id}-opt-${visible[activeIndex].CustomerID}` : undefined}
           aria-required={required}
-          aria-invalid={required && value === "" && !loading}
+          aria-invalid={required && value === ""}
           required={required}
           autoComplete="off"
-          placeholder={loading ? "Loading customers..." : "Search customer by name, code, or phone..."}
+          placeholder="Search customer by name, code, or phone..."
           value={displayValue}
-          disabled={disabled || loading}
-          onFocus={() => {
-            if (disabled || loading) return
-            setOpen(true)
-            setQuery("")
-            setActiveIndex(0)
-          }}
+          disabled={disabled}
+          onFocus={handleInputFocus}
+          onClick={handleInputClick}
           onChange={(e) => handleInputChange(e.target.value)}
           onKeyDown={handleKeyDown}
         />
@@ -216,10 +230,7 @@ export function CustomerSearchSelect({
             type="button"
             className="tm-customer-search-clear"
             aria-label="Clear selected customer"
-            onMouseDown={(e) => {
-              e.preventDefault()
-              clearSelection()
-            }}
+            onMouseDown={handleClearMouseDown}
           >
             ×
           </button>
@@ -231,10 +242,12 @@ export function CustomerSearchSelect({
         )}
       </div>
 
-      {open && !disabled && !loading ? (
+      {open && !disabled ? (
         <div className="tm-customer-search-listbox" role="listbox" id={listboxId}>
           {visible.length === 0 ? (
-            <div className="tm-customer-search-empty">No matching customers</div>
+            <div className="tm-customer-search-empty">
+              {loading ? "Searching customers..." : "No matching customers"}
+            </div>
           ) : (
             <>
               {visible.map((customer, index) => {
@@ -277,7 +290,7 @@ export function CustomerSearchSelect({
           className="tm-customer-search-required-shadow"
           value={value !== "" ? String(value) : query}
           onChange={() => {}}
-          disabled={disabled || loading}
+          disabled={disabled}
           required={required}
         />
       ) : null}

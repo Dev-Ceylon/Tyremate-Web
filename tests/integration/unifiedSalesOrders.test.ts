@@ -345,6 +345,9 @@ describe.each([
     expect(inv1Paid.Status).toBe("paid")
     expect(inv1Paid.BalanceDue).toBe(0)
 
+    const soAfterD1 = await backend.invoke("so:getById", so.SoID)
+    expect(soAfterD1.IsCompleted).toBe(0)
+
     // 3. Delivery #2 (remaining Qty 1) -> generate invoice -> must have BalanceDue = 25725 & GatePass withheld
     const progressBeforeD2 = await backend.invoke("so:getDeliveryProgress", so.SoID)
     expect(progressBeforeD2.Totals.RemainingCollectable).toBe(1)
@@ -356,11 +359,14 @@ describe.each([
     expect(d2.GatePass?.Issued).toBe(false)
     expect(d2.GatePass?.Shortfall).toBe(25725)
 
+    const soAfterD2Unpaid = await backend.invoke("so:getById", so.SoID)
+    expect(soAfterD2Unpaid.IsCompleted).toBe(0)
+
     const inv2 = await backend.invoke("invoice:generateFromDelivery", d2.ID)
     expect(inv2.Status).not.toBe("paid")
     expect(inv2.BalanceDue).toBe(25725)
 
-    // 4. Pay Delivery #2 invoice -> fully paid & GatePass issued
+    // 4. Pay Delivery #2 invoice -> fully paid, GatePass issued, and SO auto-completed
     const inv2Paid = await backend.invoke("invoice:recordPayment", inv2.InvoiceID, {
       Payment: {
         CashPayment: {
@@ -372,5 +378,62 @@ describe.each([
     })
     expect(inv2Paid.Status).toBe("paid")
     expect(inv2Paid.BalanceDue).toBe(0)
+
+    const soAfterD2Paid = await backend.invoke("so:getById", so.SoID)
+    expect(soAfterD2Paid.IsPaymentCompleted).toBe(1)
+    expect(soAfterD2Paid.IsCompleted).toBe(1)
+  })
+
+  it("auto-completes a pre-paid Sales Order immediately when the final delivery is recorded", async () => {
+    resetBackendModules()
+    const backend = await bootBackend(await getTarget())
+    await backend.login()
+    await backend.invoke("admin:seedSampleData", { includeStock: false })
+
+    const locations = await backend.invoke("storageLocations:getAll")
+    const loc = locations[0]
+    const customersRes = await backend.invoke("customers:search", { searchTerm: "", limit: 5, offset: 0 })
+    const customer = customersRes.items[0]
+    const products = await backend.invoke("products:getPaged", { page: 1, limit: 1 })
+    const prod = products.items[0]
+
+    await backend.invoke("productStorage:stockIn", {
+      productId: prod.Id,
+      locationId: loc.Id,
+      quantity: 5,
+      dotOrSerial: "1526",
+    })
+
+    // 1. Create SO for Qty 2 with full advance payment
+    const so = await backend.invoke("so:create", {
+      Date: "2026-12-23",
+      Category: "unified",
+      CustomerID: customer.CustomerID,
+      Payment: {
+        CashPayment: {
+          PaymentTypeCode: "csh",
+          AmountReceived: 50000,
+          BalanceToReturn: 0,
+        },
+      },
+      items: [{ ProductId: prod.Id, Quantity: 2, UnitPrice: 25000, DiscountPercent: 0 }],
+    })
+    expect(so.IsPaymentCompleted).toBe(1)
+    expect(so.IsCompleted).toBe(0)
+    const soItemId = (so.items || so.Items)[0].Id
+
+    // 2. Partial delivery (1 of 2) -> still incomplete
+    await backend.invoke("so:recordDelivery", so.SoID, {
+      DeliveryDate: "2026-12-23",
+      Lines: [{ SOItemId: soItemId, Qty: 1 }],
+    })
+    expect((await backend.invoke("so:getById", so.SoID)).IsCompleted).toBe(0)
+
+    // 3. Final delivery (2 of 2) -> auto-completes immediately
+    await backend.invoke("so:recordDelivery", so.SoID, {
+      DeliveryDate: "2026-12-23",
+      Lines: [{ SOItemId: soItemId, Qty: 1 }],
+    })
+    expect((await backend.invoke("so:getById", so.SoID)).IsCompleted).toBe(1)
   })
 })

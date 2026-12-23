@@ -4,7 +4,7 @@ import type { SoWarehouseDispatch, SoWarehouseDispatchSite } from "../models/sal
 
 export function buildSalesOrderPrintData(so: any) {
   const netTotal = (so.TotalSale ?? 0) - (so.TotalDiscount ?? 0)
-  const status = so.IsAdminApproved ? "Approved" : "Draft"
+  const status = so.IsCompleted === 1 ? "Completed" : "Pending"
   const paymentStatus = so.IsPaymentCompleted === 1 ? "Completed" : "Pending"
   const isBattery = so.Category === "battery"
 

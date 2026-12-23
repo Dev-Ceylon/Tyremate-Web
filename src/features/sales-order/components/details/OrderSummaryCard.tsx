@@ -80,7 +80,10 @@ export function OrderSummaryCard({ order, showCompleteSalesOrder, deliveryProgre
         <div className="detail-card-row">
           <span className="detail-card-key">Status</span>
           <span className="detail-card-val">
-            <StatusBadge label={order.IsAdminApproved ? "Approved" : "Draft"} tone={order.IsAdminApproved ? "approved" : "pending"} />
+            <StatusBadge
+              label={order.IsCompleted === 1 ? "Completed" : "Pending"}
+              tone={order.IsCompleted === 1 ? "completed" : "pending"}
+            />
           </span>
         </div>
         <div className="detail-card-row">
