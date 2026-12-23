@@ -816,7 +816,21 @@ const createUnifiedSO = (payload, ctx) => {
   const soDate = normalizeDate(payload.Date || getLocalDateString(), "Date")
   const inquiryIds = collectInquiryIds(payload)
   const customerId = payload.CustomerID ? normalizePositiveId(payload.CustomerID, "CustomerID") : null
-  const walkinData = !customerId && payload.WalkinCustomer ? payload.WalkinCustomer : null
+  const rawWalkin = !customerId ? (payload.WalkinCustomer || (payload.CustomerName ? payload : null)) : null
+  if (!customerId && !rawWalkin) {
+    throw new Error("Customer or walk-in customer details are required")
+  }
+  const walkinData = rawWalkin
+    ? {
+        CustomerName: normalizeRequiredText(rawWalkin.CustomerName, "Customer name"),
+        CustomerPhone: normalizePhone(rawWalkin.CustomerPhone),
+        CustomerAddress: normalizeRequiredText(rawWalkin.CustomerAddress, "Customer address"),
+        CustomerEmail: normalizeEmail(rawWalkin.CustomerEmail),
+        VehicleNumber: normalizeText(rawWalkin.VehicleNumber),
+        TinNo: normalizeText(rawWalkin.TinNo),
+        VatNo: normalizeText(rawWalkin.VatNo),
+      }
+    : null
   const normalizedPayment = payload.Payment || payload.payment
     ? normalizePaymentPayload(payload.Payment || payload.payment)
     : null
@@ -870,15 +884,7 @@ const createUnifiedSO = (payload, ctx) => {
     if (customerId) {
       soCustomerRepo.createSoCustomer(created.SoID, customerId)
     } else if (walkinData) {
-      const wc = walkinCustomerRepo.createWalkinCustomer({
-        CustomerName: walkinData.CustomerName,
-        CustomerPhone: walkinData.CustomerPhone,
-        CustomerAddress: walkinData.CustomerAddress,
-        CustomerEmail: walkinData.CustomerEmail || null,
-        VehicleNumber: walkinData.VehicleNumber || null,
-        TinNo: walkinData.TinNo || null,
-        VatNo: walkinData.VatNo || null,
-      })
+      const wc = walkinCustomerRepo.createWalkinCustomer(walkinData)
       soWalkinLinkRepo.linkSoToWalkinCustomer(created.SoID, wc.ID)
     }
 

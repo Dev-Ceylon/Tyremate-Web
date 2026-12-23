@@ -1,10 +1,18 @@
 "use client"
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react"
 import { useNavigate, useSearchParams } from "@/lib/router"
 import { useAuthorization } from "../../../shared/hooks/auth/useAuthorization"
 import { useToast } from "../../../shared/ui/toast/ToastProvider"
 import type { CustomerRecord } from "../../master-data/customers/models/customer"
 import type { ProductRecord, ProductTypeRecord } from "../../products/models/productTypes"
+import {
+  createEmptyWalkinCustomer,
+  sanitizeWalkinCustomerValue,
+  validateWalkinCustomer,
+  type WalkinCustomerFieldErrors,
+  type WalkinCustomerFieldKey,
+  type WalkinCustomerForm,
+} from "../../../shared/walkinCustomer/models/walkinCustomer"
 
 export interface UnifiedSoDraftLine {
   id: string
@@ -39,9 +47,21 @@ export function useUnifiedSalesOrderCreatePage() {
 
   const [productTypes, setProductTypes] = useState<ProductTypeRecord[]>([])
   const [customers, setCustomers] = useState<CustomerRecord[]>([])
+  const [customerTotalCount, setCustomerTotalCount] = useState(0)
+  const [loadingCustomers, setLoadingCustomers] = useState(false)
+  const [customerMode, setCustomerMode] = useState<"registered" | "walkin">("registered")
   const [selectedCustomerId, setSelectedCustomerId] = useState<number | "">("")
-  const [orderDate, setOrderDate] = useState(() => new Date().toISOString().slice(0, 10))
-  const [upfrontCash, setUpfrontCash] = useState("")
+  const [walkinCustomer, setWalkinCustomer] = useState<WalkinCustomerForm>(createEmptyWalkinCustomer)
+  const [walkinCustomerErrors, setWalkinCustomerErrors] = useState<WalkinCustomerFieldErrors>({})
+  const [isCreateCustomerOpen, setIsCreateCustomerOpen] = useState(false)
+
+  const orderDate = useMemo(() => {
+    const now = new Date()
+    const year = now.getFullYear()
+    const month = String(now.getMonth() + 1).padStart(2, "0")
+    const day = String(now.getDate()).padStart(2, "0")
+    return `${year}-${month}-${day}`
+  }, [])
   const [lines, setLines] = useState<UnifiedSoDraftLine[]>([createEmptyLine()])
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -49,17 +69,37 @@ export function useUnifiedSalesOrderCreatePage() {
   const [isCreateProductOpen, setIsCreateProductOpen] = useState(false)
   const [createProductTargetLineId, setCreateProductTargetLineId] = useState<string | null>(null)
 
+  const customerSearchSeqRef = useRef(0)
+  const selectedCustomerCacheRef = useRef<CustomerRecord | null>(null)
+
+  useEffect(() => {
+    if (selectedCustomerId === "") {
+      selectedCustomerCacheRef.current = null
+      return
+    }
+    const found = customers.find((c) => c.CustomerID === selectedCustomerId)
+    if (found) {
+      selectedCustomerCacheRef.current = found
+    }
+  }, [customers, selectedCustomerId])
+
   useEffect(() => {
     if (!canCreate) return
     let cancelled = false
+    setLoadingCustomers(true)
     Promise.all([
       window.api.productTypes.list({ activeOnly: true, page: 1, limit: 100 }).catch(() => ({ items: [] })),
-      window.api.customers.searchCustomers({ searchTerm: "", limit: 50, offset: 0 }).catch(() => ({ items: [] })),
-    ]).then(([typesRes, custRes]) => {
-      if (cancelled) return
-      setProductTypes(typesRes.items || [])
-      setCustomers(custRes.items || [])
-    })
+      window.api.customers.searchCustomers({ searchTerm: "", limit: 30, offset: 0 }).catch(() => ({ items: [], totalCount: 0 })),
+    ])
+      .then(([typesRes, custRes]) => {
+        if (cancelled) return
+        setProductTypes(typesRes.items || [])
+        setCustomers(custRes.items || [])
+        setCustomerTotalCount(Number(custRes.totalCount ?? custRes.items?.length ?? 0))
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingCustomers(false)
+      })
     return () => {
       cancelled = true
     }
@@ -102,6 +142,86 @@ export function useUnifiedSalesOrderCreatePage() {
       return sum + (Number.isFinite(net) ? net : 0)
     }, 0)
   }, [lines])
+
+  const handleChangeCustomerMode = useCallback((mode: "registered" | "walkin") => {
+    setCustomerMode(mode)
+    setError(null)
+    if (mode === "registered") {
+      setWalkinCustomerErrors({})
+    } else {
+      setSelectedCustomerId("")
+    }
+  }, [])
+
+  const handleSelectCustomer = useCallback((customerId: number | "") => {
+    setSelectedCustomerId(customerId)
+    setError(null)
+  }, [])
+
+  const handleSearchCustomers = useCallback(async (searchTerm: string) => {
+    const seq = ++customerSearchSeqRef.current
+    setLoadingCustomers(true)
+    try {
+      const res = await window.api.customers.searchCustomers({
+        searchTerm: searchTerm.trim(),
+        limit: 30,
+        offset: 0,
+      })
+      if (seq !== customerSearchSeqRef.current) return
+      const nextList = res.items || []
+      const cached = selectedCustomerCacheRef.current
+      if (cached && !nextList.some((c) => c.CustomerID === cached.CustomerID)) {
+        setCustomers([cached, ...nextList])
+      } else {
+        setCustomers(nextList)
+      }
+      setCustomerTotalCount(Number(res.totalCount ?? nextList.length))
+    } catch {
+      // Ignore transient search errors
+    } finally {
+      if (seq === customerSearchSeqRef.current) {
+        setLoadingCustomers(false)
+      }
+    }
+  }, [])
+
+  const handleChangeWalkinCustomer = useCallback((patch: Partial<WalkinCustomerForm>) => {
+    setWalkinCustomer((prev) => {
+      const next = { ...prev }
+      for (const [k, v] of Object.entries(patch)) {
+        const key = k as WalkinCustomerFieldKey
+        next[key] = sanitizeWalkinCustomerValue(key, String(v ?? ""))
+      }
+      return next
+    })
+    setWalkinCustomerErrors((prev) => {
+      const next = { ...prev }
+      for (const k of Object.keys(patch)) {
+        delete next[k as WalkinCustomerFieldKey]
+      }
+      return next
+    })
+  }, [])
+
+  const handleOpenCreateCustomer = useCallback(() => {
+    setIsCreateCustomerOpen(true)
+  }, [])
+
+  const handleCloseCreateCustomer = useCallback(() => {
+    setIsCreateCustomerOpen(false)
+  }, [])
+
+  const handleCustomerCreated = useCallback((createdCustomer: CustomerRecord) => {
+    selectedCustomerCacheRef.current = createdCustomer
+    setCustomers((prev) => [
+      createdCustomer,
+      ...prev.filter((c) => c.CustomerID !== createdCustomer.CustomerID),
+    ])
+    setCustomerTotalCount((prev) => prev + 1)
+    setCustomerMode("registered")
+    setSelectedCustomerId(createdCustomer.CustomerID)
+    setIsCreateCustomerOpen(false)
+  }, [])
 
   const handleAddLine = useCallback(() => {
     setLines((prev) => [...prev, createEmptyLine()])
@@ -157,6 +277,21 @@ export function useUnifiedSalesOrderCreatePage() {
     async (e: FormEvent) => {
       e.preventDefault()
       setError(null)
+
+      if (customerMode === "registered" && selectedCustomerId === "") {
+        setError("Please select a registered customer or switch to Walk-in Customer.")
+        return
+      }
+
+      if (customerMode === "walkin") {
+        const validationErrors = validateWalkinCustomer(walkinCustomer)
+        if (Object.keys(validationErrors).length > 0) {
+          setWalkinCustomerErrors(validationErrors)
+          setError("Please complete the required walk-in customer details.")
+          return
+        }
+      }
+
       const validLines = lines.filter((l) => l.product !== null)
       if (validLines.length === 0) {
         setError("Please select at least one product line.")
@@ -165,11 +300,22 @@ export function useUnifiedSalesOrderCreatePage() {
 
       setSubmitting(true)
       try {
-        const cashAmt = Number(upfrontCash || 0)
         const payload: any = {
           Date: orderDate,
           Category: "unified",
-          CustomerID: selectedCustomerId === "" ? null : Number(selectedCustomerId),
+          CustomerID: customerMode === "registered" ? Number(selectedCustomerId) : null,
+          WalkinCustomer:
+            customerMode === "walkin"
+              ? {
+                  CustomerName: walkinCustomer.CustomerName.trim(),
+                  CustomerPhone: walkinCustomer.CustomerPhone.trim() || null,
+                  CustomerAddress: walkinCustomer.CustomerAddress.trim(),
+                  CustomerEmail: walkinCustomer.CustomerEmail.trim() || null,
+                  VehicleNumber: walkinCustomer.VehicleNumber.trim() || null,
+                  TinNo: walkinCustomer.TinNo.trim() || null,
+                  VatNo: walkinCustomer.VatNo.trim() || null,
+                }
+              : undefined,
           InquiryID: linkedInquiryId || undefined,
           items: validLines.map((l) => ({
             ProductId: l.product!.Id,
@@ -180,20 +326,10 @@ export function useUnifiedSalesOrderCreatePage() {
           })),
         }
 
-        if (cashAmt > 0) {
-          payload.Payment = {
-            CashPayment: {
-              PaymentTypeCode: "csh",
-              AmountReceived: cashAmt,
-              BalanceToReturn: 0,
-            },
-          }
-        }
-
         const created = await window.api.so.createSO(payload)
         showToast({
           variant: "success",
-          title: "Unified Sales Order Created",
+          title: "Sales Order Created",
           message: `Order #${created.SoID} saved with ${validLines.length} product line(s).`,
         })
         navigate(`/sales-orders/${created.SoID}`)
@@ -204,13 +340,14 @@ export function useUnifiedSalesOrderCreatePage() {
       }
     },
     [
+      customerMode,
       lines,
       linkedInquiryId,
       navigate,
       orderDate,
       selectedCustomerId,
       showToast,
-      upfrontCash,
+      walkinCustomer,
     ],
   )
 
@@ -219,17 +356,26 @@ export function useUnifiedSalesOrderCreatePage() {
     canManageProducts,
     productTypes,
     customers,
+    customerTotalCount,
+    loadingCustomers,
+    customerMode,
     selectedCustomerId,
-    setSelectedCustomerId,
+    walkinCustomer,
+    walkinCustomerErrors,
+    isCreateCustomerOpen,
     orderDate,
-    setOrderDate,
-    upfrontCash,
-    setUpfrontCash,
     lines,
     netTotal,
     submitting,
     error,
     isCreateProductOpen,
+    handleChangeCustomerMode,
+    handleSelectCustomer,
+    handleSearchCustomers,
+    handleChangeWalkinCustomer,
+    handleOpenCreateCustomer,
+    handleCloseCreateCustomer,
+    handleCustomerCreated,
     handleAddLine,
     handleRemoveLine,
     handleSelectLineProduct,

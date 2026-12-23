@@ -147,4 +147,55 @@ describe.each([
     expect(pagedSo.items[0].SoID).toBe(so.SoID)
     expect(pagedSo.categoryCounts.unified).toBe(1)
   })
+
+  it("supports creating a unified SO for a Walk-in Customer with validation", async () => {
+    resetBackendModules()
+    const backend = await bootBackend(await getTarget())
+    await backend.login()
+    await backend.invoke("admin:seedSampleData", { includeStock: false })
+
+    const products = await backend.invoke("products:getPaged", { page: 1, limit: 1 })
+    const prod = products.items[0]
+
+    // Missing both CustomerID and WalkinCustomer must fail
+    await expect(
+      backend.invoke("so:create", {
+        Date: "2026-12-23",
+        Category: "unified",
+        items: [{ ProductId: prod.Id, Quantity: 1, UnitPrice: 5000, DiscountPercent: 0 }],
+      }),
+    ).rejects.toThrow(/Customer or walk-in customer details are required/i)
+
+    // Missing required walk-in fields must fail
+    await expect(
+      backend.invoke("so:create", {
+        Date: "2026-12-23",
+        Category: "unified",
+        CustomerID: null,
+        WalkinCustomer: { CustomerName: "", CustomerAddress: "Kandy" },
+        items: [{ ProductId: prod.Id, Quantity: 1, UnitPrice: 5000, DiscountPercent: 0 }],
+      }),
+    ).rejects.toThrow(/Customer name is required/i)
+
+    // Valid Walk-in Customer unified SO succeeds
+    const walkinSo = await backend.invoke("so:create", {
+      Date: "2026-12-23",
+      Category: "unified",
+      CustomerID: null,
+      WalkinCustomer: {
+        CustomerName: "Kasun Perera",
+        CustomerPhone: "0771234567",
+        CustomerAddress: "123 Peradeniya Rd, Kandy",
+        VehicleNumber: "WP-CAB-1234",
+      },
+      items: [{ ProductId: prod.Id, Quantity: 2, UnitPrice: 5000, DiscountPercent: 0 }],
+    })
+
+    expect(walkinSo.SoID).toBeGreaterThan(0)
+    const fetched = await backend.invoke("so:getById", walkinSo.SoID)
+    expect(fetched.Customer.IsWalkinCustomer).toBe(true)
+    expect(fetched.Customer.CustomerName).toBe("Kasun Perera")
+    expect(fetched.Customer.CustomerPhone).toBe("0771234567")
+    expect(fetched.Customer.VehicleNumber).toBe("WP-CAB-1234")
+  })
 })

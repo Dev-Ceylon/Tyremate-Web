@@ -1,7 +1,11 @@
 "use client"
+import { useCallback } from "react"
 import { Link, Navigate } from "@/lib/router"
 import { UnifiedProductSearchSelect } from "../../../shared/components/UnifiedProductSearchSelect"
 import { ProductFormDialog } from "../../products/components/ProductFormDialog"
+import { CreateCustomerDialog } from "../../master-data/customers/components/CreateCustomerDialog"
+import { WalkinCustomerFields } from "../../../shared/walkinCustomer/ui/WalkinCustomerFields"
+import { CustomerSearchSelect } from "../components/CustomerSearchSelect"
 import { useUnifiedSalesOrderCreatePage } from "../hooks/useUnifiedSalesOrderCreatePage"
 
 export default function UnifiedSalesOrderCreatePage() {
@@ -10,17 +14,26 @@ export default function UnifiedSalesOrderCreatePage() {
     canManageProducts,
     productTypes,
     customers,
+    customerTotalCount,
+    loadingCustomers,
+    customerMode,
     selectedCustomerId,
-    setSelectedCustomerId,
+    walkinCustomer,
+    walkinCustomerErrors,
+    isCreateCustomerOpen,
     orderDate,
-    setOrderDate,
-    upfrontCash,
-    setUpfrontCash,
     lines,
     netTotal,
     submitting,
     error,
     isCreateProductOpen,
+    handleChangeCustomerMode,
+    handleSelectCustomer,
+    handleSearchCustomers,
+    handleChangeWalkinCustomer,
+    handleOpenCreateCustomer,
+    handleCloseCreateCustomer,
+    handleCustomerCreated,
     handleAddLine,
     handleRemoveLine,
     handleSelectLineProduct,
@@ -30,6 +43,14 @@ export default function UnifiedSalesOrderCreatePage() {
     handleProductCreated,
     handleSubmit,
   } = useUnifiedSalesOrderCreatePage()
+
+  const handleSelectRegisteredMode = useCallback(() => {
+    handleChangeCustomerMode("registered")
+  }, [handleChangeCustomerMode])
+
+  const handleSelectWalkinMode = useCallback(() => {
+    handleChangeCustomerMode("walkin")
+  }, [handleChangeCustomerMode])
 
   if (!canCreate) {
     return <Navigate to="/sales-orders" replace />
@@ -56,44 +77,69 @@ export default function UnifiedSalesOrderCreatePage() {
 
       <section className="panel panel-strong p-4">
         <form onSubmit={handleSubmit}>
-          <div className="row g-3 mb-4">
-            <div className="col-md-5">
-              <label className="form-label">Customer *</label>
-              <select
-                className="form-select"
-                value={selectedCustomerId}
-                onChange={(e) => setSelectedCustomerId(e.target.value === "" ? "" : Number(e.target.value))}
-                required
-              >
-                <option value="">Select customer...</option>
-                {customers.map((c) => (
-                  <option key={c.CustomerID} value={c.CustomerID}>
-                    {c.Name} ({c.CustomerCode})
-                  </option>
-                ))}
-              </select>
+          <div className="so-unified-customer-section mb-4">
+            <div className="po-top-bar mb-3">
+              <div className="filter-tabs customer-mode-tabs">
+                <button
+                  type="button"
+                  className={`filter-tab ${customerMode === "registered" ? "filter-tab-active" : ""}`}
+                  onClick={handleSelectRegisteredMode}
+                  disabled={submitting}
+                >
+                  Registered Customer
+                </button>
+                <button
+                  type="button"
+                  className={`filter-tab ${customerMode === "walkin" ? "filter-tab-active" : ""}`}
+                  onClick={handleSelectWalkinMode}
+                  disabled={submitting}
+                >
+                  Walk-in Customer
+                </button>
+              </div>
+              <div className="po-date-badge">
+                <span className="po-date-label">Date</span>
+                <strong>{orderDate}</strong>
+              </div>
             </div>
-            <div className="col-md-3">
-              <label className="form-label">Order Date *</label>
-              <input
-                type="date"
-                className="form-control"
-                value={orderDate}
-                onChange={(e) => setOrderDate(e.target.value)}
-                required
-              />
-            </div>
-            <div className="col-md-4">
-              <label className="form-label">Upfront Cash Payment (Optional)</label>
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                className="form-control"
-                placeholder="0.00"
-                value={upfrontCash}
-                onChange={(e) => setUpfrontCash(e.target.value)}
-              />
+
+            <div className="row g-3 align-items-end">
+              {customerMode === "registered" ? (
+                <>
+                  <div className="col-md-9">
+                    <label className="form-label">Customer *</label>
+                    <CustomerSearchSelect
+                      customers={customers}
+                      value={selectedCustomerId}
+                      onChange={handleSelectCustomer}
+                      onSearchChange={handleSearchCustomers}
+                      totalCount={customerTotalCount}
+                      disabled={submitting}
+                      loading={loadingCustomers}
+                      required
+                    />
+                  </div>
+                  <div className="col-md-3">
+                    <button
+                      type="button"
+                      className="secondary-action w-100"
+                      onClick={handleOpenCreateCustomer}
+                      disabled={submitting}
+                    >
+                      + New Customer
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <div className="col-12">
+                  <WalkinCustomerFields
+                    value={walkinCustomer}
+                    onChange={handleChangeWalkinCustomer}
+                    errors={walkinCustomerErrors}
+                    disabled={submitting}
+                  />
+                </div>
+              )}
             </div>
           </div>
 
@@ -218,6 +264,12 @@ export default function UnifiedSalesOrderCreatePage() {
           </div>
         </form>
       </section>
+
+      <CreateCustomerDialog
+        isOpen={isCreateCustomerOpen}
+        onClose={handleCloseCreateCustomer}
+        onCreated={handleCustomerCreated}
+      />
 
       <ProductFormDialog
         isOpen={isCreateProductOpen}
