@@ -1,38 +1,50 @@
 const db = require("../database/connection")
 
+const SO_SUMMARY_COLUMNS = `
+  s.SoID,
+  s.Date,
+  s.CreatedDateTime,
+  s.IsAdminApproved,
+  s.IsCompleted,
+  s.IsPaymentCompleted,
+  s.SalesRepID,
+  COALESCE(s.Category, 'tyre') AS Category,
+  COALESCE(c.Name, wc.CustomerName, swc.CustomerName) AS CustomerName,
+  c.CustomerCode,
+  CASE WHEN c.CustomerID IS NULL AND COALESCE(wc.ID, swc.ID) IS NOT NULL THEN 1 ELSE 0 END AS IsWalkinCustomer,
+  COALESCE(wc.CustomerPhone, swc.CustomerPhone) AS WalkinPhone,
+  CASE
+    WHEN COALESCE(s.Category, 'tyre') = 'unified' THEN
+      COALESCE((SELECT SUM(si.LineTotal) FROM SOItems si WHERE si.SOId = s.SoID), 0)
+    WHEN COALESCE(s.Category, 'tyre') = 'battery' THEN
+      COALESCE((SELECT SUM(sb.Price * sb.Qty * (1 - COALESCE(sb.Discount, 0) / 100.0)) FROM SoBatteries sb WHERE sb.SoID = s.SoID), 0)
+    ELSE
+      COALESCE((SELECT SUM(st.Price * st.Qty * (1 - COALESCE(st.Discount, 0) / 100.0)) FROM SoTyres st WHERE st.SoID = s.SoID), 0)
+  END AS TotalSale,
+  CASE
+    WHEN COALESCE(s.Category, 'tyre') = 'unified' THEN
+      COALESCE((SELECT SUM(si.UnitPrice * si.Quantity * (COALESCE(si.DiscountPercent, 0) / 100.0)) FROM SOItems si WHERE si.SOId = s.SoID), 0)
+    WHEN COALESCE(s.Category, 'tyre') = 'battery' THEN
+      COALESCE((SELECT SUM(sb.Price * sb.Qty * (COALESCE(sb.Discount, 0) / 100.0)) FROM SoBatteries sb WHERE sb.SoID = s.SoID), 0)
+    ELSE
+      COALESCE((SELECT SUM(st.Price * st.Qty * (COALESCE(st.Discount, 0) / 100.0)) FROM SoTyres st WHERE st.SoID = s.SoID), 0)
+  END AS TotalDiscount
+`
+
+const SO_CUSTOMER_JOINS = `
+  FROM SO s
+  LEFT JOIN SoCustomer sc ON sc.SoID = s.SoID
+  LEFT JOIN CustomerM c ON c.CustomerID = sc.CustomerID
+  LEFT JOIN SOWalkinLink swl ON swl.SoID = s.SoID
+  LEFT JOIN WalkinCustomer wc ON wc.ID = swl.WalkinCustomerID
+  LEFT JOIN SoWalkinCustomer swc ON swc.SoID = s.SoID
+`
+
 exports.getAllSOs = (category) => {
   const baseQuery = `
     SELECT
-      s.SoID,
-      s.Date,
-      s.CreatedDateTime,
-      s.IsAdminApproved,
-      s.IsCompleted,
-      s.IsPaymentCompleted,
-      s.SalesRepID,
-      COALESCE(s.Category, 'tyre') AS Category,
-      COALESCE(c.Name, swc.CustomerName) AS CustomerName,
-      c.CustomerCode,
-      CASE
-        WHEN COALESCE(s.Category, 'tyre') = 'unified' THEN
-          COALESCE((SELECT SUM(si.LineTotal) FROM SOItems si WHERE si.SOId = s.SoID), 0)
-        WHEN COALESCE(s.Category, 'tyre') = 'battery' THEN
-          COALESCE((SELECT SUM(sb.Price * sb.Qty * (1 - COALESCE(sb.Discount, 0) / 100.0)) FROM SoBatteries sb WHERE sb.SoID = s.SoID), 0)
-        ELSE
-          COALESCE((SELECT SUM(st.Price * st.Qty * (1 - COALESCE(st.Discount, 0) / 100.0)) FROM SoTyres st WHERE st.SoID = s.SoID), 0)
-      END AS TotalSale,
-      CASE
-        WHEN COALESCE(s.Category, 'tyre') = 'unified' THEN
-          COALESCE((SELECT SUM(si.UnitPrice * si.Quantity * (COALESCE(si.DiscountPercent, 0) / 100.0)) FROM SOItems si WHERE si.SOId = s.SoID), 0)
-        WHEN COALESCE(s.Category, 'tyre') = 'battery' THEN
-          COALESCE((SELECT SUM(sb.Price * sb.Qty * (COALESCE(sb.Discount, 0) / 100.0)) FROM SoBatteries sb WHERE sb.SoID = s.SoID), 0)
-        ELSE
-          COALESCE((SELECT SUM(st.Price * st.Qty * (COALESCE(st.Discount, 0) / 100.0)) FROM SoTyres st WHERE st.SoID = s.SoID), 0)
-      END AS TotalDiscount
-    FROM SO s
-    LEFT JOIN SoCustomer sc ON sc.SoID = s.SoID
-    LEFT JOIN CustomerM c ON c.CustomerID = sc.CustomerID
-    LEFT JOIN SoWalkinCustomer swc ON swc.SoID = s.SoID
+      ${SO_SUMMARY_COLUMNS}
+    ${SO_CUSTOMER_JOINS}
   `
   if (category && category !== "all") {
     return db
@@ -72,12 +84,7 @@ exports.getSOsPaged = ({
     ? SO_PAGED_SORT_COLUMNS[sortBy]
     : "s.SoID"
 
-  const joins = `
-    FROM SO s
-    LEFT JOIN SoCustomer sc ON sc.SoID = s.SoID
-    LEFT JOIN CustomerM c ON c.CustomerID = sc.CustomerID
-    LEFT JOIN SoWalkinCustomer swc ON swc.SoID = s.SoID
-  `
+  const joins = SO_CUSTOMER_JOINS
   const whereParts = []
   const filterParams = []
   if (safeCategory !== "all") {
@@ -96,32 +103,7 @@ exports.getSOsPaged = ({
 
   const rowsSql = `
     SELECT
-      s.SoID,
-      s.Date,
-      s.CreatedDateTime,
-      s.IsAdminApproved,
-      s.IsCompleted,
-      s.IsPaymentCompleted,
-      s.SalesRepID,
-      COALESCE(s.Category, 'tyre') AS Category,
-      COALESCE(c.Name, swc.CustomerName) AS CustomerName,
-      c.CustomerCode,
-      CASE
-        WHEN COALESCE(s.Category, 'tyre') = 'unified' THEN
-          COALESCE((SELECT SUM(si.LineTotal) FROM SOItems si WHERE si.SOId = s.SoID), 0)
-        WHEN COALESCE(s.Category, 'tyre') = 'battery' THEN
-          COALESCE((SELECT SUM(sb.Price * sb.Qty * (1 - COALESCE(sb.Discount, 0) / 100.0)) FROM SoBatteries sb WHERE sb.SoID = s.SoID), 0)
-        ELSE
-          COALESCE((SELECT SUM(st.Price * st.Qty * (1 - COALESCE(st.Discount, 0) / 100.0)) FROM SoTyres st WHERE st.SoID = s.SoID), 0)
-      END AS TotalSale,
-      CASE
-        WHEN COALESCE(s.Category, 'tyre') = 'unified' THEN
-          COALESCE((SELECT SUM(si.UnitPrice * si.Quantity * (COALESCE(si.DiscountPercent, 0) / 100.0)) FROM SOItems si WHERE si.SOId = s.SoID), 0)
-        WHEN COALESCE(s.Category, 'tyre') = 'battery' THEN
-          COALESCE((SELECT SUM(sb.Price * sb.Qty * (COALESCE(sb.Discount, 0) / 100.0)) FROM SoBatteries sb WHERE sb.SoID = s.SoID), 0)
-        ELSE
-          COALESCE((SELECT SUM(st.Price * st.Qty * (COALESCE(st.Discount, 0) / 100.0)) FROM SoTyres st WHERE st.SoID = s.SoID), 0)
-      END AS TotalDiscount
+      ${SO_SUMMARY_COLUMNS}
     ${joins}
     ${whereClause}
     GROUP BY s.SoID
@@ -159,36 +141,8 @@ exports.getSOById = (soId) => {
   return db
     .prepare(`
       SELECT
-        s.SoID,
-        s.Date,
-        s.CreatedDateTime,
-        s.IsAdminApproved,
-        s.IsCompleted,
-        s.IsPaymentCompleted,
-        s.SalesRepID,
-        COALESCE(s.Category, 'tyre') AS Category,
-        COALESCE(c.Name, swc.CustomerName) AS CustomerName,
-        c.CustomerCode,
-        CASE
-          WHEN COALESCE(s.Category, 'tyre') = 'unified' THEN
-            COALESCE((SELECT SUM(si.LineTotal) FROM SOItems si WHERE si.SOId = s.SoID), 0)
-          WHEN COALESCE(s.Category, 'tyre') = 'battery' THEN
-            COALESCE((SELECT SUM(sb.Price * sb.Qty * (1 - COALESCE(sb.Discount, 0) / 100.0)) FROM SoBatteries sb WHERE sb.SoID = s.SoID), 0)
-          ELSE
-            COALESCE((SELECT SUM(st.Price * st.Qty * (1 - COALESCE(st.Discount, 0) / 100.0)) FROM SoTyres st WHERE st.SoID = s.SoID), 0)
-        END AS TotalSale,
-        CASE
-          WHEN COALESCE(s.Category, 'tyre') = 'unified' THEN
-            COALESCE((SELECT SUM(si.UnitPrice * si.Quantity * (COALESCE(si.DiscountPercent, 0) / 100.0)) FROM SOItems si WHERE si.SOId = s.SoID), 0)
-          WHEN COALESCE(s.Category, 'tyre') = 'battery' THEN
-            COALESCE((SELECT SUM(sb.Price * sb.Qty * (COALESCE(sb.Discount, 0) / 100.0)) FROM SoBatteries sb WHERE sb.SoID = s.SoID), 0)
-          ELSE
-            COALESCE((SELECT SUM(st.Price * st.Qty * (COALESCE(st.Discount, 0) / 100.0)) FROM SoTyres st WHERE st.SoID = s.SoID), 0)
-        END AS TotalDiscount
-      FROM SO s
-      LEFT JOIN SoCustomer sc ON sc.SoID = s.SoID
-      LEFT JOIN CustomerM c ON c.CustomerID = sc.CustomerID
-      LEFT JOIN SoWalkinCustomer swc ON swc.SoID = s.SoID
+        ${SO_SUMMARY_COLUMNS}
+      ${SO_CUSTOMER_JOINS}
       WHERE s.SoID = ?
       GROUP BY s.SoID
     `)

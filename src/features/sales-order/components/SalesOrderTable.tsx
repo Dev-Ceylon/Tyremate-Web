@@ -121,7 +121,13 @@ export const SalesOrderTable = ({
                   <td>
                     <div className="flex-column">
                       <span className="font-medium">{so.CustomerName || "-"}</span>
-                      <span className="secondary-text text-xs">{so.CustomerCode}</span>
+                      {so.CustomerCode ? (
+                        <span className="secondary-text text-xs">{so.CustomerCode}</span>
+                      ) : so.IsWalkinCustomer ? (
+                        <span className="secondary-text text-xs">
+                          {so.WalkinPhone ? `Walk-in · ${so.WalkinPhone}` : "Walk-in"}
+                        </span>
+                      ) : null}
                     </div>
                   </td>
                   <td className="text-right font-bold">

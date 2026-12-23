@@ -149,6 +149,8 @@ export type SoDetailedRecord = SoRecord & {
   Customer?: SoCustomerSummary
   CustomerName?: string
   CustomerCode?: string
+  IsWalkinCustomer?: number | boolean
+  WalkinPhone?: string | null
   TotalSale?: number
   TotalDiscount?: number
   RemainingAmount?: number

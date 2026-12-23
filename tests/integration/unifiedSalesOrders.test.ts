@@ -197,6 +197,13 @@ describe.each([
     expect(fetched.Customer.CustomerName).toBe("Kasun Perera")
     expect(fetched.Customer.CustomerPhone).toBe("0771234567")
     expect(fetched.Customer.VehicleNumber).toBe("WP-CAB-1234")
+
+    const paged = await backend.invoke("so:getPaged", { page: 1, limit: 10 })
+    const row = paged.items.find((item: any) => item.SoID === walkinSo.SoID)
+    expect(row).toBeDefined()
+    expect(row.CustomerName).toBe("Kasun Perera")
+    expect(row.IsWalkinCustomer).toBe(1)
+    expect(row.WalkinPhone).toBe("0771234567")
   })
 
   it("supports explicit batch selection, FIFO violation detection, and immediate Take Now delivery", async () => {
