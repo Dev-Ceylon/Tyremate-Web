@@ -39,8 +39,8 @@ export default function UnifiedSalesOrderCreatePage() {
     <main className="app-shell">
       <section className="page-header panel">
         <div>
-          <p className="eyebrow">Sales · Unified Order</p>
-          <h1>Create Unified Sales Order</h1>
+          <p className="eyebrow">Sales · New Order</p>
+          <h1>Create Sales Order</h1>
           <p className="hero-text">
             Sell any mix of Tyres, Batteries, Lubricants, Alloys, or custom products in one Sales Order.
           </p>
@@ -212,7 +212,7 @@ export default function UnifiedSalesOrderCreatePage() {
                 Cancel
               </Link>
               <button type="submit" className="primary-action" disabled={submitting}>
-                {submitting ? "Creating..." : "Create Unified Sales Order"}
+                {submitting ? "Creating..." : "Create Sales Order"}
               </button>
             </div>
           </div>
