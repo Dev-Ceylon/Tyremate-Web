@@ -251,7 +251,7 @@ exports.getActualSalesForRep = ({ repId, startDate, endDate, category = "all" })
   if (hasCategoryFilter) {
     params.push(normalizedCategory, normalizedCategory)
   }
-  params.push(repId, repId, startDate, endDate)
+  params.push(repId, repId, repId, startDate, endDate)
   if (hasCategoryFilter) {
     params.push(normalizedCategory, normalizedCategory)
   }
@@ -289,9 +289,14 @@ exports.getActualSalesForRep = ({ repId, startDate, endDate, category = "all" })
     FROM SO s
     WHERE (
       s.SalesRepID = ?
-      OR (s.SalesRepID IS NULL AND EXISTS (
+      OR EXISTS (
         SELECT 1 FROM Inquiry i WHERE i.ConvertedSOID = s.SoID AND i.SalesRepID = ?
-      ))
+      )
+      OR EXISTS (
+        SELECT 1 FROM InquirySO iso
+        INNER JOIN Inquiry i2 ON i2.InquiryID = iso.InquiryID
+        WHERE iso.SOID = s.SoID AND i2.SalesRepID = ?
+      )
     )
     AND (s.IsAdminApproved = 1 OR LOWER(COALESCE(s.Category, 'tyre')) = 'unified')
     AND substr(COALESCE(s.Date, s.CreatedDateTime), 1, 10) BETWEEN ? AND ?

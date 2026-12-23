@@ -3,21 +3,19 @@ const db = require("../database/connection")
 const SO_DATE_EXPR = "substr(COALESCE(s.Date, s.CreatedDateTime), 1, 10)"
 const INQ_DATE_EXPR = "substr(i.Date, 1, 10)"
 
+const SO_IS_APPROVED_SQL = "(s.IsAdminApproved = 1 OR LOWER(COALESCE(s.Category, 'tyre')) = 'unified')"
+
 const SO_REP_ATTRIBUTION_SQL = `
   (
     s.SalesRepID = ?
-    OR (
-      s.SalesRepID IS NULL AND (
-        EXISTS (
-          SELECT 1 FROM Inquiry i_attr
-          WHERE i_attr.ConvertedSOID = s.SoID AND i_attr.SalesRepID = ?
-        )
-        OR EXISTS (
-          SELECT 1 FROM InquirySO iso_attr
-          INNER JOIN Inquiry i_attr2 ON i_attr2.InquiryID = iso_attr.InquiryID
-          WHERE iso_attr.SOID = s.SoID AND i_attr2.SalesRepID = ?
-        )
-      )
+    OR EXISTS (
+      SELECT 1 FROM Inquiry i_attr
+      WHERE i_attr.ConvertedSOID = s.SoID AND i_attr.SalesRepID = ?
+    )
+    OR EXISTS (
+      SELECT 1 FROM InquirySO iso_attr
+      INNER JOIN Inquiry i_attr2 ON i_attr2.InquiryID = iso_attr.InquiryID
+      WHERE iso_attr.SOID = s.SoID AND i_attr2.SalesRepID = ?
     )
   )
 `
@@ -193,23 +191,23 @@ exports.getRepSalesMetrics = ({ repId, fromDate, toDate, category = "all" }) => 
   const row = db
     .prepare(`
       SELECT
-        COALESCE(SUM(CASE WHEN s.IsAdminApproved = 1 THEN 1 ELSE 0 END), 0) AS approvedOrders,
-        COALESCE(SUM(CASE WHEN s.IsAdminApproved = 1 AND s.IsCompleted = 1 THEN 1 ELSE 0 END), 0) AS completedOrders,
-        COALESCE(SUM(CASE WHEN COALESCE(s.IsAdminApproved, 0) = 0 THEN 1 ELSE 0 END), 0) AS draftOrders,
-        COALESCE(SUM(CASE WHEN s.IsAdminApproved = 1 THEN (${SO_NET_REVENUE_SQL}) ELSE 0 END), 0) AS approvedRevenue,
-        COALESCE(SUM(CASE WHEN s.IsAdminApproved = 1 THEN (${SO_GROSS_REVENUE_SQL}) ELSE 0 END), 0) AS grossRevenue,
-        COALESCE(SUM(CASE WHEN s.IsAdminApproved = 1 THEN (${SO_DISCOUNT_SQL}) ELSE 0 END), 0) AS totalDiscount,
-        COALESCE(SUM(CASE WHEN s.IsAdminApproved = 1 THEN (${SO_UNITS_SQL}) ELSE 0 END), 0) AS unitsSold,
-        COALESCE(SUM(CASE WHEN s.IsAdminApproved = 1 AND LOWER(COALESCE(s.Category, 'tyre')) != 'battery' THEN (${SO_NET_REVENUE_SQL}) ELSE 0 END), 0) AS tyreRevenue,
-        COALESCE(SUM(CASE WHEN s.IsAdminApproved = 1 AND LOWER(COALESCE(s.Category, 'tyre')) = 'battery' THEN (${SO_NET_REVENUE_SQL}) ELSE 0 END), 0) AS batteryRevenue,
-        COALESCE(SUM(CASE WHEN s.IsAdminApproved = 1 AND LOWER(COALESCE(s.Category, 'tyre')) != 'battery' THEN (${SO_UNITS_SQL}) ELSE 0 END), 0) AS tyreUnits,
-        COALESCE(SUM(CASE WHEN s.IsAdminApproved = 1 AND LOWER(COALESCE(s.Category, 'tyre')) = 'battery' THEN (${SO_UNITS_SQL}) ELSE 0 END), 0) AS batteryUnits,
-        COALESCE(SUM(CASE WHEN s.IsAdminApproved = 1 THEN (${SO_SETTLED_SQL}) ELSE 0 END), 0) AS settledCollections,
-        COALESCE(SUM(CASE WHEN s.IsAdminApproved = 1 THEN (${SO_CASH_SQL}) ELSE 0 END), 0) AS cashCollected,
-        COALESCE(SUM(CASE WHEN s.IsAdminApproved = 1 THEN (${SO_BANK_SQL}) ELSE 0 END), 0) AS bankCollected,
-        COALESCE(SUM(CASE WHEN s.IsAdminApproved = 1 THEN (${SO_CHEQUE_COLLECTED_SQL}) ELSE 0 END), 0) AS chequeCollected,
-        COALESCE(SUM(CASE WHEN s.IsAdminApproved = 1 THEN (${SO_CHEQUE_PENDING_SQL}) ELSE 0 END), 0) AS pendingChequeAmount,
-        COALESCE(SUM(CASE WHEN s.IsAdminApproved = 1 THEN MAX(0, (${SO_NET_REVENUE_SQL}) - (${SO_SETTLED_SQL})) ELSE 0 END), 0) AS outstandingReceivables
+        COALESCE(SUM(CASE WHEN ${SO_IS_APPROVED_SQL} THEN 1 ELSE 0 END), 0) AS approvedOrders,
+        COALESCE(SUM(CASE WHEN ${SO_IS_APPROVED_SQL} AND s.IsCompleted = 1 THEN 1 ELSE 0 END), 0) AS completedOrders,
+        COALESCE(SUM(CASE WHEN NOT ${SO_IS_APPROVED_SQL} THEN 1 ELSE 0 END), 0) AS draftOrders,
+        COALESCE(SUM(CASE WHEN ${SO_IS_APPROVED_SQL} THEN (${SO_NET_REVENUE_SQL}) ELSE 0 END), 0) AS approvedRevenue,
+        COALESCE(SUM(CASE WHEN ${SO_IS_APPROVED_SQL} THEN (${SO_GROSS_REVENUE_SQL}) ELSE 0 END), 0) AS grossRevenue,
+        COALESCE(SUM(CASE WHEN ${SO_IS_APPROVED_SQL} THEN (${SO_DISCOUNT_SQL}) ELSE 0 END), 0) AS totalDiscount,
+        COALESCE(SUM(CASE WHEN ${SO_IS_APPROVED_SQL} THEN (${SO_UNITS_SQL}) ELSE 0 END), 0) AS unitsSold,
+        COALESCE(SUM(CASE WHEN ${SO_IS_APPROVED_SQL} AND LOWER(COALESCE(s.Category, 'tyre')) != 'battery' THEN (${SO_NET_REVENUE_SQL}) ELSE 0 END), 0) AS tyreRevenue,
+        COALESCE(SUM(CASE WHEN ${SO_IS_APPROVED_SQL} AND LOWER(COALESCE(s.Category, 'tyre')) = 'battery' THEN (${SO_NET_REVENUE_SQL}) ELSE 0 END), 0) AS batteryRevenue,
+        COALESCE(SUM(CASE WHEN ${SO_IS_APPROVED_SQL} AND LOWER(COALESCE(s.Category, 'tyre')) != 'battery' THEN (${SO_UNITS_SQL}) ELSE 0 END), 0) AS tyreUnits,
+        COALESCE(SUM(CASE WHEN ${SO_IS_APPROVED_SQL} AND LOWER(COALESCE(s.Category, 'tyre')) = 'battery' THEN (${SO_UNITS_SQL}) ELSE 0 END), 0) AS batteryUnits,
+        COALESCE(SUM(CASE WHEN ${SO_IS_APPROVED_SQL} THEN (${SO_SETTLED_SQL}) ELSE 0 END), 0) AS settledCollections,
+        COALESCE(SUM(CASE WHEN ${SO_IS_APPROVED_SQL} THEN (${SO_CASH_SQL}) ELSE 0 END), 0) AS cashCollected,
+        COALESCE(SUM(CASE WHEN ${SO_IS_APPROVED_SQL} THEN (${SO_BANK_SQL}) ELSE 0 END), 0) AS bankCollected,
+        COALESCE(SUM(CASE WHEN ${SO_IS_APPROVED_SQL} THEN (${SO_CHEQUE_COLLECTED_SQL}) ELSE 0 END), 0) AS chequeCollected,
+        COALESCE(SUM(CASE WHEN ${SO_IS_APPROVED_SQL} THEN (${SO_CHEQUE_PENDING_SQL}) ELSE 0 END), 0) AS pendingChequeAmount,
+        COALESCE(SUM(CASE WHEN ${SO_IS_APPROVED_SQL} THEN MAX(0, (${SO_NET_REVENUE_SQL}) - (${SO_SETTLED_SQL})) ELSE 0 END), 0) AS outstandingReceivables
       FROM SO s
       WHERE ${SO_REP_ATTRIBUTION_SQL}
         AND ${SO_DATE_EXPR} BETWEEN ? AND ?
@@ -372,7 +370,7 @@ exports.getRepTimeSeries = ({ repId, fromDate, toDate, interval = "day", categor
         COALESCE(SUM(${SO_UNITS_SQL}), 0) AS unitsSold
       FROM SO s
       WHERE ${SO_REP_ATTRIBUTION_SQL}
-        AND s.IsAdminApproved = 1
+        AND ${SO_IS_APPROVED_SQL}
         AND ${SO_DATE_EXPR} BETWEEN ? AND ?
         ${soCat.clause}
       GROUP BY periodKey
@@ -447,7 +445,7 @@ exports.getRepCalendarDays = ({ repId, fromDate, toDate, category = "all" }) => 
         COALESCE(SUM(${SO_UNITS_SQL}), 0) AS unitsSold
       FROM SO s
       WHERE ${SO_REP_ATTRIBUTION_SQL}
-        AND s.IsAdminApproved = 1
+        AND ${SO_IS_APPROVED_SQL}
         AND ${SO_DATE_EXPR} BETWEEN ? AND ?
         ${soCat.clause}
       GROUP BY date
@@ -637,7 +635,7 @@ exports.getRepTopCustomers = ({ repId, fromDate, toDate, category = "all", limit
       LEFT JOIN SOWalkinLink swl ON swl.SoID = s.SoID
       LEFT JOIN WalkinCustomer wc ON wc.ID = swl.WalkinCustomerID
       WHERE ${SO_REP_ATTRIBUTION_SQL}
-        AND s.IsAdminApproved = 1
+        AND ${SO_IS_APPROVED_SQL}
         AND ${SO_DATE_EXPR} BETWEEN ? AND ?
         ${cat.clause}
       GROUP BY

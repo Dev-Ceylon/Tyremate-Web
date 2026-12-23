@@ -361,10 +361,11 @@ const collectInquiryIds = (payload = {}) => {
   )]
 }
 
-const toSOPayload = (payload = {}, ctx = null) => {
+const resolveSalesRepIdForSO = (payload = {}, inquiryIds = [], ctx = null) => {
   let repId = payload.SalesRepID ? Number(payload.SalesRepID) : null
-  if (!repId && payload.InquiryID) {
-    const linkedInquiry = inquiryRepo.getInquiryById(Number(payload.InquiryID))
+  const primaryInquiryId = inquiryIds.length > 0 ? inquiryIds[0] : (payload.InquiryID ? Number(payload.InquiryID) : null)
+  if (!repId && primaryInquiryId) {
+    const linkedInquiry = inquiryRepo.getInquiryById(Number(primaryInquiryId))
     if (linkedInquiry && linkedInquiry.SalesRepID) {
       repId = Number(linkedInquiry.SalesRepID)
     }
@@ -375,6 +376,11 @@ const toSOPayload = (payload = {}, ctx = null) => {
       repId = Number(ctx.user.id)
     }
   }
+  return repId || null
+}
+
+const toSOPayload = (payload = {}, ctx = null) => {
+  const repId = resolveSalesRepIdForSO(payload, collectInquiryIds(payload), ctx)
   return {
     Date: normalizeDate(payload.Date, "Date"),
     Category: payload.Category || "tyre",
@@ -918,7 +924,7 @@ const createUnifiedSO = (payload, ctx) => {
       IsAdminApproved: payload.IsAdminApproved ? 1 : 0,
       IsCompleted: 0,
       IsPaymentCompleted: 0,
-      SalesRepID: payload.SalesRepID ? Number(payload.SalesRepID) : (ctx?.user?.id ? Number(ctx.user.id) : null),
+      SalesRepID: resolveSalesRepIdForSO(payload, inquiryIds, ctx),
     })
 
     if (customerId) {

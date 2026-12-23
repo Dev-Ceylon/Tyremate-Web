@@ -620,8 +620,10 @@ exports.createInquiry = (payload, ctx = {}) => {
     : detectInquiryDiscountViolations(sourceLines, isBattery);
 
   const createTransaction = db.transaction(() => {
+    const now = new Date();
+    const localDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
     const inquiryData = {
-      Date: new Date().toISOString().slice(0, 10),
+      Date: localDate,
       Category: category,
       CustomerID: customerId,
       Notes: payload.Notes || "",

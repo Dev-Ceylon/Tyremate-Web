@@ -932,16 +932,16 @@ describe("Sales Targets & Performance Calculation Engine", () => {
     expect(withUnifiedInq.monthly.ActualAmount).toBe(0)
     expect(withUnifiedInq.monthly.PredictedAmount).toBe(30000)
 
-    // 2. Admin converts the unified inquiry to a unified SO -> moves to ActualAmount without double counting
+    // 2. Admin converts the unified inquiry to a unified SO WITHOUT passing SalesRepID (matching UI flow)
     await backend.login("admin", "1234")
-    await backend.invoke("so:create", {
+    const convertedSo = await backend.invoke("so:create", {
       Date: today,
       Category: "unified",
       CustomerID: customer.CustomerID,
-      SalesRepID: rep.id,
       InquiryID: inq.InquiryID,
       items: [{ ProductId: prod.Id, Quantity: 2, UnitPrice: 15000, DiscountPercent: 0 }],
     })
+    expect(convertedSo.SalesRepID).toBe(rep.id)
 
     await backend.login("salesrep", "1234")
     const afterUnifiedSo = await backend.invoke("salesTarget:getMyActiveTargets", today)
