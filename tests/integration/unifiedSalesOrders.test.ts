@@ -198,4 +198,100 @@ describe.each([
     expect(fetched.Customer.CustomerPhone).toBe("0771234567")
     expect(fetched.Customer.VehicleNumber).toBe("WP-CAB-1234")
   })
+
+  it("supports explicit batch selection, FIFO violation detection, and immediate Take Now delivery", async () => {
+    resetBackendModules()
+    const backend = await bootBackend(await getTarget())
+    await backend.login()
+    await backend.invoke("admin:seedSampleData", { includeStock: false })
+
+    const locations = await backend.invoke("storageLocations:getAll")
+    const loc = locations[0]
+    const customersRes = await backend.invoke("customers:search", { searchTerm: "", limit: 5, offset: 0 })
+    const customer = customersRes.items[0]
+    const typesRes = await backend.invoke("productTypes:list", { activeOnly: true })
+    const types = Array.isArray(typesRes) ? typesRes : typesRes.items || []
+    const tyreType = types.find((t: any) => t.Code === "TYRE")
+    const tyreProducts = await backend.invoke("products:getPaged", {
+      productTypeId: tyreType.Id,
+      page: 1,
+      limit: 1,
+    })
+    const tyreProd = tyreProducts.items[0]
+
+    // Stock in two batches (older DOT 2425, newer DOT 3025)
+    const olderIn = await backend.invoke("productStorage:stockIn", {
+      productId: tyreProd.Id,
+      locationId: loc.Id,
+      quantity: 3,
+      dotOrSerial: "2425",
+      manufactureDate: "2025-06-01",
+    })
+    const newerIn = await backend.invoke("productStorage:stockIn", {
+      productId: tyreProd.Id,
+      locationId: loc.Id,
+      quantity: 4,
+      dotOrSerial: "3025",
+      manufactureDate: "2025-08-01",
+    })
+
+    const storageId = olderIn.storage.Id
+    const olderBatchId = olderIn.batch.Id
+    const newerBatchId = newerIn.batch.Id
+
+    // Create SO explicitly picking the NEWER batch while older batch is still available
+    const so = await backend.invoke("so:create", {
+      Date: "2026-12-23",
+      Category: "unified",
+      CustomerID: customer.CustomerID,
+      Payment: {
+        CashPayment: {
+          PaymentTypeCode: "csh",
+          AmountReceived: 30000,
+          BalanceToReturn: 0,
+        },
+      },
+      items: [
+        {
+          ProductId: tyreProd.Id,
+          Quantity: 2,
+          UnitPrice: 15000,
+          DiscountPercent: 0,
+          Allocations: [
+            {
+              ProductStorageId: storageId,
+              BatchId: newerBatchId,
+              AllocatedQty: 2,
+            },
+          ],
+        },
+      ],
+    })
+
+    expect(so.SoID).toBeGreaterThan(0)
+    const soItems = so.items || so.Items || []
+    expect(soItems).toHaveLength(1)
+
+    // Immediate Take Now delivery deducts the exact chosen newer batch
+    const delivery = await backend.invoke("so:recordDelivery", so.SoID, {
+      DeliveryDate: "2026-12-23",
+      Lines: [{ SOItemId: soItems[0].Id, Qty: 2 }],
+    })
+    expect(delivery.GatePass?.Issued).toBe(true)
+
+    const batchesAfterRes = await backend.invoke("productStorage:listBatches", storageId, {
+      activeOnly: true,
+      page: 1,
+      limit: 50,
+    })
+    const batchesAfter = Array.isArray(batchesAfterRes) ? batchesAfterRes : batchesAfterRes.items || []
+    const olderAfter = batchesAfter.find((b: any) => b.Id === olderBatchId)
+    const newerAfter = batchesAfter.find((b: any) => b.Id === newerBatchId)
+    expect(olderAfter.Quantity).toBe(3)
+    expect(newerAfter.Quantity).toBe(2)
+
+    // Verify FIFO violation was logged
+    const violations = await backend.invoke("violations:getAll", { SoID: so.SoID })
+    expect(violations.some((v: any) => v.ViolationTypeCode === "fsfo")).toBe(true)
+  })
 })

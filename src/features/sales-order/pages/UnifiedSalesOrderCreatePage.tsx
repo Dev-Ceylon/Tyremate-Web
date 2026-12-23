@@ -1,17 +1,23 @@
 "use client"
 import { useCallback } from "react"
 import { Link, Navigate } from "@/lib/router"
-import { UnifiedProductSearchSelect } from "../../../shared/components/UnifiedProductSearchSelect"
 import { ProductFormDialog } from "../../products/components/ProductFormDialog"
 import { CreateCustomerDialog } from "../../master-data/customers/components/CreateCustomerDialog"
+import { CustomerCreditBanner } from "../../master-data/customers/components/CustomerCreditBanner"
 import { WalkinCustomerFields } from "../../../shared/walkinCustomer/ui/WalkinCustomerFields"
+import { PaymentModalController } from "../../../shared/payment/ui/PaymentModalController"
+import { WorkflowProgressOverlay } from "../../../shared/ui/WorkflowProgressOverlay"
 import { CustomerSearchSelect } from "../components/CustomerSearchSelect"
+import { GatePassPaymentOverrideModal } from "../components/GatePassPaymentOverrideModal"
+import { UnifiedQuantitySelectModal } from "../components/UnifiedQuantitySelectModal"
+import { UnifiedSalesOrderLineRow } from "../components/UnifiedSalesOrderLineRow"
 import { useUnifiedSalesOrderCreatePage } from "../hooks/useUnifiedSalesOrderCreatePage"
 
 export default function UnifiedSalesOrderCreatePage() {
   const {
     canCreate,
     canManageProducts,
+    isFromInquiry,
     productTypes,
     customers,
     customerTotalCount,
@@ -20,13 +26,28 @@ export default function UnifiedSalesOrderCreatePage() {
     selectedCustomerId,
     walkinCustomer,
     walkinCustomerErrors,
+    creditEvaluation,
+    creditEvaluationLoading,
+    creditEvaluationError,
+    creditOverride,
+    setCreditOverride,
     isCreateCustomerOpen,
     orderDate,
     lines,
+    stockByProductId,
     netTotal,
+    takingAmount,
+    hasTakingNow,
     submitting,
+    workflowStatusText,
+    createdSoId,
     error,
     isCreateProductOpen,
+    managedStockLine,
+    isPaymentModalOpen,
+    paymentForm,
+    pendingGatePass,
+    isIssuingOverride,
     handleChangeCustomerMode,
     handleSelectCustomer,
     handleSearchCustomers,
@@ -38,10 +59,21 @@ export default function UnifiedSalesOrderCreatePage() {
     handleRemoveLine,
     handleSelectLineProduct,
     handleUpdateLine,
+    handleChangeLineQty,
+    handleChangeLineTakeNow,
+    handleOpenManageStock,
+    handleCloseManageStock,
+    handleConfirmManageStock,
     handleOpenCreateProduct,
     handleCloseCreateProduct,
     handleProductCreated,
-    handleSubmit,
+    handleFormSubmit,
+    handleOpenAdvancePayment,
+    handleClosePaymentModal,
+    handlePaymentModalConfirm,
+    handleSkipPayment,
+    finishWithGatePassWithheld,
+    handleIssueGatePassOverride,
   } = useUnifiedSalesOrderCreatePage()
 
   const handleSelectRegisteredMode = useCallback(() => {
@@ -76,7 +108,7 @@ export default function UnifiedSalesOrderCreatePage() {
       {error && <div className="alert-banner alert-danger">{error}</div>}
 
       <section className="panel panel-strong p-4">
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleFormSubmit}>
           <div className="so-unified-customer-section mb-4">
             <div className="po-top-bar mb-3">
               <div className="filter-tabs customer-mode-tabs">
@@ -103,162 +135,138 @@ export default function UnifiedSalesOrderCreatePage() {
               </div>
             </div>
 
-            <div className="row g-3 align-items-end">
-              {customerMode === "registered" ? (
-                <>
-                  <div className="col-md-9">
-                    <label className="form-label">Customer *</label>
-                    <CustomerSearchSelect
-                      customers={customers}
-                      value={selectedCustomerId}
-                      onChange={handleSelectCustomer}
-                      onSearchChange={handleSearchCustomers}
-                      totalCount={customerTotalCount}
-                      disabled={submitting}
-                      loading={loadingCustomers}
-                      required
-                    />
-                  </div>
-                  <div className="col-md-3">
-                    <button
-                      type="button"
-                      className="secondary-action w-100"
-                      onClick={handleOpenCreateCustomer}
-                      disabled={submitting}
-                    >
-                      + New Customer
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <div className="col-12">
-                  <WalkinCustomerFields
-                    value={walkinCustomer}
-                    onChange={handleChangeWalkinCustomer}
-                    errors={walkinCustomerErrors}
+            {customerMode === "registered" ? (
+              <div className="row g-3 align-items-end">
+                <div className="col-md-9">
+                  <label className="form-label">Customer *</label>
+                  <CustomerSearchSelect
+                    customers={customers}
+                    value={selectedCustomerId}
+                    onChange={handleSelectCustomer}
+                    onSearchChange={handleSearchCustomers}
+                    totalCount={customerTotalCount}
                     disabled={submitting}
+                    loading={loadingCustomers}
+                    required
                   />
                 </div>
-              )}
-            </div>
+                <div className="col-md-3">
+                  <button
+                    type="button"
+                    className="secondary-action w-100"
+                    onClick={handleOpenCreateCustomer}
+                    disabled={submitting}
+                  >
+                    + New Customer
+                  </button>
+                </div>
+                {selectedCustomerId !== "" && (
+                  <div className="col-12">
+                    <CustomerCreditBanner
+                      evaluation={creditEvaluation ?? null}
+                      loading={creditEvaluationLoading}
+                      error={creditEvaluationError}
+                      mode="sales-order"
+                      override={creditOverride}
+                      onChangeOverride={setCreditOverride}
+                      disabled={submitting}
+                    />
+                  </div>
+                )}
+              </div>
+            ) : (
+              <WalkinCustomerFields
+                value={walkinCustomer}
+                onChange={handleChangeWalkinCustomer}
+                errors={walkinCustomerErrors}
+                disabled={submitting}
+              />
+            )}
           </div>
 
-          <div className="d-flex justify-content-between align-items-center mb-3">
-            <h2 className="h5 mb-0">Order Items</h2>
-            <button type="button" className="secondary-action" onClick={handleAddLine}>
+          <div className="table-panel-header mb-3">
+            <h2>Order Items</h2>
+            <button type="button" className="secondary-action" onClick={handleAddLine} disabled={submitting}>
               + Add Product Line
             </button>
           </div>
 
-          <div className="d-flex flex-column gap-3 mb-4">
-            {lines.map((line, index) => (
-              <div key={line.id} className="border rounded p-3">
-                <div className="row g-2 align-items-end">
-                  <div className="col-md-2">
-                    <label className="form-label small">Type Filter</label>
-                    <select
-                      className="form-select form-select-sm"
-                      value={line.productTypeFilterId ?? ""}
-                      onChange={(e) =>
-                        handleUpdateLine(line.id, {
-                          productTypeFilterId: e.target.value === "" ? null : Number(e.target.value),
-                        })
-                      }
-                    >
-                      <option value="">All Types</option>
-                      {productTypes.map((pt) => (
-                        <option key={pt.Id} value={pt.Id}>
-                          {pt.Name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="col-md-4">
-                    <label className="form-label small">Product #{index + 1} *</label>
-                    <div className="d-flex gap-1">
-                      <div className="flex-grow-1">
-                        <UnifiedProductSearchSelect
-                          value={line.product}
-                          productTypeId={line.productTypeFilterId}
-                          onSelect={(prod) => handleSelectLineProduct(line.id, prod)}
-                        />
-                      </div>
-                      {canManageProducts && (
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-outline-secondary"
-                          onClick={() => handleOpenCreateProduct(line.id)}
-                          title="Create New Product"
-                        >
-                          +
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="col-md-1">
-                    <label className="form-label small">Qty</label>
-                    <input
-                      type="number"
-                      min="1"
-                      className="form-control form-control-sm"
-                      value={line.quantity}
-                      onChange={(e) => handleUpdateLine(line.id, { quantity: Number(e.target.value || 1) })}
-                    />
-                  </div>
-
-                  <div className="col-md-2">
-                    <label className="form-label small">Unit Price</label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      className="form-control form-control-sm"
-                      value={line.unitPrice}
-                      onChange={(e) => handleUpdateLine(line.id, { unitPrice: Number(e.target.value || 0) })}
-                    />
-                  </div>
-
-                  <div className="col-md-2">
-                    <label className="form-label small">Discount %</label>
-                    <input
-                      type="number"
-                      min="0"
-                      max="100"
-                      step="0.01"
-                      className="form-control form-control-sm"
-                      value={line.discountPercent}
-                      onChange={(e) => handleUpdateLine(line.id, { discountPercent: Number(e.target.value || 0) })}
-                    />
-                  </div>
-
-                  <div className="col-md-1 text-end">
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-outline-danger"
-                      onClick={() => handleRemoveLine(line.id)}
-                      disabled={lines.length <= 1}
-                    >
-                      ×
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ))}
+          <div className="table-scroll table-scroll-wide so-order-lines-scroll">
+            <table className="product-table so-form-table so-order-lines-table">
+              <thead>
+                <tr>
+                  <th>Product</th>
+                  <th>Unit Price</th>
+                  <th>Discount (%)</th>
+                  <th>Qty &amp; Stock</th>
+                  {!isFromInquiry && <th>Take Now</th>}
+                  <th className="text-right">Need To Order</th>
+                  <th className="text-right">Line Total</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {lines.map((line, index) => (
+                  <UnifiedSalesOrderLineRow
+                    key={line.id}
+                    line={line}
+                    index={index}
+                    productTypes={productTypes}
+                    availableStock={line.product ? (stockByProductId[line.product.Id] ?? 0) : 0}
+                    canManageProducts={canManageProducts}
+                    canRemove={lines.length > 1}
+                    isFromInquiry={isFromInquiry}
+                    submitting={submitting}
+                    onSelectProduct={handleSelectLineProduct}
+                    onUpdate={handleUpdateLine}
+                    onChangeQty={handleChangeLineQty}
+                    onChangeTakeNow={handleChangeLineTakeNow}
+                    onManageStock={handleOpenManageStock}
+                    onOpenCreateProduct={handleOpenCreateProduct}
+                    onRemove={handleRemoveLine}
+                  />
+                ))}
+              </tbody>
+            </table>
           </div>
 
-          <div className="d-flex justify-content-between align-items-center pt-3 border-top">
-            <div>
-              <span className="text-muted me-2">Net Order Total:</span>
-              <strong>Rs. {netTotal.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+          <div className="so-unified-footer">
+            <div className="so-unified-totals">
+              <div>
+                <span className="secondary-text">Net Order Total: </span>
+                <strong>
+                  Rs {netTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </strong>
+              </div>
+              {hasTakingNow && (
+                <div>
+                  <span className="secondary-text">Taking Now: </span>
+                  <strong>
+                    Rs {takingAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </strong>
+                </div>
+              )}
             </div>
-            <div className="d-flex gap-2">
+            <div className="header-actions">
               <Link className="secondary-action" to="/sales-orders">
                 Cancel
               </Link>
+              {!hasTakingNow && (
+                <button
+                  type="button"
+                  className="secondary-action"
+                  onClick={handleOpenAdvancePayment}
+                  disabled={submitting}
+                >
+                  Create with Advance Payment
+                </button>
+              )}
               <button type="submit" className="primary-action" disabled={submitting}>
-                {submitting ? "Creating..." : "Create Sales Order"}
+                {submitting
+                  ? "Creating..."
+                  : hasTakingNow
+                    ? "Proceed to Payment & Deliver"
+                    : "Create Sales Order"}
               </button>
             </div>
           </div>
@@ -277,6 +285,43 @@ export default function UnifiedSalesOrderCreatePage() {
         initialItem={null}
         onClose={handleCloseCreateProduct}
         onSaved={handleProductCreated}
+      />
+
+      <UnifiedQuantitySelectModal
+        isOpen={managedStockLine !== null && managedStockLine.product !== null}
+        product={managedStockLine?.product ?? null}
+        initialQty={managedStockLine?.quantity ?? 1}
+        initialAllocations={managedStockLine?.allocations ?? []}
+        onClose={handleCloseManageStock}
+        onConfirm={handleConfirmManageStock}
+      />
+
+      <PaymentModalController
+        isOpen={isPaymentModalOpen}
+        onClose={handleClosePaymentModal}
+        onConfirm={handlePaymentModalConfirm}
+        confirmLabel={hasTakingNow ? "Pay & Deliver Now" : "Confirm Advance Payment & Create SO"}
+        onSkip={handleSkipPayment}
+        skipLabel={hasTakingNow ? "Skip Payment & Deliver" : "Create SO (No Advance)"}
+        submitting={submitting}
+        statusText={submitting ? workflowStatusText : null}
+        form={paymentForm}
+      />
+
+      <GatePassPaymentOverrideModal
+        isOpen={pendingGatePass !== null}
+        shortfall={pendingGatePass?.eligibility.Shortfall ?? 0}
+        settledAmount={pendingGatePass?.eligibility.SettledAmount ?? 0}
+        requiredCoverage={pendingGatePass?.eligibility.RequiredCoverage ?? 0}
+        submitting={isIssuingOverride}
+        onIssueAnyway={handleIssueGatePassOverride}
+        onKeepWithheld={finishWithGatePassWithheld}
+      />
+
+      <WorkflowProgressOverlay
+        open={submitting && !isPaymentModalOpen && pendingGatePass === null}
+        title={workflowStatusText || "Processing..."}
+        createdSoId={createdSoId}
       />
     </main>
   )

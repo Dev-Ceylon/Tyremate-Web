@@ -853,8 +853,27 @@ const createUnifiedSO = (payload, ctx) => {
 
     const summary = stockMap.get(productId)
     const availableTotal = Number(summary?.AvailableQuantity || 0)
+    const hasExplicitAllocations = Array.isArray(raw.Allocations)
+    const explicitAllocations = hasExplicitAllocations
+      ? raw.Allocations
+          .filter((a) => a && Number(a.ProductStorageId ?? a.StorageManagerID ?? 0) > 0 && Number(a.AllocatedQty ?? a.Qty ?? 0) > 0)
+          .map((a) => ({
+            ProductStorageId: normalizePositiveId(a.ProductStorageId ?? a.StorageManagerID, `Line ${index + 1} ProductStorageId`),
+            BatchId: a.BatchId ?? a.StorageManagerBatchID ? normalizePositiveId(a.BatchId ?? a.StorageManagerBatchID, `Line ${index + 1} BatchId`) : null,
+            AllocatedQty: normalizeInteger(a.AllocatedQty ?? a.Qty, `Line ${index + 1} AllocatedQty`),
+          }))
+      : null
+
+    const explicitTotal = explicitAllocations
+      ? explicitAllocations.reduce((sum, a) => sum + a.AllocatedQty, 0)
+      : 0
+    if (explicitAllocations && explicitTotal > quantity) {
+      throw new Error(`Line ${index + 1}: Allocated stock (${explicitTotal}) cannot exceed quantity (${quantity})`)
+    }
+
+    const stockQtyForSource = explicitAllocations ? explicitTotal : Math.min(availableTotal, quantity)
     const fulfillmentSource =
-      availableTotal >= quantity ? "STOCK" : availableTotal > 0 ? "MIXED" : "PO"
+      stockQtyForSource >= quantity ? "STOCK" : stockQtyForSource > 0 ? "MIXED" : "PO"
 
     return {
       ProductId: product.Id,
@@ -868,8 +887,29 @@ const createUnifiedSO = (payload, ctx) => {
       MaxDiscountPercent: Number(product.MaxDiscountPercent || 0),
       ProductLabel: `${product.Code} - ${product.Name}`,
       StockLocations: summary?.Locations || [],
+      ExplicitAllocations: explicitAllocations,
     }
   })
+
+  const upfrontPayment =
+    payload?.UpfrontPaymentAmount !== undefined && payload?.UpfrontPaymentAmount !== null
+      ? Math.max(0, roundMoney(payload.UpfrontPaymentAmount))
+      : customerCreditControlService.computeSettledUpfrontFromPayment(normalizedPayment)
+
+  const approvedInquiryDeviations = buildApprovedInquiryDeviations(inquiryIds)
+
+  const creditCheck = customerId
+    ? customerCreditControlService.enforceOrderCredit({
+        customerId,
+        orderTotal: netTotal,
+        upfrontPayment,
+        creditOverride: payload?.CreditOverride ?? null,
+        approvedInquiryViolationCodes: approvedInquiryDeviations.approvedViolationCodes,
+        ctx,
+      })
+    : { overrideApproved: false, evaluation: null, overrideReason: null }
+
+  const productStorageBatchRepo = require("../repositories/productStorageBatchRepository")
 
   const runTx = db.transaction(() => {
     const created = soRepo.createSO({
@@ -888,6 +928,17 @@ const createUnifiedSO = (payload, ctx) => {
       soWalkinLinkRepo.linkSoToWalkinCustomer(created.SoID, wc.ID)
     }
 
+    if (creditCheck.overrideApproved && customerId) {
+      customerCreditControlService.recordCreditOverrideViolations({
+        soId: created.SoID,
+        customerId,
+        evaluation: creditCheck.evaluation,
+        overrideReason: creditCheck.overrideReason,
+        suppressedViolationCodes: approvedInquiryDeviations.approvedViolationCodes,
+        ctx,
+      })
+    }
+
     const insertedIds = soItemsRepo.insertItems(created.SoID, resolvedLines)
     const policyRepo = require("../repositories/soPolicyViolationRepository")
     const { POLICY_VIOLATION_CODES } = require("../constants/policyViolationConstants")
@@ -895,25 +946,91 @@ const createUnifiedSO = (payload, ctx) => {
     resolvedLines.forEach((line, idx) => {
       const soItemId = insertedIds[idx]
 
-      // Reserve available stock across locations inside same transaction
-      let remainingToAllocate = line.Quantity
-      for (const locStock of line.StockLocations) {
-        if (remainingToAllocate <= 0) break
-        const avail = Number(locStock.AvailableQuantity || 0)
-        if (avail <= 0) continue
-        const take = Math.min(remainingToAllocate, avail)
-        productStorageService.reserveStock({
-          productId: line.ProductId,
-          locationId: locStock.LocationId,
-          quantity: take,
-        })
-        soItemAllocationRepo.createAllocation({
-          SOItemId: soItemId,
-          ProductStorageId: locStock.Id,
-          BatchId: null,
-          AllocatedQty: take,
-        })
-        remainingToAllocate -= take
+      if (line.ExplicitAllocations !== null) {
+        const locByStorageId = new Map(line.StockLocations.map((l) => [Number(l.Id), l]))
+        const batchesCache = new Map()
+        const selectedByBatchId = new Map()
+
+        for (const alloc of line.ExplicitAllocations) {
+          if (alloc.BatchId) {
+            selectedByBatchId.set(alloc.BatchId, (selectedByBatchId.get(alloc.BatchId) || 0) + alloc.AllocatedQty)
+          }
+        }
+
+        let fifoViolationRecorded = false
+
+        for (const alloc of line.ExplicitAllocations) {
+          const locStock = locByStorageId.get(alloc.ProductStorageId)
+          if (!locStock) {
+            throw new Error(`Storage record #${alloc.ProductStorageId} not found for ${line.ProductLabel}`)
+          }
+          productStorageService.reserveStock({
+            productId: line.ProductId,
+            locationId: locStock.LocationId,
+            quantity: alloc.AllocatedQty,
+          })
+          soItemAllocationRepo.createAllocation({
+            SOItemId: soItemId,
+            ProductStorageId: locStock.Id,
+            BatchId: alloc.BatchId,
+            AllocatedQty: alloc.AllocatedQty,
+          })
+
+          if (alloc.BatchId && !fifoViolationRecorded) {
+            let activeBatches = batchesCache.get(alloc.ProductStorageId)
+            if (!activeBatches) {
+              const batchesRes = productStorageBatchRepo.listByStorageId(alloc.ProductStorageId, {
+                activeOnly: true,
+                page: 1,
+                limit: 200,
+              })
+              activeBatches = Array.isArray(batchesRes) ? batchesRes : (batchesRes?.items || [])
+              batchesCache.set(alloc.ProductStorageId, activeBatches)
+            }
+            const chosenIdx = activeBatches.findIndex((b) => Number(b.Id) === alloc.BatchId)
+            if (chosenIdx > 0) {
+              const skippedOlder = activeBatches
+                .slice(0, chosenIdx)
+                .find((older) => Number(older.Quantity || 0) > (selectedByBatchId.get(Number(older.Id)) || 0))
+              if (skippedOlder) {
+                fifoViolationRecorded = true
+                const chosenBatch = activeBatches[chosenIdx]
+                policyRepo.insertSOPolicyViolation({
+                  SoID: created.SoID,
+                  ProductId: line.ProductId,
+                  CustomerID: customerId,
+                  ViolationTypeCode: POLICY_VIOLATION_CODES.SKIPPED_OLD_STOCK,
+                  Qty: alloc.AllocatedQty,
+                  Price: line.UnitPrice,
+                  Details: `Selected batch "${chosenBatch.DotOrSerial || chosenBatch.BatchCode || chosenBatch.Id}" while older batch "${skippedOlder.DotOrSerial || skippedOlder.BatchCode || skippedOlder.Id}" is still available for ${line.ProductLabel}`,
+                  IsApproved: 0,
+                  ResponsibleUser: ctx?.user?.displayName || ctx?.user?.username || ctx?.changedBy || null,
+                })
+              }
+            }
+          }
+        }
+      } else {
+        // Reserve available stock across locations inside same transaction (auto FIFO)
+        let remainingToAllocate = line.Quantity
+        for (const locStock of line.StockLocations) {
+          if (remainingToAllocate <= 0) break
+          const avail = Number(locStock.AvailableQuantity || 0)
+          if (avail <= 0) continue
+          const take = Math.min(remainingToAllocate, avail)
+          productStorageService.reserveStock({
+            productId: line.ProductId,
+            locationId: locStock.LocationId,
+            quantity: take,
+          })
+          soItemAllocationRepo.createAllocation({
+            SOItemId: soItemId,
+            ProductStorageId: locStock.Id,
+            BatchId: null,
+            AllocatedQty: take,
+          })
+          remainingToAllocate -= take
+        }
       }
 
       if (line.DiscountPercent > line.MaxDiscountPercent) {

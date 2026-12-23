@@ -17,22 +17,61 @@ export function useUnifiedProductSearchSelect({
   const [results, setResults] = useState<ProductRecord[]>([])
   const [isOpen, setIsOpen] = useState(false)
   const [loading, setLoading] = useState(false)
+  const [dropdownCoords, setDropdownCoords] = useState<{
+    top: number
+    left: number
+    width: number
+  } | null>(null)
   const requestSeqRef = useRef(0)
   const containerRef = useRef<HTMLDivElement | null>(null)
+  const dropdownRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     setQuery(value ? `${value.Code} — ${value.Name}` : "")
   }, [value])
 
   useEffect(() => {
-    if (!isOpen) return
+    if (!isOpen) {
+      setDropdownCoords(null)
+      return
+    }
+
+    const updatePosition = () => {
+      const el = containerRef.current
+      if (!el) return
+      const rect = el.getBoundingClientRect()
+      const minWidth = Math.max(rect.width, 320)
+      const maxWidth = Math.max(240, window.innerWidth - 24)
+      const width = Math.min(minWidth, maxWidth)
+      const left = Math.min(rect.left, Math.max(12, window.innerWidth - width - 12))
+      setDropdownCoords({
+        top: rect.bottom + 4,
+        left,
+        width,
+      })
+    }
+
+    updatePosition()
+
     const handlePointerDown = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+      const target = event.target as Node
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(target) &&
+        (!dropdownRef.current || !dropdownRef.current.contains(target))
+      ) {
         setIsOpen(false)
       }
     }
+
     document.addEventListener("mousedown", handlePointerDown)
-    return () => document.removeEventListener("mousedown", handlePointerDown)
+    window.addEventListener("scroll", updatePosition, true)
+    window.addEventListener("resize", updatePosition)
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown)
+      window.removeEventListener("scroll", updatePosition, true)
+      window.removeEventListener("resize", updatePosition)
+    }
   }, [isOpen])
 
   const runSearch = useCallback(
@@ -107,6 +146,8 @@ export function useUnifiedProductSearchSelect({
 
   return {
     containerRef,
+    dropdownRef,
+    dropdownCoords,
     query,
     results,
     isOpen,

@@ -1379,3 +1379,123 @@ td > .flex-column { display: flex; flex-direction: column; gap: 2px; }
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Unified Sales Order Line Row & Batch Selection Modal */
+.tm-product-search-portal {
+  position: fixed;
+  z-index: 1400;
+  margin-top: 0;
+}
+
+.so-unified-product-picker {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 240px;
+}
+
+.so-unified-type-select {
+  width: 96px;
+  flex-shrink: 0;
+}
+
+.so-unified-search-wrap {
+  flex: 1 1 auto;
+  min-width: 150px;
+}
+
+.so-unified-new-prod-btn {
+  min-width: 34px;
+  padding: 0.35rem 0.6rem;
+  flex-shrink: 0;
+}
+
+.so-unified-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-top: 1rem;
+  margin-top: 1rem;
+  border-top: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.25));
+}
+
+.so-unified-totals {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.25rem;
+}
+
+.so-batch-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.so-batch-modal-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.so-batch-qty-field {
+  margin: 0;
+}
+
+.so-batch-toolbar-actions {
+  display: inline-flex;
+  gap: 0.5rem;
+}
+
+.so-batch-location-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.so-batch-location-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.26);
+  background: rgba(248, 250, 252, 0.72);
+}
+
+.so-batch-location-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.so-batch-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.so-batch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: 8px;
+  background: #ffffff;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+}
+
+.so-batch-row-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}

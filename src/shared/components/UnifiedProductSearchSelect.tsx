@@ -1,5 +1,6 @@
 "use client"
 import { useCallback } from "react"
+import { createPortal } from "react-dom"
 import type { ProductRecord } from "../../features/products/models/productTypes"
 import { useUnifiedProductSearchSelect } from "../hooks/useUnifiedProductSearchSelect"
 
@@ -20,6 +21,8 @@ export function UnifiedProductSearchSelect({
 }: UnifiedProductSearchSelectProps) {
   const {
     containerRef,
+    dropdownRef,
+    dropdownCoords,
     query,
     results,
     isOpen,
@@ -61,44 +64,58 @@ export function UnifiedProductSearchSelect({
         )}
       </div>
 
-      {isOpen && !disabled && (
-        <div className="tm-product-search-listbox tm-product-search-dropdown" role="listbox">
-          {loading ? (
-            <div className="tm-product-search-empty">Searching products...</div>
-          ) : results.length === 0 ? (
-            <div className="tm-product-search-empty">No matching products found.</div>
-          ) : (
-            results.map((item) => {
-              const brandModel = [item.Brand, item.Model].filter(Boolean).join(" · ")
-              const metaParts = [
-                item.ProductTypeName || item.ProductTypeCode,
-                item.Unit,
-                `Price: Rs ${Number(item.UnitPrice || 0).toFixed(2)}`,
-                `Cost: Rs ${Number(item.CostPrice || 0).toFixed(2)}`,
-              ].filter(Boolean)
+      {isOpen &&
+        !disabled &&
+        dropdownCoords &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            ref={dropdownRef}
+            className="tm-product-search-listbox tm-product-search-dropdown tm-product-search-portal"
+            role="listbox"
+            style={{
+              top: dropdownCoords.top,
+              left: dropdownCoords.left,
+              width: dropdownCoords.width,
+            }}
+          >
+            {loading ? (
+              <div className="tm-product-search-empty">Searching products...</div>
+            ) : results.length === 0 ? (
+              <div className="tm-product-search-empty">No matching products found.</div>
+            ) : (
+              results.map((item) => {
+                const brandModel = [item.Brand, item.Model].filter(Boolean).join(" · ")
+                const metaParts = [
+                  item.ProductTypeName || item.ProductTypeCode,
+                  item.Unit,
+                  `Price: Rs ${Number(item.UnitPrice || 0).toFixed(2)}`,
+                  `Cost: Rs ${Number(item.CostPrice || 0).toFixed(2)}`,
+                ].filter(Boolean)
 
-              return (
-                <button
-                  key={item.Id}
-                  type="button"
-                  role="option"
-                  aria-selected={value?.Id === item.Id}
-                  className={`tm-product-search-option ${value?.Id === item.Id ? "is-selected" : ""}`}
-                  onClick={() => handleOptionClick(item)}
-                >
-                  <span className="tm-product-search-option-main">
-                    <strong>{item.Code}</strong> — {item.Name}
-                    {brandModel ? ` (${brandModel})` : ""}
-                  </span>
-                  <span className="tm-product-search-option-meta">
-                    {metaParts.join(" · ")}
-                  </span>
-                </button>
-              )
-            })
-          )}
-        </div>
-      )}
+                return (
+                  <button
+                    key={item.Id}
+                    type="button"
+                    role="option"
+                    aria-selected={value?.Id === item.Id}
+                    className={`tm-product-search-option ${value?.Id === item.Id ? "is-selected" : ""}`}
+                    onClick={() => handleOptionClick(item)}
+                  >
+                    <span className="tm-product-search-option-main">
+                      <strong>{item.Code}</strong> — {item.Name}
+                      {brandModel ? ` (${brandModel})` : ""}
+                    </span>
+                    <span className="tm-product-search-option-meta">
+                      {metaParts.join(" · ")}
+                    </span>
+                  </button>
+                )
+              })
+            )}
+          </div>,
+          document.body,
+        )}
     </div>
   )
 }
