@@ -101,6 +101,15 @@ import type {
 import type { LinkedPoRecord, LinkedInquiryRecord } from "../features/inquiry/models/inquiryPo"
 import type { LinkedSoRecord, SoLinkedInquiryRecord } from "../features/inquiry/models/inquirySo"
 import type {
+  PreSalePagedParams,
+  PreSalePagedResult,
+  PreSalePayload,
+  PreSaleRecord,
+  PreSaleReminderPayload,
+  PreSaleReminderRecord,
+  SoLinkedPreSaleRecord,
+} from "../features/pre-sale/models/preSale"
+import type {
   ReminderPayload,
   ReminderRecord,
   PendingReminderRecord,
@@ -435,6 +444,62 @@ declare global {
         link: (inquiryId: number, soId: number) => Promise<LinkedSoRecord[]>
         unlink: (inquiryId: number, soId: number) => Promise<LinkedSoRecord[]>
         getConversionLines: (inquiryId: number) => Promise<any[]>
+      }
+
+      preSales: {
+        getPreSales: () => Promise<PreSaleRecord[]>
+        getPreSalesPaged: (params?: PreSalePagedParams) => Promise<PreSalePagedResult>
+        getPreSaleById: (preSaleId: number) => Promise<PreSaleRecord>
+        createPreSale: (data: PreSalePayload) => Promise<PreSaleRecord>
+        updatePreSale: (preSaleId: number, data: PreSalePayload) => Promise<PreSaleRecord>
+        deletePreSale: (preSaleId: number) => Promise<{ success: true }>
+        updatePreSaleStatus: (preSaleId: number, status: number) => Promise<PreSaleRecord>
+        completeDelivery: (preSaleId: number, deliveryId: number) => Promise<{ delivery: unknown; preSale: PreSaleRecord; autoCompleted?: boolean }>
+        makePayment: (
+          preSaleId: number,
+          payment: SalesOrderPaymentPayload & { SoID?: number },
+        ) => Promise<{
+          success: boolean
+          preSaleId: number
+          soId: number | null
+          isPaymentCompleted: number
+          preSale: PreSaleRecord
+        }>
+        makeDeliveryPayment: (
+          preSaleId: number,
+          deliveryId: number,
+          payment: SalesOrderPaymentPayload,
+        ) => Promise<{
+          success: boolean
+          preSaleId: number
+          soId: number
+          deliveryId: number
+          invoice: unknown
+          isPaymentCompleted: number
+          preSale: PreSaleRecord
+        }>
+        completeChequePayment: (
+          preSaleId: number,
+          paymentId: number,
+        ) => Promise<{
+          success: boolean
+          preSaleId: number
+          soId: number | null
+          isPaymentCompleted: number
+          preSale: PreSaleRecord
+        }>
+        addReminder: (preSaleId: number, data: PreSaleReminderPayload) => Promise<PreSaleReminderRecord>
+        updateReminder: (reminderId: number, data: PreSaleReminderPayload) => Promise<PreSaleReminderRecord>
+        markReminderDone: (reminderId: number, isDone: boolean) => Promise<PreSaleReminderRecord>
+        deleteReminder: (reminderId: number) => Promise<{ success: true }>
+      }
+
+      preSaleSo: {
+        getByPreSaleId: (preSaleId: number) => Promise<LinkedSoRecord[]>
+        getBySoId: (soId: number) => Promise<SoLinkedPreSaleRecord[]>
+        link: (preSaleId: number, soId: number) => Promise<LinkedSoRecord[]>
+        unlink: (preSaleId: number, soId: number) => Promise<LinkedSoRecord[]>
+        getConversionLines: (preSaleId: number) => Promise<any[]>
       }
 
       //reminders
@@ -1155,6 +1220,7 @@ declare global {
       violations: {
         getBySoId: (soId: number) => Promise<any[]>
         getByInquiryId: (inquiryId: number) => Promise<any[]>
+        getByPreSaleId: (preSaleId: number) => Promise<any[]>
         getByTyreId: (soTyreId: number) => Promise<any[]>
         getAll: (filters?: any) => Promise<any[]>
         getPending: () => Promise<any[]>

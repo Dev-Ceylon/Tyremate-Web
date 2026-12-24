@@ -13,6 +13,10 @@ export const violationClient = {
     return window.api.violations.getByInquiryId(inquiryId);
   },
 
+  getByPreSaleId(preSaleId: number): Promise<any[]> {
+    return window.api.violations.getByPreSaleId(preSaleId);
+  },
+
   getByTyreId(soTyreId: number): Promise<any[]> {
     return window.api.violations.getByTyreId(soTyreId);
   },

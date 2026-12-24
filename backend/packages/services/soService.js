@@ -41,11 +41,14 @@ const soTyreReturnService = require("./soTyreReturnService")
 const soBatteryReturnRepo = require("../repositories/soBatteryReturnRepository")
 const salesReturnService = require("./salesReturnService")
 const inquirySoService = require("./inquirySoService")
+const preSaleSoService = require("./preSaleSoService")
 const soTyreReturnRepo = require("../repositories/soTyreReturnRepository")
 const salesReturnRepo = require("../repositories/salesReturnRepository")
 const soReminderRepo = require("../repositories/soReminderRepository")
 const inquiryRepo = require("../repositories/inquiryRepository")
 const inquirySoRepo = require("../repositories/inquirySoRepository")
+const preSaleRepo = require("../repositories/preSaleRepository")
+const preSaleSoRepo = require("../repositories/preSaleSoRepository")
 const inquiryPaymentRepo = require("../repositories/inquiryPaymentRepository")
 const { PAYMENT_TYPE_CODES, PAYMENT_TYPE_NAMES } = require("../constants/paymentTypeConstants")
 const { STATUS_CODES, getStatusId, getStatusIdByCode } = require("../constants/statusConstants")
@@ -95,8 +98,12 @@ const isSoLinkedToInquiry = (soId) => {
   if ((inquirySoRepo.getLinkedInquiriesBySoId(soId) || []).length > 0) {
     return true
   }
+  if ((preSaleSoRepo.getLinkedPreSalesBySoId(soId) || []).length > 0) {
+    return true
+  }
   return Boolean(
-    db.prepare("SELECT 1 FROM Inquiry WHERE ConvertedSOID = ? LIMIT 1").get(soId)
+    db.prepare("SELECT 1 FROM Inquiry WHERE ConvertedSOID = ? LIMIT 1").get(soId) ||
+    db.prepare("SELECT 1 FROM PreSale WHERE ConvertedSOID = ? LIMIT 1").get(soId)
   )
 }
 
@@ -361,13 +368,33 @@ const collectInquiryIds = (payload = {}) => {
   )]
 }
 
-const resolveSalesRepIdForSO = (payload = {}, inquiryIds = [], ctx = null) => {
+const collectPreSaleIds = (payload = {}) => {
+  const raw = []
+  if (Array.isArray(payload.PreSaleIDs)) raw.push(...payload.PreSaleIDs)
+  if (payload.PreSaleID !== undefined && payload.PreSaleID !== null && payload.PreSaleID !== "") {
+    raw.push(payload.PreSaleID)
+  }
+  return [...new Set(
+    raw
+      .map((value) => Number(value))
+      .filter((value) => Number.isInteger(value) && value > 0),
+  )]
+}
+
+const resolveSalesRepIdForSO = (payload = {}, inquiryIds = [], ctx = null, preSaleIds = []) => {
   let repId = payload.SalesRepID ? Number(payload.SalesRepID) : null
   const primaryInquiryId = inquiryIds.length > 0 ? inquiryIds[0] : (payload.InquiryID ? Number(payload.InquiryID) : null)
   if (!repId && primaryInquiryId) {
     const linkedInquiry = inquiryRepo.getInquiryById(Number(primaryInquiryId))
     if (linkedInquiry && linkedInquiry.SalesRepID) {
       repId = Number(linkedInquiry.SalesRepID)
+    }
+  }
+  const primaryPreSaleId = preSaleIds.length > 0 ? preSaleIds[0] : (payload.PreSaleID ? Number(payload.PreSaleID) : null)
+  if (!repId && primaryPreSaleId) {
+    const linkedPreSale = preSaleRepo.getPreSaleById(Number(primaryPreSaleId))
+    if (linkedPreSale && linkedPreSale.SalesRepID) {
+      repId = Number(linkedPreSale.SalesRepID)
     }
   }
   if (!repId && ctx && ctx.user && ctx.user.id) {
@@ -380,7 +407,7 @@ const resolveSalesRepIdForSO = (payload = {}, inquiryIds = [], ctx = null) => {
 }
 
 const toSOPayload = (payload = {}, ctx = null) => {
-  const repId = resolveSalesRepIdForSO(payload, collectInquiryIds(payload), ctx)
+  const repId = resolveSalesRepIdForSO(payload, collectInquiryIds(payload), ctx, collectPreSaleIds(payload))
   return {
     Date: normalizeDate(payload.Date, "Date"),
     Category: payload.Category || "tyre",
@@ -688,6 +715,7 @@ const buildSODetails = (soId, { allocateArrivedStock = true } = {}) => {
     SalesReturns: salesReturns,
     RemainingAmount: Math.max(0, netTotal - settledAmount),
     LinkedInquiries: inquirySoService.getLinkedInquiriesBySoId(normalizedId),
+    LinkedPreSales: preSaleSoService.getLinkedPreSalesBySoId(normalizedId),
   }
 }
 
@@ -902,7 +930,8 @@ const createUnifiedSO = (payload, ctx) => {
       ? Math.max(0, roundMoney(payload.UpfrontPaymentAmount))
       : customerCreditControlService.computeSettledUpfrontFromPayment(normalizedPayment)
 
-  const approvedInquiryDeviations = buildApprovedInquiryDeviations(inquiryIds)
+  const preSaleIds = collectPreSaleIds(payload)
+  const approvedInquiryDeviations = buildApprovedInquiryDeviations(inquiryIds, preSaleIds)
 
   const creditCheck = customerId
     ? customerCreditControlService.enforceOrderCredit({
@@ -924,7 +953,7 @@ const createUnifiedSO = (payload, ctx) => {
       IsAdminApproved: payload.IsAdminApproved ? 1 : 0,
       IsCompleted: 0,
       IsPaymentCompleted: 0,
-      SalesRepID: resolveSalesRepIdForSO(payload, inquiryIds, ctx),
+      SalesRepID: resolveSalesRepIdForSO(payload, inquiryIds, ctx, preSaleIds),
     })
 
     if (customerId) {
@@ -1060,6 +1089,9 @@ const createUnifiedSO = (payload, ctx) => {
     if (inquiryIds.length > 0) {
       inquirySoService.linkSoToInquiries(created.SoID, inquiryIds, ctx)
     }
+    if (preSaleIds.length > 0) {
+      preSaleSoService.linkPreSalesToSo(preSaleIds, created.SoID, ctx)
+    }
 
     if (normalizedPayment) {
       processSOPayment(created.SoID, normalizedPayment, 1)
@@ -1095,13 +1127,18 @@ exports.createSO = (payload, ctx) => {
   }
   const so = toSOPayload(payload, ctx)
   const inquiryIds = collectInquiryIds(payload)
+  const preSaleIds = collectPreSaleIds(payload)
   const created = soRepo.createSO({
     ...so,
-    IsCompleted: inquiryIds.length > 0 ? 0 : so.IsCompleted,
+    IsCompleted: inquiryIds.length > 0 || preSaleIds.length > 0 ? 0 : so.IsCompleted,
   })
 
   if (inquiryIds.length > 0) {
     inquirySoService.linkSoToInquiries(created.SoID, inquiryIds, ctx)
+    exports.recomputeSoPaymentStatus(created.SoID, ctx)
+  }
+  if (preSaleIds.length > 0) {
+    preSaleSoService.linkPreSalesToSo(preSaleIds, created.SoID, ctx)
     exports.recomputeSoPaymentStatus(created.SoID, ctx)
   }
 
@@ -1791,13 +1828,15 @@ exports.recordDelivery = (soId, payload, ctx) => {
  * deviations suppress duplicate deviation logging when converting an inquiry
  * into a Sales Order.
  */
-const buildApprovedInquiryDeviations = (inquiryIds = []) => {
+const buildApprovedInquiryDeviations = (inquiryIds = [], preSaleIds = []) => {
   const approvedDiscountByTyreId = new Map()
   const approvedDiscountByBatteryId = new Map()
   const approvedFsfoTyreIds = new Set()
   const approvedViolationCodes = new Set()
 
-  if (!Array.isArray(inquiryIds) || inquiryIds.length === 0) {
+  const hasInquiries = Array.isArray(inquiryIds) && inquiryIds.length > 0
+  const hasPreSales = Array.isArray(preSaleIds) && preSaleIds.length > 0
+  if (!hasInquiries && !hasPreSales) {
     return {
       approvedDiscountByTyreId,
       approvedDiscountByBatteryId,
@@ -1806,7 +1845,10 @@ const buildApprovedInquiryDeviations = (inquiryIds = []) => {
     }
   }
 
-  const approvedViolations = soPolicyViolationRepo.getApprovedViolationsByInquiryIds(inquiryIds)
+  const approvedViolations = [
+    ...(hasInquiries ? soPolicyViolationRepo.getApprovedViolationsByInquiryIds(inquiryIds) : []),
+    ...(hasPreSales ? soPolicyViolationRepo.getApprovedViolationsByPreSaleIds(preSaleIds) : []),
+  ]
 
   for (const v of approvedViolations) {
     if (v.IsApproved !== 1) continue
@@ -2071,7 +2113,8 @@ exports.createSOWithAutoPO = (payload, ctx) => {
       : customerCreditControlService.computeSettledUpfrontFromPayment(data.Payment)
 
   const inquiryIds = collectInquiryIds(payload)
-  const approvedInquiryDeviations = buildApprovedInquiryDeviations(inquiryIds)
+  const preSaleIds = collectPreSaleIds(payload)
+  const approvedInquiryDeviations = buildApprovedInquiryDeviations(inquiryIds, preSaleIds)
 
   const creditCheck = data.CustomerID
     ? customerCreditControlService.enforceOrderCredit({
@@ -3032,13 +3075,18 @@ exports.completeSO = (soId, ctx) => {
       throw new Error("Failed to mark SO as completed");
     }
 
-    // Auto-Close / Complete linked Inquiries and ensure approval
+    // Auto-Close / Complete linked Inquiries & Pre Sales and ensure approval
     const linkedInquiries = inquirySoRepo.getLinkedInquiriesBySoId(normalizedSoId);
     linkedInquiries.forEach((inq) => {
       inquiryRepo.updateCompletionStatus(inq.InquiryID, 1);
       inquiryRepo.updateApprovalStatus(inq.InquiryID, 1);
       inquiryRepo.approveAllTyresForInquiry(inq.InquiryID);
       inquiryRepo.approveAllBatteriesForInquiry(inq.InquiryID);
+    });
+    const linkedPreSales = preSaleSoRepo.getLinkedPreSalesBySoId(normalizedSoId);
+    linkedPreSales.forEach((ps) => {
+      preSaleRepo.updateCompletionStatus(ps.PreSaleID, 1);
+      preSaleRepo.updateApprovalStatus(ps.PreSaleID, 1);
     });
 
     const after = exports.getSOById(normalizedSoId);
@@ -3082,7 +3130,7 @@ exports.updateSO = (soId, payload, ctx) => {
     throw new Error("SO not found")
   }
 
-  // Auto-cascade approval to linked inquiries if SO is approved
+  // Auto-cascade approval to linked inquiries & pre sales if SO is approved
   if (so.IsAdminApproved === 1) {
     const linkedInquiries = inquirySoRepo.getLinkedInquiriesBySoId(normalizedId)
     linkedInquiries.forEach((inq) => {
@@ -3090,9 +3138,13 @@ exports.updateSO = (soId, payload, ctx) => {
       inquiryRepo.approveAllTyresForInquiry(inq.InquiryID)
       inquiryRepo.approveAllBatteriesForInquiry(inq.InquiryID)
     })
+    const linkedPreSales = preSaleSoRepo.getLinkedPreSalesBySoId(normalizedId)
+    linkedPreSales.forEach((ps) => {
+      preSaleRepo.updateApprovalStatus(ps.PreSaleID, 1)
+    })
   }
 
-  // Auto-cascade completion to linked inquiries if SO is completed
+  // Auto-cascade completion to linked inquiries & pre sales if SO is completed
   if (so.IsCompleted === 1) {
     const linkedInquiries = inquirySoRepo.getLinkedInquiriesBySoId(normalizedId)
     linkedInquiries.forEach((inq) => {
@@ -3100,6 +3152,11 @@ exports.updateSO = (soId, payload, ctx) => {
       inquiryRepo.updateApprovalStatus(inq.InquiryID, 1)
       inquiryRepo.approveAllTyresForInquiry(inq.InquiryID)
       inquiryRepo.approveAllBatteriesForInquiry(inq.InquiryID)
+    })
+    const linkedPreSales = preSaleSoRepo.getLinkedPreSalesBySoId(normalizedId)
+    linkedPreSales.forEach((ps) => {
+      preSaleRepo.updateCompletionStatus(ps.PreSaleID, 1)
+      preSaleRepo.updateApprovalStatus(ps.PreSaleID, 1)
     })
   }
 
@@ -3255,6 +3312,21 @@ exports.deleteSO = (soId, ctx) => {
         const nextConvertedSoId = remainingLinkedSos.length > 0 ? remainingLinkedSos[0].SoID : null
         inquiryRepo.updateInquiry(inq.InquiryID, {
           ...inq,
+          ConvertedSOID: nextConvertedSoId,
+          IsCompleted: anyCompleted ? 1 : 0,
+        })
+      }
+    })
+    const linkedPreSalesForDelete = preSaleSoRepo.getLinkedPreSalesBySoId(normalizedId)
+    preSaleRepo.clearConvertedSOIDBySoId(normalizedId)
+    linkedPreSalesForDelete.forEach((ps) => {
+      const remainingLinkedSos = preSaleSoRepo.getLinkedSosByPreSaleId(ps.PreSaleID).filter((s) => s.SoID !== normalizedId)
+      const anyCompleted = remainingLinkedSos.some((s) => s.IsCompleted === 1)
+      preSaleRepo.updateCompletionStatus(ps.PreSaleID, anyCompleted ? 1 : 0)
+      if (ps.ConvertedSOID === normalizedId) {
+        const nextConvertedSoId = remainingLinkedSos.length > 0 ? remainingLinkedSos[0].SoID : null
+        preSaleRepo.updatePreSale(ps.PreSaleID, {
+          ...ps,
           ConvertedSOID: nextConvertedSoId,
           IsCompleted: anyCompleted ? 1 : 0,
         })

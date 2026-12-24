@@ -18,6 +18,8 @@ export interface PolicyViolationRecord {
   SoTyreID?: number | null;
   InquiryID?: number | null;
   InquiryItemID?: number | null;
+  PreSaleID?: number | null;
+  PreSaleItemID?: number | null;
   TyreID: number | null;
   BatteryID?: number | null;
   CustomerID?: number | null;
@@ -53,6 +55,8 @@ export interface ViolationListItem {
   SoTyreID?: number | null;
   InquiryID?: number | null;
   InquiryItemID?: number | null;
+  PreSaleID?: number | null;
+  PreSaleItemID?: number | null;
   TyreID: number | null;
   BatteryID?: number | null;
   CustomerID?: number | null;
@@ -88,6 +92,8 @@ export interface ViolationGroup {
   SoTyreID?: number | null;
   InquiryID?: number | null;
   InquiryItemID?: number | null;
+  PreSaleID?: number | null;
+  PreSaleItemID?: number | null;
   TyreID: number | null;
   BatteryID?: number | null;
   CustomerID?: number | null;
@@ -133,6 +139,8 @@ export interface CreateViolationPayload {
   SoTyreID?: number | null;
   InquiryID?: number | null;
   InquiryItemID?: number | null;
+  PreSaleID?: number | null;
+  PreSaleItemID?: number | null;
   TyreID?: number | null;
   BatteryID?: number | null;
   CustomerID?: number | null;
