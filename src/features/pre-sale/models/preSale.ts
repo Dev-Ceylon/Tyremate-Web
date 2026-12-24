@@ -96,9 +96,16 @@ export interface PreSaleDeliveryLineRecord {
   BatteryModel?: string | null
   BatteryCapacity?: string | null
   BatteryVoltage?: string | null
+  Size?: string | null
+  Pattern?: string | null
+  Brand?: string | null
+  Model?: string | null
+  Capacity?: string | null
+  Voltage?: string | null
   Qty: number
   LocationName?: string | null
   DOT?: string | null
+  BatchCode?: string | null
   UnitPrice?: number
   Discount?: number
   Amount?: number
@@ -111,6 +118,8 @@ export interface PreSaleDeliveryRecord {
   DeliveryNumber?: string | null
   Notes?: string | null
   TotalQty?: number
+  DeliveryAmount?: number
+  GatePassNo?: string | null
   IsCompleted?: number
   CompletedAt?: string | null
   CompletedByUserId?: number | null
@@ -127,6 +136,7 @@ export interface PreSaleDeliveryRecord {
     Status: string
     TotalAmount: number
     PaidAmount: number
+    AmountPaid?: number
     BalanceDue: number
   } | null
   Lines?: PreSaleDeliveryLineRecord[]

@@ -67,14 +67,17 @@ export function PreSaleDeliveriesCard({
     <section className="table-panel panel panel-strong mt-6">
       <div className="table-panel-header">
         <div>
+          <p className="section-label">Fulfillment</p>
           <h2>Deliveries</h2>
-          <p className="hero-text">
+          <p className="secondary-text">
             Track delivery completion, gate passes, and per-delivery payments.
           </p>
         </div>
         <div className="header-actions">
           {pendingCount > 0 ? (
-            <StatusBadge label={`${pendingCount} Ready to Deliver`} tone="approved" />
+            <span className="status-badge status-pending">
+              {pendingCount} pending completion
+            </span>
           ) : null}
           <span className="stat-badge">
             {completedCount} completed · {deliveries.length} total
@@ -83,173 +86,193 @@ export function PreSaleDeliveriesCard({
       </div>
 
       {deliveries.length === 0 ? (
-        <p className="hero-text">
-          {hasLinkedSo
-            ? "A Sales Order is linked, but no deliveries have been recorded yet."
-            : "Convert this pre sale to a Sales Order and create deliveries to manage delivery completion here."}
-        </p>
+        <div className="tm-section-empty-state">
+          <span className="tm-section-empty-icon" aria-hidden="true">
+            <Package size={18} />
+          </span>
+          <div className="tm-section-empty-body">
+            <p className="tm-section-empty-title">No deliveries recorded yet</p>
+            <p className="tm-section-empty-desc">
+              {hasLinkedSo
+                ? "No deliveries have been created in the linked Sales Order yet. Once a delivery is created, you can complete it here."
+                : "Convert this pre sale to a Sales Order and create deliveries to manage delivery completion here."}
+            </p>
+          </div>
+        </div>
       ) : (
-        <div className="deliveries-list">
+        <ul className="inq-delivery-list">
           {deliveries.map((delivery) => {
             const isCompleted = Number(delivery.IsCompleted ?? 1) === 1
+            const lines = delivery.Lines ?? []
+            const totalQty =
+              delivery.TotalQty ??
+              lines.reduce((sum, line) => sum + (Number(line.Qty) || 0), 0)
             const isCompleting = completingDeliveryId === delivery.ID
             const isPaying = payingDeliveryId === delivery.ID
-            const lines = delivery.Lines ?? []
-            const totalUnits = lines.reduce((sum, l) => sum + (Number(l.Qty) || 0), 0)
-            const gatePass = delivery.GatePass
-            const invoice = delivery.Invoice
-            const isInvoicePaid = invoice?.Status === INVOICE_STATUS_CODES.PAID
-            const isInvoiceCancelled = invoice?.Status === INVOICE_STATUS_CODES.CANCELLED
-            const showPayButton = Boolean(
+            const invoice = delivery.Invoice ?? null
+            const paymentStatus = invoice ? getDeliveryInvoiceStatusBadge(invoice.Status) : null
+            const linesAmount = lines.reduce((sum, line) => sum + (Number(line.Amount) || 0), 0)
+            const deliveryAmount = Number(delivery.DeliveryAmount ?? linesAmount) || 0
+            const canPayDelivery = Boolean(
               onPayDelivery &&
-                isCompleted &&
                 !isPaymentCompleted &&
-                !isInvoicePaid &&
-                !isInvoiceCancelled,
+                invoice?.Status !== INVOICE_STATUS_CODES.CANCELLED &&
+                (invoice ? Number(invoice.BalanceDue ?? 0) > 0 : true),
             )
+            const hasAuditInfo = isCompleted && Boolean(delivery.CompletedByName || delivery.CompletedAt)
+            const showBillingBar = Boolean((invoice && paymentStatus) || deliveryAmount > 0 || hasAuditInfo)
+            const gatePassNo = delivery.GatePassNo ?? delivery.GatePass?.GatePassNo
 
             return (
-              <div
+              <li
                 key={delivery.ID}
-                className={`delivery-record-card ${
-                  isCompleted ? "delivery-record-completed" : "delivery-record-pending"
-                }`}
+                className={`inq-delivery-card ${isCompleted ? "inq-delivery-card-completed" : "inq-delivery-card-pending"}`}
               >
-                <div className="delivery-record-header">
-                  <div className="delivery-record-meta">
-                    <span className="delivery-record-title">
-                      <Package size={16} aria-hidden="true" />
-                      <span>
-                        {delivery.DeliveryNumber || `Delivery #${delivery.ID}`}
-                      </span>
+                <div className="inq-delivery-top">
+                  <div className="inq-delivery-identity">
+                    <span
+                      className={`inq-delivery-icon ${isCompleted ? "inq-delivery-icon-completed" : "inq-delivery-icon-pending"}`}
+                      aria-hidden="true"
+                    >
+                      {isCompleted ? <CheckCircle2 size={18} /> : <Clock size={18} />}
                     </span>
-                    <StatusBadge
-                      label={isCompleted ? "Completed" : "Ready to Deliver"}
-                      tone={isCompleted ? "completed" : "approved"}
-                    />
-                    <span className="delivery-record-chip">
-                      <Calendar size={13} aria-hidden="true" />
-                      <span>{delivery.DeliveryDate}</span>
-                    </span>
-                    {canViewSo ? (
-                      <Link className="link delivery-record-so-link" to={`/sales-orders/${delivery.SoID}`}>
-                        SO #{delivery.SoID}
-                      </Link>
-                    ) : (
-                      <span className="delivery-record-chip">SO #{delivery.SoID}</span>
-                    )}
-                    <span className="delivery-record-chip">
-                      {lines.length} line{lines.length === 1 ? "" : "s"} · {totalUnits} unit
-                      {totalUnits === 1 ? "" : "s"}
-                    </span>
-                  </div>
 
-                  <div className="delivery-record-actions">
-                    {gatePass?.GatePassNo ? (
-                      <span className="gatepass-pill gatepass-pill-issued">
-                        <ShieldCheck size={14} aria-hidden="true" />
-                        <span>Gate Pass {gatePass.GatePassNo}</span>
-                      </span>
-                    ) : gatePass && gatePass.Issued === false ? (
-                      <span className="gatepass-pill gatepass-pill-withheld">
-                        <Clock size={14} aria-hidden="true" />
-                        <span>
-                          Gate Pass Pending
-                          {Number(gatePass.Shortfall || 0) > 0
-                            ? ` (Shortfall Rs ${formatMoney(Number(gatePass.Shortfall))})`
-                            : ""}
+                    <div className="inq-delivery-heading-group">
+                      <div className="inq-delivery-title-line">
+                        <span className="inq-delivery-title">Delivery #{delivery.ID}</span>
+                        <StatusBadge
+                          label={isCompleted ? "Completed" : "Pending Completion"}
+                          tone={isCompleted ? "completed" : "pending"}
+                        />
+                        <span className="inq-delivery-date">
+                          <Calendar size={13} aria-hidden="true" />
+                          {delivery.DeliveryDate}
                         </span>
-                      </span>
-                    ) : null}
+                      </div>
 
-                    {!isCompleted ? (
-                      <PermissionGate permission="presale.edit">
-                        <button
-                          type="button"
-                          className="primary-action"
-                          disabled={disabled || isCompleting}
-                          onClick={() => onCompleteDelivery(delivery)}
-                        >
-                          <CheckCircle2 size={15} aria-hidden="true" />
-                          <span>{isCompleting ? "Completing..." : "Mark Completed"}</span>
-                        </button>
-                      </PermissionGate>
-                    ) : null}
-
-                    {showPayButton ? (
-                      <PermissionGate permission="presale.edit">
-                        <button
-                          type="button"
-                          className="primary-action"
-                          disabled={disabled || isPaying}
-                          onClick={() => onPayDelivery?.(delivery)}
-                        >
-                          <Receipt size={15} aria-hidden="true" />
-                          <span>{isPaying ? "Paying..." : "Pay Delivery"}</span>
-                        </button>
-                      </PermissionGate>
-                    ) : null}
+                      <div className="inq-delivery-meta-chips">
+                        <span className="inq-delivery-chip">
+                          <FileText size={12} aria-hidden="true" />
+                          {canViewSo ? (
+                            <Link className="link" to={`/sales-orders/${delivery.SoID}`}>
+                              SO #{delivery.SoID}
+                            </Link>
+                          ) : (
+                            <>SO #{delivery.SoID}</>
+                          )}
+                        </span>
+                        <span className="inq-delivery-chip">
+                          <Package size={12} aria-hidden="true" />
+                          {lines.length} line{lines.length === 1 ? "" : "s"} · {totalQty} unit{totalQty === 1 ? "" : "s"}
+                        </span>
+                        {gatePassNo ? (
+                          <span className="inq-delivery-chip">
+                            <ShieldCheck size={12} aria-hidden="true" />
+                            Gate Pass {gatePassNo}
+                          </span>
+                        ) : null}
+                      </div>
+                    </div>
                   </div>
+
+                  {(!isCompleted || canPayDelivery) ? (
+                    <div className="header-actions">
+                      {canPayDelivery ? (
+                        <PermissionGate permission="presale.edit">
+                          <button
+                            type="button"
+                            className={`${isCompleted ? "primary-action" : "secondary-action"} table-action`}
+                            onClick={() => onPayDelivery?.(delivery)}
+                            disabled={disabled || completingDeliveryId != null || payingDeliveryId != null}
+                            title={`Record payment for Delivery #${delivery.ID}`}
+                          >
+                            {isPaying ? "Loading..." : "Add payment"}
+                          </button>
+                        </PermissionGate>
+                      ) : null}
+                      {!isCompleted ? (
+                        <PermissionGate permission="presale.edit">
+                          <button
+                            type="button"
+                            className="primary-action table-action"
+                            onClick={() => onCompleteDelivery(delivery)}
+                            disabled={disabled || completingDeliveryId != null}
+                          >
+                            {isCompleting ? "Completing..." : "Mark Delivery Complete"}
+                          </button>
+                        </PermissionGate>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </div>
 
-                {isCompleted && (delivery.CompletedByName || delivery.CompletedAt) ? (
-                  <div className="delivery-completed-banner">
-                    <UserCheck size={14} aria-hidden="true" />
-                    <span>
-                      Completed
-                      {delivery.CompletedByName ? ` by ${delivery.CompletedByName}` : ""}
-                      {delivery.CompletedAt ? ` on ${delivery.CompletedAt}` : ""}
-                    </span>
+                {showBillingBar ? (
+                  <div className="inq-delivery-billing-bar">
+                    <div className="inq-delivery-billing-left">
+                      {invoice && paymentStatus ? (
+                        <>
+                          <span className="inq-delivery-invoice-label">
+                            <Receipt size={14} aria-hidden="true" />
+                            {invoice.InvoiceNumber || `Invoice #${invoice.InvoiceID}`}
+                          </span>
+                          <StatusBadge label={paymentStatus.label} tone={paymentStatus.tone} />
+                          <span className="inq-delivery-amounts">
+                            <span>Paid Rs {formatMoney(Number(invoice.AmountPaid ?? invoice.PaidAmount ?? 0))}</span>
+                            <span className="inq-delivery-amount-sep">·</span>
+                            <span className={invoice.BalanceDue > 0 ? "inq-delivery-amount-due" : undefined}>
+                              Due Rs {formatMoney(Number(invoice.BalanceDue ?? 0))}
+                            </span>
+                          </span>
+                        </>
+                      ) : deliveryAmount > 0 ? (
+                        <span className="inq-delivery-invoice-label">
+                          <Receipt size={14} aria-hidden="true" />
+                          Delivery Total Rs {formatMoney(deliveryAmount)}
+                        </span>
+                      ) : null}
+                    </div>
+
+                    {hasAuditInfo ? (
+                      <span className="inq-delivery-audit">
+                        <UserCheck size={13} aria-hidden="true" />
+                        Completed
+                        {delivery.CompletedByName ? ` by ${delivery.CompletedByName}` : ""}
+                        {delivery.CompletedAt ? ` · ${delivery.CompletedAt}` : ""}
+                      </span>
+                    ) : null}
                   </div>
                 ) : null}
 
-                {invoice ? (
-                  <div className="delivery-invoice-row">
-                    <FileText size={14} aria-hidden="true" />
-                    <Link className="link" to={`/invoices/${invoice.InvoiceID}`}>
-                      {invoice.InvoiceNumber}
-                    </Link>
-                    <StatusBadge
-                      label={getDeliveryInvoiceStatusBadge(invoice.Status).label}
-                      tone={getDeliveryInvoiceStatusBadge(invoice.Status).tone}
-                    />
-                    <span className="secondary-text text-xs">
-                      Paid Rs {formatMoney(Number(invoice.PaidAmount || 0))} · Due Rs{" "}
-                      {formatMoney(Number(invoice.BalanceDue || 0))}
-                    </span>
-                  </div>
+                {delivery.Notes ? (
+                  <p className="inq-delivery-note">{delivery.Notes}</p>
                 ) : null}
 
                 {lines.length > 0 ? (
-                  <div className="table-scroll tm-table-scroll">
+                  <div className="inq-delivery-table-wrap">
                     <table className="product-table">
                       <thead>
                         <tr>
-                          <th>Item</th>
+                          <th>Item (Brand / Specifications)</th>
                           <th>Location</th>
-                          <th>DOT</th>
+                          <th>Batch / DOT</th>
                           <th className="text-right">Qty</th>
-                          <th className="text-right">Amount</th>
                         </tr>
                       </thead>
                       <tbody>
                         {lines.map((line) => {
                           const label = line.ProductName
                             ? `${line.ProductCode ? `${line.ProductCode} · ` : ""}${line.ProductName}`
-                            : line.TyreBrand
-                              ? `${line.TyreBrand} ${line.TyreSize || ""} ${line.TyrePattern || ""}`.trim()
-                              : line.BatteryBrand
-                                ? `${line.BatteryBrand} ${line.BatteryModel || ""} ${line.BatteryCapacity || ""}`.trim()
-                                : `Line #${line.ID}`
+                            : line.Size
+                              ? `${line.Brand || "NA"} / ${line.Size || "NA"} - ${line.Pattern || "NA"}`
+                              : `${line.Brand || "NA"} / ${line.Model || "NA"} (${line.Capacity || "NA"} ${line.Voltage || "NA"})`
                           return (
                             <tr key={line.ID}>
-                              <td>{label}</td>
-                              <td>{line.LocationName || "-"}</td>
-                              <td>{line.DOT || "-"}</td>
-                              <td className="text-right">{line.Qty}</td>
-                              <td className="text-right">
-                                Rs {formatMoney(Number(line.Amount ?? 0))}
+                              <td className="font-medium">{label}</td>
+                              <td className="secondary-text">
+                                {line.LocationName || "-"}
                               </td>
+                              <td className="secondary-text">{line.DOT || line.BatchCode || "-"}</td>
+                              <td className="text-right font-bold">{line.Qty}</td>
                             </tr>
                           )
                         })}
@@ -257,14 +280,10 @@ export function PreSaleDeliveriesCard({
                     </table>
                   </div>
                 ) : null}
-
-                {delivery.Notes ? (
-                  <p className="delivery-record-notes">{delivery.Notes}</p>
-                ) : null}
-              </div>
+              </li>
             )
           })}
-        </div>
+        </ul>
       )}
     </section>
   )
