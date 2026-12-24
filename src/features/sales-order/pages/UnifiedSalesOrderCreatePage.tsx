@@ -107,91 +107,91 @@ export default function UnifiedSalesOrderCreatePage() {
 
       {error && <div className="alert-banner alert-danger">{error}</div>}
 
-      <section className="panel panel-strong p-4">
-        <form onSubmit={handleFormSubmit}>
-          <div className="so-unified-customer-section mb-4">
-            <div className="po-top-bar mb-3">
-              <div className="filter-tabs customer-mode-tabs">
-                <button
-                  type="button"
-                  className={`filter-tab ${customerMode === "registered" ? "filter-tab-active" : ""}`}
-                  onClick={handleSelectRegisteredMode}
-                  disabled={submitting}
-                >
-                  Registered Customer
-                </button>
-                <button
-                  type="button"
-                  className={`filter-tab ${customerMode === "walkin" ? "filter-tab-active" : ""}`}
-                  onClick={handleSelectWalkinMode}
-                  disabled={submitting}
-                >
-                  Walk-in Customer
-                </button>
-              </div>
-              <div className="po-date-badge">
-                <span className="po-date-label">Date</span>
-                <strong>{orderDate}</strong>
-              </div>
-            </div>
-
-            {customerMode === "registered" ? (
-              <div className="row g-3 align-items-end">
-                <div className="col-md-9">
-                  <label className="form-label">Customer *</label>
-                  <CustomerSearchSelect
-                    customers={customers}
-                    value={selectedCustomerId}
-                    onChange={handleSelectCustomer}
-                    onSearchChange={handleSearchCustomers}
-                    totalCount={customerTotalCount}
-                    disabled={submitting}
-                    loading={loadingCustomers}
-                    required
-                  />
-                </div>
-                <div className="col-md-3">
-                  <button
-                    type="button"
-                    className="secondary-action w-100"
-                    onClick={handleOpenCreateCustomer}
-                    disabled={submitting}
-                  >
-                    + New Customer
-                  </button>
-                </div>
-                {selectedCustomerId !== "" && (
-                  <div className="col-12">
-                    <CustomerCreditBanner
-                      evaluation={creditEvaluation ?? null}
-                      loading={creditEvaluationLoading}
-                      error={creditEvaluationError}
-                      mode="sales-order"
-                      override={creditOverride}
-                      onChangeOverride={setCreditOverride}
-                      disabled={submitting}
-                    />
-                  </div>
-                )}
-              </div>
-            ) : (
-              <WalkinCustomerFields
-                value={walkinCustomer}
-                onChange={handleChangeWalkinCustomer}
-                errors={walkinCustomerErrors}
+      <section className="table-panel panel panel-strong">
+        <form className="login-form" onSubmit={handleFormSubmit}>
+          <div className="login-form-full-span so-customer-top-row">
+            <div className="filter-tabs customer-mode-tabs">
+              <button
+                type="button"
+                className={`filter-tab ${customerMode === "registered" ? "filter-tab-active" : ""}`}
+                onClick={handleSelectRegisteredMode}
                 disabled={submitting}
-              />
-            )}
+              >
+                Registered Customer
+              </button>
+              <button
+                type="button"
+                className={`filter-tab ${customerMode === "walkin" ? "filter-tab-active" : ""}`}
+                onClick={handleSelectWalkinMode}
+                disabled={submitting}
+              >
+                Walk-in Customer
+              </button>
+            </div>
+            <div className="po-date-badge">
+              <span className="po-date-label">Date</span>
+              <strong>{orderDate}</strong>
+            </div>
           </div>
 
-          <div className="table-panel-header mb-3">
+          {customerMode === "registered" ? (
+            <>
+              <label className="field-label">
+                Customer *
+                <CustomerSearchSelect
+                  customers={customers}
+                  value={selectedCustomerId}
+                  onChange={handleSelectCustomer}
+                  onSearchChange={handleSearchCustomers}
+                  totalCount={customerTotalCount}
+                  disabled={submitting}
+                  loading={loadingCustomers}
+                  required
+                />
+              </label>
+
+              <div className="header-actions form-inline-action">
+                <button
+                  type="button"
+                  className="secondary-action"
+                  onClick={handleOpenCreateCustomer}
+                  disabled={submitting}
+                >
+                  + New Customer
+                </button>
+              </div>
+
+              {selectedCustomerId !== "" && (
+                <div className="login-form-full-span">
+                  <CustomerCreditBanner
+                    evaluation={creditEvaluation ?? null}
+                    loading={creditEvaluationLoading}
+                    error={creditEvaluationError}
+                    mode="sales-order"
+                    override={creditOverride}
+                    onChangeOverride={setCreditOverride}
+                    disabled={submitting}
+                  />
+                </div>
+              )}
+            </>
+          ) : (
+            <WalkinCustomerFields
+              value={walkinCustomer}
+              onChange={handleChangeWalkinCustomer}
+              errors={walkinCustomerErrors}
+              disabled={submitting}
+            />
+          )}
+
+          <div className="login-form-full-span table-panel-header">
             <h2>Order Items</h2>
             <button type="button" className="secondary-action" onClick={handleAddLine} disabled={submitting}>
               + Add Product Line
             </button>
           </div>
 
-          <div className="table-scroll table-scroll-wide so-order-lines-scroll">
+          <div className="table-scroll table-scroll-wide so-order-lines-scroll login-form-full-span">
             <table className="product-table so-form-table so-order-lines-table">
               <thead>
                 <tr>
@@ -230,7 +230,7 @@ export default function UnifiedSalesOrderCreatePage() {
             </table>
           </div>
 
-          <div className="so-unified-footer">
+          <div className="so-unified-footer login-form-full-span">
             <div className="so-unified-totals">
               <div>
                 <span className="secondary-text">Net Order Total: </span>
@@ -247,7 +247,7 @@ export default function UnifiedSalesOrderCreatePage() {
                 </div>
               )}
             </div>
-            <div className="header-actions">
+            <div className="header-actions form-submit-row">
               <Link className="secondary-action" to="/sales-orders">
                 Cancel
               </Link>
