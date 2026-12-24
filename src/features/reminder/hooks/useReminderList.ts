@@ -75,18 +75,9 @@ export function useReminderList() {
   }, [])
 
   const gotoStock = useCallback(() => {
-    const locationId = tyreExpiryDetails?.tyreExpiryDetails?.LocationID
-    const branchId = tyreExpiryDetails?.tyreExpiryDetails?.BranchId
-
     closeTyreExpiryModal()
-
-    if (locationId && branchId) {
-      navigate(`/storage-manager/tyres/locations/${locationId}/branches/${branchId}`)
-      return
-    }
-
-    navigate("/storage-manager/tyres")
-  }, [closeTyreExpiryModal, navigate, tyreExpiryDetails])
+    navigate("/storage-manager/products")
+  }, [closeTyreExpiryModal, navigate])
 
   const closeBatteryModal = useCallback(() => {
     setBatteryModalOpen(false)
@@ -110,18 +101,9 @@ export function useReminderList() {
   }, [])
 
   const gotoBatteryStock = useCallback(() => {
-    const locationId = batteryDetails?.batteryDetails?.LocationID
-    const branchId = batteryDetails?.batteryDetails?.BranchId
-
     closeBatteryModal()
-
-    if (locationId && branchId) {
-      navigate(`/storage-manager/batteries/locations/${locationId}/branches/${branchId}`)
-      return
-    }
-
-    navigate("/storage-manager/batteries")
-  }, [batteryDetails, closeBatteryModal, navigate])
+    navigate("/storage-manager/products")
+  }, [closeBatteryModal, navigate])
 
   const handleMarkBatteryCompleted = useCallback(async () => {
     if (!batteryReminder) return

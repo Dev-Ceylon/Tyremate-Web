@@ -66,16 +66,16 @@ describe("route table", () => {
     expect(toPageHref("/master-data/suppliers/7/statement")).toBe(
       "/master-data/suppliers/statement?supplierId=7",
     )
-    expect(toPageHref("/storage-manager/tyres/locations/5/branches/2")).toBe(
-      "/storage-manager/tyres/location?locationId=5&branchId=2",
+    expect(toPageHref("/storage-manager/consumables/locations/5/branches/2")).toBe(
+      "/storage-manager/consumables/location?locationId=5&branchId=2",
     )
     expect(toPageHref("/invoices/1?tab=payments#top")).toBe("/invoices/view?invoiceId=1&tab=payments#top")
   })
 
   it("round-trips exported pages back to desktop paths and params", () => {
-    const loc = fromPageLocation("/storage-manager/tyres/location/", new URLSearchParams("locationId=5&branchId=2&x=1"))
+    const loc = fromPageLocation("/storage-manager/consumables/location/", new URLSearchParams("locationId=5&branchId=2&x=1"))
     expect(loc).toEqual({
-      pathname: "/storage-manager/tyres/locations/5/branches/2",
+      pathname: "/storage-manager/consumables/locations/5/branches/2",
       params: { locationId: "5", branchId: "2" },
       search: "x=1",
     })

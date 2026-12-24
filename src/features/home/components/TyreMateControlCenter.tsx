@@ -70,8 +70,8 @@ export function TyreMateControlCenter({ onSignOut }: TyreMateControlCenterProps)
             </Link>
           </PermissionGate>
           <PermissionGate permission="inventory.manage">
-            <Link className="secondary-action" to="/storage-manager">
-              Open Storage Manager
+            <Link className="secondary-action" to="/storage-manager/products">
+              Open Product Storage
             </Link>
           </PermissionGate>
           <PermissionGate permission="reports.view">

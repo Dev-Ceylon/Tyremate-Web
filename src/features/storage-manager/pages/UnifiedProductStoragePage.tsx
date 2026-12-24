@@ -82,8 +82,8 @@ export default function UnifiedProductStoragePage() {
           </p>
         </div>
         <div className="header-actions">
-          <Link className="secondary-action" to="/stock-snapshot/unified">
-            Unified Snapshot
+          <Link className="secondary-action" to="/stock-snapshot">
+            Stock Snapshot
           </Link>
           {canManage && (
             <button type="button" className="primary-action" onClick={handleOpenStockIn}>
