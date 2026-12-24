@@ -77,10 +77,13 @@ exports.getLinkedInquiriesBySoId = (soId) => {
         iso.InquiryID,
         iso.createdDate AS LinkedDate,
         i.Date,
+        i.Category,
         i.CustomerID,
+        i.Notes,
         i.IsAdminApproved,
         COALESCE(i.IsCompleted, 0) AS IsCompleted,
         i.ConvertedSOID,
+        i.SalesRepID,
         COALESCE(c.Name, wc.CustomerName) AS CustomerName,
         CASE WHEN wcl.InquiryID IS NOT NULL THEN 1 ELSE 0 END AS IsWalkinCustomer
       FROM InquirySO iso

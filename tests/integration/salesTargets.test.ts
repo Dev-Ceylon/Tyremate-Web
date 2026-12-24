@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest"
+import Database from "better-sqlite3"
 import { bootBackend, createSqlJsDriver, resetBackendModules } from "../helpers/backend"
 
 function formatLocalDate(d: Date): string {
@@ -950,5 +951,153 @@ describe("Sales Targets & Performance Calculation Engine", () => {
     expect(afterUnifiedSo.monthly.PendingInquiryCount).toBe(0)
     expect(afterUnifiedSo.monthly.PendingInquiryAmount).toBe(0)
     expect(afterUnifiedSo.monthly.PredictedAmount).toBe(30000)
+  })
+
+  it.each([
+    { name: "sql.js", getDriver: () => createSqlJsDriver() },
+    { name: "better-sqlite3", getDriver: () => Promise.resolve({ native: new Database(":memory:") as any }) },
+  ])("splits mixed unified inquiries/SOs across tyre & battery targets and restores pipeline on SO delete ($name)", async ({ getDriver }) => {
+    const backend = await bootBackend(await getDriver())
+    const today = formatLocalDate(new Date())
+
+    await backend.login("admin", "1234")
+    await backend.invoke("admin:seedSampleData", { includeStock: false })
+
+    const reps = await backend.invoke("salesTarget:getSalesReps")
+    const rep = reps.find((r: any) => r.username === "salesrep")
+    const customer = (await backend.invoke("customers:search", { searchTerm: "", limit: 5, offset: 0 })).items[0]
+
+    const types = (await backend.invoke("productTypes:list", { page: 1, limit: 50 })).items
+    const tyreType = types.find((t: any) => t.Code === "TYRE")
+    const batteryType = types.find((t: any) => t.Code === "BATTERY")
+    const tyreProd = (await backend.invoke("products:getPaged", { productTypeId: tyreType.Id, page: 1, limit: 1 })).items[0]
+    const batProd = (await backend.invoke("products:getPaged", { productTypeId: batteryType.Id, page: 1, limit: 1 })).items[0]
+
+    await backend.invoke("salesTarget:create", {
+      SalesRepID: rep.id,
+      PeriodType: "monthly",
+      TargetAmount: 100000,
+      TargetQty: 10,
+      Category: "tyre",
+    })
+    await backend.invoke("salesTarget:create", {
+      SalesRepID: rep.id,
+      PeriodType: "monthly",
+      TargetAmount: 50000,
+      TargetQty: 5,
+      Category: "battery",
+    })
+
+    // 1. SalesRep creates a mixed unified inquiry (1 Tyre @ 20,000 + 1 Battery @ 15,000)
+    await backend.login("salesrep", "1234")
+    const inq = await backend.invoke("inquiries:create", {
+      Category: "unified",
+      CustomerID: customer.CustomerID,
+      Notes: "Mixed category target split",
+      items: [
+        { ProductId: tyreProd.Id, Quantity: 1, UnitPrice: 20000, DiscountPercent: 0 },
+        { ProductId: batProd.Id, Quantity: 1, UnitPrice: 15000, DiscountPercent: 0 },
+      ],
+    })
+
+    const repTargetsInq = await backend.invoke("salesTarget:getMyActiveTargets", today)
+    const tyreBefore = repTargetsInq.allActive.find((t: any) => t.PeriodType === "monthly" && t.Category === "tyre")
+    const batBefore = repTargetsInq.allActive.find((t: any) => t.PeriodType === "monthly" && t.Category === "battery")
+    expect(tyreBefore.PendingInquiryAmount).toBe(20000)
+    expect(tyreBefore.PendingInquiryQty).toBe(1)
+    expect(batBefore.PendingInquiryAmount).toBe(15000)
+    expect(batBefore.PendingInquiryQty).toBe(1)
+
+    // 2. Admin converts to unified SO -> each category target gets only its matching line
+    await backend.login("admin", "1234")
+    const so = await backend.invoke("so:create", {
+      Date: today,
+      Category: "unified",
+      CustomerID: customer.CustomerID,
+      InquiryID: inq.InquiryID,
+      items: [
+        { ProductId: tyreProd.Id, Quantity: 1, UnitPrice: 20000, DiscountPercent: 0 },
+        { ProductId: batProd.Id, Quantity: 1, UnitPrice: 15000, DiscountPercent: 0 },
+      ],
+    })
+
+    await backend.login("salesrep", "1234")
+    const repTargetsSo = await backend.invoke("salesTarget:getMyActiveTargets", today)
+    const tyreAfter = repTargetsSo.allActive.find((t: any) => t.PeriodType === "monthly" && t.Category === "tyre")
+    const batAfter = repTargetsSo.allActive.find((t: any) => t.PeriodType === "monthly" && t.Category === "battery")
+    expect(tyreAfter.ActualAmount).toBe(20000)
+    expect(tyreAfter.ActualQty).toBe(1)
+    expect(tyreAfter.PendingInquiryAmount).toBe(0)
+    expect(batAfter.ActualAmount).toBe(15000)
+    expect(batAfter.ActualQty).toBe(1)
+    expect(batAfter.PendingInquiryAmount).toBe(0)
+
+    // 3. Admin deletes the unified SO -> actuals drop to 0 and inquiry returns to pending pipeline
+    await backend.login("admin", "1234")
+    await backend.invoke("so:delete", so.SoID)
+
+    await backend.login("salesrep", "1234")
+    const repTargetsDeleted = await backend.invoke("salesTarget:getMyActiveTargets", today)
+    const tyreRestored = repTargetsDeleted.allActive.find((t: any) => t.PeriodType === "monthly" && t.Category === "tyre")
+    const batRestored = repTargetsDeleted.allActive.find((t: any) => t.PeriodType === "monthly" && t.Category === "battery")
+    expect(tyreRestored.ActualAmount).toBe(0)
+    expect(tyreRestored.PendingInquiryAmount).toBe(20000)
+    expect(batRestored.ActualAmount).toBe(0)
+    expect(batRestored.PendingInquiryAmount).toBe(15000)
+  })
+
+  it("retroactively attributes Admin-owned InquirySO-linked SOs to SalesRep in both targets and performance scorecard", async () => {
+    const driver = await createSqlJsDriver()
+    const backend = await bootBackend(driver)
+    const today = formatLocalDate(new Date())
+
+    const adminLogin = await backend.login("admin", "1234")
+    await backend.invoke("admin:seedSampleData", { includeStock: false })
+
+    const reps = await backend.invoke("salesTarget:getSalesReps")
+    const rep = reps.find((r: any) => r.username === "salesrep")
+    const customer = (await backend.invoke("customers:search", { searchTerm: "", limit: 5, offset: 0 })).items[0]
+    const prod = (await backend.invoke("products:getPaged", { page: 1, limit: 1 })).items[0]
+
+    await backend.invoke("salesTarget:create", {
+      SalesRepID: rep.id,
+      PeriodType: "monthly",
+      TargetAmount: 100000,
+      TargetQty: 10,
+      Category: "all",
+    })
+
+    await backend.login("salesrep", "1234")
+    const inq = await backend.invoke("inquiries:create", {
+      Category: "unified",
+      CustomerID: customer.CustomerID,
+      Notes: "Retroactive attribution test",
+      items: [{ ProductId: prod.Id, Quantity: 2, UnitPrice: 25000, DiscountPercent: 0 }],
+    })
+
+    await backend.login("admin", "1234")
+    const so = await backend.invoke("so:create", {
+      Date: today,
+      Category: "unified",
+      CustomerID: customer.CustomerID,
+      InquiryID: inq.InquiryID,
+      items: [{ ProductId: prod.Id, Quantity: 2, UnitPrice: 25000, DiscountPercent: 0 }],
+    })
+
+    // Simulate legacy/pre-fix row where SO.SalesRepID was saved as Admin's ID
+    driver.db.prepare("UPDATE SO SET SalesRepID = ? WHERE SoID = ?").run(adminLogin.id, so.SoID)
+
+    await backend.login("salesrep", "1234")
+    const targets = await backend.invoke("salesTarget:getMyActiveTargets", today)
+    expect(targets.monthly.ActualAmount).toBe(50000)
+    expect(targets.monthly.ActualQty).toBe(2)
+    expect(targets.monthly.PendingInquiryAmount).toBe(0)
+
+    const scorecard = await backend.invoke("salesRepPerformance:getMyScorecard", {
+      fromDate: today,
+      toDate: today,
+    })
+    expect(scorecard.kpis.approvedRevenue).toBe(50000)
+    expect(scorecard.kpis.unitsSold).toBe(2)
   })
 })
