@@ -109,7 +109,7 @@ export default function UnifiedSalesOrderCreatePage() {
 
       <section className="table-panel panel panel-strong">
         <form className="login-form" onSubmit={handleFormSubmit}>
-          <div className="login-form-full-span po-top-bar">
+          <div className="login-form-full-span so-customer-top-row">
             <div className="filter-tabs customer-mode-tabs">
               <button
                 type="button"
