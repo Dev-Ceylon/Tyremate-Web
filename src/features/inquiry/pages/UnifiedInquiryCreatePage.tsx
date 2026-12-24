@@ -100,7 +100,7 @@ export default function UnifiedInquiryCreatePage() {
 
       {error && <div className="alert-banner alert-danger">{error}</div>}
 
-      <section className="panel panel-strong p-4">
+      <section className="table-panel panel panel-strong">
         <form className="login-form" onSubmit={handleSubmit}>
           <div className="login-form-full-span po-top-bar">
             <div className="inq-date-field">
@@ -290,7 +290,7 @@ export default function UnifiedInquiryCreatePage() {
                 </strong>
               </div>
             </div>
-            <div className="header-actions">
+            <div className="header-actions form-submit-row">
               <Link className="secondary-action" to="/inquiries">
                 Cancel
               </Link>

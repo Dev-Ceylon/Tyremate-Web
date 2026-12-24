@@ -94,7 +94,8 @@ test.describe("business workflows in the browser", () => {
     await firstProduct.click()
     await page.getByLabel("Notes").fill("Fleet replacement quote")
     await page.getByRole("button", { name: "Create Inquiry" }).click()
-    await expect(page).toHaveURL(/\/inquiries\/$/)
+    await expect(page).toHaveURL(/\/inquiries\/view\/\?inquiryId=\d+$/)
+    await page.goto("inquiries/")
     const row = page.getByRole("row", { name: new RegExp(customerName) })
     await expect(row).toContainText("Fleet replacement quote")
 

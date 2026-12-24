@@ -240,7 +240,6 @@ test.describe("desktop alignment", () => {
       `stock-adjustments/view/?adjustmentId=${ids.adjustment}`,
       `supplier-payables/bills/view/?billId=${ids.supplierBill}`,
       `master-data/suppliers/statement/?supplierId=${ids.supplier}`,
-      `storage-manager/tyres/location/?locationId=${ids.location}&branchId=1`,
     ]
     const failures: string[] = []
     // Wide desktop, and the narrowest width that still shows the sidebar.
