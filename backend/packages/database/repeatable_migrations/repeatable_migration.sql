@@ -403,9 +403,12 @@ CREATE INDEX IF NOT EXISTS idx_stock_transfer_line_product ON StockTransferLine 
 CREATE INDEX IF NOT EXISTS idx_stock_adjustment_line_product ON StockAdjustmentLine (ProductId);
 CREATE INDEX IF NOT EXISTS idx_quarantine_stock_product ON QuarantineStock (ProductId);
 
--- 9. Unified Inquiry support on SOPolicyViolation (Phase 3)
+-- 9. Unified Inquiry & Pre Sale support on SOPolicyViolation
 ALTER TABLE SOPolicyViolation ADD COLUMN ProductId INTEGER REFERENCES ProductM(Id);
+ALTER TABLE SOPolicyViolation ADD COLUMN PreSaleID INTEGER;
+ALTER TABLE SOPolicyViolation ADD COLUMN PreSaleItemID INTEGER;
 CREATE INDEX IF NOT EXISTS idx_so_policy_violation_product ON SOPolicyViolation (ProductId);
+CREATE INDEX IF NOT EXISTS idx_so_policy_violation_presale ON SOPolicyViolation (PreSaleID);
 
 -- 10. Unified Sales Order lines on SODeliveryLine & InvoiceLine (Phase 4)
 ALTER TABLE SODeliveryLine ADD COLUMN SOItemId INTEGER REFERENCES SOItems(Id);

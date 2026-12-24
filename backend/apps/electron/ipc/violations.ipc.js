@@ -9,6 +9,7 @@ registerIpcHandler("violations:getById", { permission: "violations.view" }, (_ev
 // Violations - By SO / Inquiry ID
 registerIpcHandler("violations:getBySoId", { permission: "violations.view" }, (_event, soId) => soPolicyViolationService.getSOPolicyViolationGroupsBySoId(soId))
 registerIpcHandler("violations:getByInquiryId", { permission: "violations.view" }, (_event, inquiryId) => soPolicyViolationService.getSOPolicyViolationGroupsByInquiryId(inquiryId))
+registerIpcHandler("violations:getByPreSaleId", { permission: "violations.view" }, (_event, preSaleId) => soPolicyViolationService.getSOPolicyViolationGroupsByPreSaleId(preSaleId))
 registerIpcHandler("violations:getByTyreId", { permission: "violations.view" }, (_event, soTyreId) => soPolicyViolationService.getSOPolicyViolationsByTyreId(soTyreId))
 
 // Violations - DOTs

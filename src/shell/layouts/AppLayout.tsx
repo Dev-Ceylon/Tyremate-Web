@@ -89,7 +89,7 @@ export default function AppLayout() {
           <NavLink className="ghost-link" to="/">
             Home
           </NavLink>
-          {hasPermission("inquiry.view") && !hasAnyPermission("so.view", "dag.view", "violations.view", "targets.manage", "targets.view_own") ? (
+          {hasPermission("inquiry.view") && !hasAnyPermission("so.view", "dag.view", "violations.view", "targets.manage", "targets.view_own", "presale.view") ? (
             <NavLink className="ghost-link" to="/inquiries">
               Inquiries
             </NavLink>
@@ -99,6 +99,7 @@ export default function AppLayout() {
               items={[
                 hasPermission("customers.view") && { label: "Customer Master", to: "/master-data/customers" },
                 hasPermission("inquiry.view") && { label: "Inquiries", to: "/inquiries" },
+                hasPermission("presale.view") && { label: "Pre Sales", to: "/pre-sales" },
                 hasPermission("so.view") && { label: "SO", to: "/sales-orders" },
                 hasPermission("so.view") && { label: "Sales Returns", to: "/sales-returns" },
                 hasPermission("violations.view") && { label: "Policy Deviations", to: "/deviations" },

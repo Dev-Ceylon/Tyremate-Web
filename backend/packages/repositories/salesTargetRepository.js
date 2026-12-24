@@ -251,7 +251,7 @@ exports.getActualSalesForRep = ({ repId, startDate, endDate, category = "all" })
   if (hasCategoryFilter) {
     params.push(normalizedCategory, normalizedCategory)
   }
-  params.push(repId, repId, repId, startDate, endDate)
+  params.push(repId, repId, repId, repId, repId, startDate, endDate)
   if (hasCategoryFilter) {
     params.push(normalizedCategory, normalizedCategory)
   }
@@ -296,6 +296,14 @@ exports.getActualSalesForRep = ({ repId, startDate, endDate, category = "all" })
         SELECT 1 FROM InquirySO iso
         INNER JOIN Inquiry i2 ON i2.InquiryID = iso.InquiryID
         WHERE iso.SOID = s.SoID AND i2.SalesRepID = ?
+      )
+      OR EXISTS (
+        SELECT 1 FROM PreSale ps WHERE ps.ConvertedSOID = s.SoID AND ps.SalesRepID = ?
+      )
+      OR EXISTS (
+        SELECT 1 FROM PreSaleSO pso
+        INNER JOIN PreSale ps2 ON ps2.PreSaleID = pso.PreSaleID
+        WHERE pso.SOID = s.SoID AND ps2.SalesRepID = ?
       )
     )
     AND (s.IsAdminApproved = 1 OR LOWER(COALESCE(s.Category, 'tyre')) = 'unified')
@@ -388,10 +396,55 @@ exports.getPendingInquiryPipelineForRep = ({ repId, startDate, endDate, category
   `
 
   const result = db.prepare(query).get(...params)
+
+  const psCategoryFilter = hasCategoryFilter
+    ? `AND EXISTS (
+        SELECT 1 FROM PreSaleItems psi_cat
+        INNER JOIN ProductTypeM pt_cat ON pt_cat.Id = psi_cat.ProductTypeId
+        WHERE psi_cat.PreSaleId = ps.PreSaleID AND LOWER(pt_cat.Code) = ?
+      )`
+    : ""
+  const psParams = []
+  if (hasCategoryFilter) {
+    psParams.push(normalizedCategory, normalizedCategory)
+  }
+  psParams.push(repId, startDate, endDate)
+  if (hasCategoryFilter) {
+    psParams.push(normalizedCategory)
+  }
+  const psAmountSql = hasCategoryFilter
+    ? `(SELECT COALESCE(SUM(psi.LineTotal), 0) FROM PreSaleItems psi INNER JOIN ProductTypeM pt ON pt.Id = psi.ProductTypeId WHERE psi.PreSaleId = ps.PreSaleID AND LOWER(pt.Code) = ?)`
+    : `(SELECT COALESCE(SUM(psi.LineTotal), 0) FROM PreSaleItems psi WHERE psi.PreSaleId = ps.PreSaleID)`
+  const psQtySql = hasCategoryFilter
+    ? `(SELECT COALESCE(SUM(psi.Quantity), 0) FROM PreSaleItems psi INNER JOIN ProductTypeM pt ON pt.Id = psi.ProductTypeId WHERE psi.PreSaleId = ps.PreSaleID AND LOWER(pt.Code) = ?)`
+    : `(SELECT COALESCE(SUM(psi.Quantity), 0) FROM PreSaleItems psi WHERE psi.PreSaleId = ps.PreSaleID)`
+
+  const psQuery = `
+    SELECT
+      COUNT(DISTINCT ps.PreSaleID) AS pendingCount,
+      COALESCE(SUM(${psAmountSql}), 0) AS pendingAmount,
+      COALESCE(SUM(${psQtySql}), 0) AS pendingQty
+    FROM PreSale ps
+    WHERE ps.SalesRepID = ?
+      AND COALESCE(ps.IsCompleted, 0) = 0
+      AND substr(ps.Date, 1, 10) BETWEEN ? AND ?
+      AND NOT EXISTS (
+        SELECT 1
+        FROM SO s
+        WHERE (
+          s.SoID = ps.ConvertedSOID
+          OR EXISTS (SELECT 1 FROM PreSaleSO pso WHERE pso.PreSaleID = ps.PreSaleID AND pso.SOID = s.SoID)
+        )
+        AND (s.IsAdminApproved = 1 OR LOWER(COALESCE(s.Category, 'tyre')) = 'unified')
+      )
+      ${psCategoryFilter}
+  `
+  const psResult = db.prepare(psQuery).get(...psParams)
+
   return {
-    pendingInquiryCount: result ? Number(result.pendingInquiryCount) || 0 : 0,
-    pendingInquiryAmount: result ? Number(result.pendingInquiryAmount) || 0 : 0,
-    pendingInquiryQty: result ? Number(result.pendingInquiryQty) || 0 : 0,
+    pendingInquiryCount: (result ? Number(result.pendingInquiryCount) || 0 : 0) + (psResult ? Number(psResult.pendingCount) || 0 : 0),
+    pendingInquiryAmount: (result ? Number(result.pendingInquiryAmount) || 0 : 0) + (psResult ? Number(psResult.pendingAmount) || 0 : 0),
+    pendingInquiryQty: (result ? Number(result.pendingInquiryQty) || 0 : 0) + (psResult ? Number(psResult.pendingQty) || 0 : 0),
   }
 }
 

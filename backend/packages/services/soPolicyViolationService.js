@@ -105,9 +105,10 @@ const toViolationPayload = (payload = {}) => {
 
   const normalizedSoId = normalizeOptionalId(payload.SoID)
   const normalizedInquiryId = normalizeOptionalId(payload.InquiryID)
+  const normalizedPreSaleId = normalizeOptionalId(payload.PreSaleID)
 
-  if (!normalizedSoId && !normalizedInquiryId) {
-    throw new Error("Either SoID or InquiryID must be a valid positive integer")
+  if (!normalizedSoId && !normalizedInquiryId && !normalizedPreSaleId) {
+    throw new Error("Either SoID, InquiryID, or PreSaleID must be a valid positive integer")
   }
 
   return {
@@ -115,6 +116,8 @@ const toViolationPayload = (payload = {}) => {
     SoTyreID: normalizeOptionalId(payload.SoTyreID),
     InquiryID: normalizedInquiryId,
     InquiryItemID: normalizeOptionalId(payload.InquiryItemID),
+    PreSaleID: normalizedPreSaleId,
+    PreSaleItemID: normalizeOptionalId(payload.PreSaleItemID),
     TyreID: normalizeOptionalId(payload.TyreID),
     BatteryID: normalizeOptionalId(payload.BatteryID),
     CustomerID: normalizeOptionalId(payload.CustomerID),
@@ -157,6 +160,22 @@ exports.getSOPolicyViolationsByInquiryId = (inquiryId) => {
 
 exports.getSOPolicyViolationGroupsByInquiryId = (inquiryId) => {
   const violations = exports.getSOPolicyViolationsByInquiryId(inquiryId)
+  return violations.map((violation) => ({
+    ...violation,
+    DOTSold: [],
+    OldestAvailableDOTSold: [],
+    DOTCount: 0,
+    OffendingQty: 0,
+    PendingDOTCount: 0,
+  }))
+}
+
+exports.getSOPolicyViolationsByPreSaleId = (preSaleId) => {
+  return soPolicyViolationRepo.getSOPolicyViolationsByPreSaleId(normalizeId(preSaleId, "PreSaleID"))
+}
+
+exports.getSOPolicyViolationGroupsByPreSaleId = (preSaleId) => {
+  const violations = exports.getSOPolicyViolationsByPreSaleId(preSaleId)
   return violations.map((violation) => ({
     ...violation,
     DOTSold: [],

@@ -1,5 +1,6 @@
 import type { PoDetailedRecord, PoRecord, PoTyreRecord } from "../../purchase-order/models/purchaseOrder"
 import type { SoLinkedInquiryRecord } from "../../inquiry/models/inquirySo"
+import type { SoLinkedPreSaleRecord } from "../../pre-sale/models/preSale"
 import type { SoDeliveryRecord } from "./delivery"
 export type { SoDeliveryRecord } from "./delivery"
 import type { SOCategory } from "../../../shared/constants/soCategoryConstants"
@@ -162,6 +163,7 @@ export type SoDetailedRecord = SoRecord & {
   SalesReturns?: Array<{ SalesReturnID: number; ReturnNo: string; StatusCode?: string; StatusName?: string; ReturnTypeName?: string; RequestedDate?: string; TotalQty?: number; RefundedAmount?: number }>
   Payments?: SoPaymentRecord[]
   LinkedInquiries?: SoLinkedInquiryRecord[]
+  LinkedPreSales?: SoLinkedPreSaleRecord[]
   Violations?: any[]
 }
 

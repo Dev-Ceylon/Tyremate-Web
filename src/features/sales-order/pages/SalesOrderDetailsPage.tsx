@@ -21,6 +21,7 @@ import { useSalesOrderDeliveries } from "../hooks/useSalesOrderDeliveries"
 import { useRecordDeliveryInvoice } from "../hooks/useRecordDeliveryInvoice"
 import { useGenerateDeliveryInvoice } from "../hooks/useGenerateDeliveryInvoice"
 import { LinkedInquiriesCard } from "../components/LinkedInquiriesCard"
+import { LinkedPreSalesCard } from "../components/LinkedPreSalesCard"
 import { usePrintSOPaymentReceipt } from "../hooks/usePrintSOPaymentReceipt"
 import { LoadingState } from "../../../shared/ui/progress"
 
@@ -93,7 +94,9 @@ export default function SalesOrderDetailsPage() {
     openDeliveryPayment,
   } = useRecordDeliveryInvoice({
     salesOrderId: order?.SoID ?? null,
-    hasLinkedInquiry: (order?.LinkedInquiries?.length ?? 0) > 0,
+    hasLinkedInquiry:
+      (order?.LinkedInquiries?.length ?? 0) > 0 ||
+      (order?.LinkedPreSales?.length ?? 0) > 0,
     recordDelivery,
     refresh,
     refreshDeliveries,
@@ -219,7 +222,7 @@ export default function SalesOrderDetailsPage() {
       <DeliveriesSection
         progress={deliveryProgress}
         deliveries={deliveries}
-        isInquiryLinked={(order.LinkedInquiries?.length ?? 0) > 0}
+        isInquiryLinked={(order.LinkedInquiries?.length ?? 0) > 0 || (order.LinkedPreSales?.length ?? 0) > 0}
         loading={isDeliveryLoading}
         onRecord={() => setIsDeliveryModalOpen(true)}
         onGenerateInvoice={handleGenerateDeliveryInvoice}
@@ -235,6 +238,9 @@ export default function SalesOrderDetailsPage() {
       />
 
       <LinkedInquiriesCard inquiries={order.LinkedInquiries} />
+      {(order.LinkedPreSales?.length ?? 0) > 0 && (
+        <LinkedPreSalesCard preSales={order.LinkedPreSales} />
+      )}
 
       <PaymentModalController
         isOpen={isPaymentModalOpen}

@@ -6,6 +6,8 @@ const VIOLATION_COLUMNS = `
   v.SoTyreID,
   v.InquiryID,
   v.InquiryItemID,
+  v.PreSaleID,
+  v.PreSaleItemID,
   v.TyreID,
   v.BatteryID,
   v.ProductId,
@@ -86,6 +88,8 @@ exports.insertSOPolicyViolation = (violation) => {
         SoTyreID,
         InquiryID,
         InquiryItemID,
+        PreSaleID,
+        PreSaleItemID,
         TyreID,
         BatteryID,
         ProductId,
@@ -103,13 +107,15 @@ exports.insertSOPolicyViolation = (violation) => {
         ApprovedDateTime,
         ResponsibleUser
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `)
     .run(
       violation.SoID ?? null,
       violation.SoTyreID ?? null,
       violation.InquiryID ?? null,
       violation.InquiryItemID ?? null,
+      violation.PreSaleID ?? null,
+      violation.PreSaleItemID ?? null,
       violation.TyreID ?? null,
       violation.BatteryID ?? null,
       violation.ProductId ?? null,
@@ -252,6 +258,52 @@ exports.deletePendingInquiryViolations = (inquiryId, violationTypeCode = null) =
   return db
     .prepare("DELETE FROM SOPolicyViolation WHERE InquiryID = ? AND IsApproved = 0")
     .run(inquiryId)
+}
+
+exports.getSOPolicyViolationsByPreSaleId = (preSaleId) => {
+  return withDots(
+    db
+      .prepare(`
+        ${selectSOPolicyViolations}
+        WHERE v.PreSaleID = ?
+        ORDER BY v.Id DESC
+      `)
+      .all(preSaleId)
+  )
+}
+
+exports.getApprovedViolationsByPreSaleIds = (preSaleIds = []) => {
+  const validIds = [
+    ...new Set(
+      (Array.isArray(preSaleIds) ? preSaleIds : [])
+        .map((id) => Number(id))
+        .filter((id) => Number.isInteger(id) && id > 0)
+    ),
+  ]
+  if (validIds.length === 0) return []
+
+  const placeholders = validIds.map(() => "?").join(", ")
+  return withDots(
+    db
+      .prepare(`
+        ${selectSOPolicyViolations}
+        WHERE v.PreSaleID IN (${placeholders})
+          AND v.IsApproved = 1
+        ORDER BY v.Id DESC
+      `)
+      .all(...validIds)
+  )
+}
+
+exports.deletePendingPreSaleViolations = (preSaleId, violationTypeCode = null) => {
+  if (violationTypeCode) {
+    return db
+      .prepare("DELETE FROM SOPolicyViolation WHERE PreSaleID = ? AND IsApproved = 0 AND ViolationTypeCode = ?")
+      .run(preSaleId, violationTypeCode)
+  }
+  return db
+    .prepare("DELETE FROM SOPolicyViolation WHERE PreSaleID = ? AND IsApproved = 0")
+    .run(preSaleId)
 }
 
 exports.getSOPolicyViolationsByTyreId = (tyreId) => {

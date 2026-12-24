@@ -13,6 +13,10 @@ export const violationService = {
     return violationClient.getByInquiryId(inquiryId);
   },
 
+  async getByPreSaleId(preSaleId: number): Promise<any[]> {
+    return violationClient.getByPreSaleId(preSaleId);
+  },
+
   async getByTyreId(soTyreId: number): Promise<any[]> {
     return violationClient.getByTyreId(soTyreId);
   },

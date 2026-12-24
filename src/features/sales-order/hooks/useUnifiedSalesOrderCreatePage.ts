@@ -50,7 +50,13 @@ export function useUnifiedSalesOrderCreatePage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const inquiryIdParam = searchParams.get("inquiryId")
-  const linkedInquiryId = inquiryIdParam ? Number(inquiryIdParam) : null
+  const preSaleIdParam = searchParams.get("preSaleId")
+  const isFromPreSale = Boolean(preSaleIdParam)
+  const linkedInquiryId = preSaleIdParam
+    ? Number(preSaleIdParam)
+    : inquiryIdParam
+      ? Number(inquiryIdParam)
+      : null
   const isFromInquiry = Boolean(linkedInquiryId)
 
   const { hasPermission } = useAuthorization()
@@ -171,8 +177,14 @@ export function useUnifiedSalesOrderCreatePage() {
     if (!canCreate || !linkedInquiryId || !Number.isInteger(linkedInquiryId)) return
     let cancelled = false
     Promise.all([
-      window.api.inquirySo.getConversionLines(linkedInquiryId).catch(() => []),
-      window.api.inquiries.getInquiryById(linkedInquiryId).catch(() => null),
+      (isFromPreSale
+        ? window.api.preSaleSo.getConversionLines(linkedInquiryId)
+        : window.api.inquirySo.getConversionLines(linkedInquiryId)
+      ).catch(() => []),
+      (isFromPreSale
+        ? window.api.preSales.getPreSaleById(linkedInquiryId)
+        : window.api.inquiries.getInquiryById(linkedInquiryId)
+      ).catch(() => null),
     ])
       .then(async ([convLines, inquiry]) => {
         if (cancelled) return
@@ -232,7 +244,7 @@ export function useUnifiedSalesOrderCreatePage() {
     return () => {
       cancelled = true
     }
-  }, [canCreate, linkedInquiryId])
+  }, [canCreate, isFromPreSale, linkedInquiryId])
 
   const netTotal = useMemo(() => {
     return lines.reduce((sum, line) => {
@@ -564,7 +576,8 @@ export function useUnifiedSalesOrderCreatePage() {
                 }
               : undefined,
           CreditOverride: creditOverride.approved ? creditOverride : undefined,
-          InquiryID: linkedInquiryId || undefined,
+          InquiryID: !isFromPreSale ? (linkedInquiryId || undefined) : undefined,
+          PreSaleID: isFromPreSale ? (linkedInquiryId || undefined) : undefined,
           // When Take Now items are delivered immediately, payment is recorded against
           // Delivery #1's invoice (not left as an unallocated SO advance).
           Payment: hasTakeNowDelivery ? undefined : payment,
@@ -654,6 +667,7 @@ export function useUnifiedSalesOrderCreatePage() {
       creditOverride,
       customerMode,
       isFromInquiry,
+      isFromPreSale,
       lines,
       linkedInquiryId,
       navigate,

@@ -205,6 +205,39 @@ const api = {
     getConversionLines: (inquiryId) => ipcRenderer.invoke("inquirySo:getConversionLines", inquiryId),
   },
 
+  preSales: {
+    getPreSales: () => ipcRenderer.invoke("preSales:getAll"),
+    getPreSalesPaged: (params) => ipcRenderer.invoke("preSales:getPaged", params),
+    getPreSaleById: (preSaleId) => ipcRenderer.invoke("preSales:getById", preSaleId),
+    createPreSale: (data) => ipcRenderer.invoke("preSales:create", data),
+    updatePreSale: (preSaleId, data) => ipcRenderer.invoke("preSales:update", preSaleId, data),
+    deletePreSale: (preSaleId) => ipcRenderer.invoke("preSales:delete", preSaleId),
+    updatePreSaleStatus: (preSaleId, status) =>
+      ipcRenderer.invoke("preSales:updateStatus", preSaleId, status),
+    completeDelivery: (preSaleId, deliveryId) =>
+      ipcRenderer.invoke("preSales:completeDelivery", preSaleId, deliveryId),
+    makePayment: (preSaleId, payment) =>
+      ipcRenderer.invoke("preSales:makePayment", preSaleId, payment),
+    makeDeliveryPayment: (preSaleId, deliveryId, payment) =>
+      ipcRenderer.invoke("preSales:makeDeliveryPayment", preSaleId, deliveryId, payment),
+    completeChequePayment: (preSaleId, paymentId) =>
+      ipcRenderer.invoke("preSales:completeChequePayment", preSaleId, paymentId),
+    addReminder: (preSaleId, data) => ipcRenderer.invoke("preSaleReminders:add", preSaleId, data),
+    updateReminder: (reminderId, data) =>
+      ipcRenderer.invoke("preSaleReminders:update", reminderId, data),
+    markReminderDone: (reminderId, isDone) =>
+      ipcRenderer.invoke("preSaleReminders:markDone", reminderId, isDone),
+    deleteReminder: (reminderId) => ipcRenderer.invoke("preSaleReminders:delete", reminderId),
+  },
+
+  preSaleSo: {
+    getByPreSaleId: (preSaleId) => ipcRenderer.invoke("preSaleSo:getByPreSaleId", preSaleId),
+    getBySoId: (soId) => ipcRenderer.invoke("preSaleSo:getBySoId", soId),
+    link: (preSaleId, soId) => ipcRenderer.invoke("preSaleSo:link", preSaleId, soId),
+    unlink: (preSaleId, soId) => ipcRenderer.invoke("preSaleSo:unlink", preSaleId, soId),
+    getConversionLines: (preSaleId) => ipcRenderer.invoke("preSaleSo:getConversionLines", preSaleId),
+  },
+
   reminders: {
     getReminders: () => ipcRenderer.invoke("reminders:getAll"),
     getTodaysPendingReminders: () => ipcRenderer.invoke("reminders:getTodaysPending"),
@@ -783,6 +816,7 @@ const api = {
   violations: {
     getBySoId: (soId) => ipcRenderer.invoke("violations:getBySoId", soId),
     getByInquiryId: (inquiryId) => ipcRenderer.invoke("violations:getByInquiryId", inquiryId),
+    getByPreSaleId: (preSaleId) => ipcRenderer.invoke("violations:getByPreSaleId", preSaleId),
     getByTyreId: (soTyreId) => ipcRenderer.invoke("violations:getByTyreId", soTyreId),
     getAll: (filters) => ipcRenderer.invoke("violations:getAll", filters),
     getPending: () => ipcRenderer.invoke("violations:getPending"),

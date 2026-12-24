@@ -19,8 +19,20 @@ export interface ViolationItemDisplay {
 }
 
 export function getViolationSource(
-  violation: Pick<ViolationGroup, "SoID" | "InquiryID">
+  violation: Pick<ViolationGroup, "SoID" | "InquiryID" | "PreSaleID">
 ): ViolationSourceDisplay {
+  if (violation.PreSaleID && !violation.SoID) {
+    return {
+      kind: "inquiry",
+      id: violation.PreSaleID,
+      code: `PS-#${violation.PreSaleID}`,
+      label: "Pre Sale",
+      path: `/pre-sales/${violation.PreSaleID}`,
+      openLabel: `Open Pre Sale #PS-${violation.PreSaleID}`,
+      shortOpenLabel: `Open Pre Sale #PS-${violation.PreSaleID}`,
+    };
+  }
+
   if (violation.InquiryID && !violation.SoID) {
     return {
       kind: "inquiry",
