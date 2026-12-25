@@ -5,7 +5,8 @@
   "description": "TyreMate ERP - Next.js web edition (static export for GitHub Pages)",
   "scripts": {
     "predev": "node scripts/prepare.mjs",
-    "dev": "next dev --webpack",
+    "dev": "next dev",
+    "dev:webpack": "next dev --webpack",
     "prebuild": "node scripts/prepare.mjs",
     "build": "next build --webpack",
     "start": "node tests/helpers/pagesServer.mjs out 3000",

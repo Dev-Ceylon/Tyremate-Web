@@ -165,6 +165,7 @@ export const Link = React.forwardRef<HTMLAnchorElement, LinkProps>(function Link
       ref={ref}
       href={href}
       replace={replace}
+      prefetch={process.env.NODE_ENV === "production" ? undefined : false}
       onClick={(event) => {
         navigationState = state ?? null
         onClick?.(event)

@@ -21,6 +21,16 @@ const nextConfig = {
   env: {
     NEXT_PUBLIC_BASE_PATH: basePath,
   },
+  turbopack: {
+    resolveAlias: {
+      electron: "./backend/platform/electron.js",
+      crypto: "./web/shared/emptyModule.js",
+      "node:crypto": "./web/shared/emptyModule.js",
+      fs: "./web/shared/emptyModule.js",
+      path: "path-browserify",
+      events: "events",
+    },
+  },
   webpack(config) {
     config.resolve.alias = {
       ...config.resolve.alias,
