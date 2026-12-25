@@ -87,6 +87,8 @@ const db = require("../../../packages/database/connection")
 const SEED_MARKER_KEY = "seed.coreVersion"
 const REMOTE_EXPIRY_MONITOR_INTERVAL_MS = 30 * 60 * 1000
 const REMOTE_NOTIFICATION_MONITOR_INTERVAL_MS = 10 * 60 * 1000
+const LOCAL_EXPIRY_MONITOR_INTERVAL_MS = 5 * 60 * 1000
+const LOCAL_NOTIFICATION_MONITOR_INTERVAL_MS = 2 * 60 * 1000
 
 function hashText(text) {
   let h = 2166136261
@@ -176,37 +178,33 @@ async function start({ startMonitors = true } = {}) {
   if (!isLocked && startMonitors && !monitorsStarted) {
     monitorsStarted = true
     const isRemote = db.name === "libsql"
-    if (isRemote) {
-      tyreExpiryMonitor.start({
-        intervalMs: REMOTE_EXPIRY_MONITOR_INTERVAL_MS,
-        initialDelayMs: 10000,
-        requireAuth: true,
-        pauseWhenHidden: true,
-      })
-      batteryReminderMonitor.start({
-        intervalMs: REMOTE_EXPIRY_MONITOR_INTERVAL_MS,
-        initialDelayMs: 20000,
-        requireAuth: true,
-        pauseWhenHidden: true,
-      })
-      productLifecycleMonitor.start({
-        intervalMs: REMOTE_EXPIRY_MONITOR_INTERVAL_MS,
-        initialDelayMs: 25000,
-        requireAuth: true,
-        pauseWhenHidden: true,
-      })
-      notificationMonitor.start({
-        intervalMs: REMOTE_NOTIFICATION_MONITOR_INTERVAL_MS,
-        initialDelayMs: 30000,
-        requireAuth: true,
-        pauseWhenHidden: true,
-      })
-    } else {
-      notificationMonitor.start()
-      tyreExpiryMonitor.start()
-      batteryReminderMonitor.start()
-      productLifecycleMonitor.start()
-    }
+    const expiryIntervalMs = isRemote ? REMOTE_EXPIRY_MONITOR_INTERVAL_MS : LOCAL_EXPIRY_MONITOR_INTERVAL_MS
+    const notificationIntervalMs = isRemote ? REMOTE_NOTIFICATION_MONITOR_INTERVAL_MS : LOCAL_NOTIFICATION_MONITOR_INTERVAL_MS
+
+    tyreExpiryMonitor.start({
+      intervalMs: expiryIntervalMs,
+      initialDelayMs: 10000,
+      requireAuth: true,
+      pauseWhenHidden: true,
+    })
+    batteryReminderMonitor.start({
+      intervalMs: expiryIntervalMs,
+      initialDelayMs: 15000,
+      requireAuth: true,
+      pauseWhenHidden: true,
+    })
+    productLifecycleMonitor.start({
+      intervalMs: expiryIntervalMs,
+      initialDelayMs: 20000,
+      requireAuth: true,
+      pauseWhenHidden: true,
+    })
+    notificationMonitor.start({
+      intervalMs: notificationIntervalMs,
+      initialDelayMs: 25000,
+      requireAuth: true,
+      pauseWhenHidden: true,
+    })
     realtimeSyncService.start()
   }
   return { locked: isLocked, seed: seedResult }

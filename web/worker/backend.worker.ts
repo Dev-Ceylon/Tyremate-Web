@@ -11,6 +11,7 @@ import { SqlJsDriver } from "../db/sqljsDriver"
 import { LibsqlDriver, xhrTransport } from "../db/libsqlDriver"
 import { cloneDatabase, dumpSql, isSqliteFile, listTables } from "../db/clone"
 import { idbDelete, idbGet, idbPut, LOCAL_DB_KEY } from "./idb"
+import { createCoalescedPersister } from "./localPersist"
 import { createPostWriteSyncScheduler } from "./postWriteSync"
 import { redactDatabaseSecrets, type KnownDatabaseSecrets } from "../shared/redact"
 import type { BackendInitInfo, DatabaseConfig, DbAdminOp, FromWorker, ToWorker } from "../shared/protocol"
@@ -27,7 +28,6 @@ let localDriver: SqlJsDriver | null = null
 let electron: { invokeHandler: (c: string, a: unknown[]) => Promise<unknown>; listChannels: () => string[] } | null = null
 let bootstrap: { seedDatabase: (o?: { force?: boolean }) => Promise<unknown>; stop: () => void } | null = null
 let frozen = false
-let saveChain: Promise<void> = Promise.resolve()
 let mainRequestSeq = 0
 const pendingMain = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>()
 let activeSecrets: KnownDatabaseSecrets = { urls: [] }
@@ -106,17 +106,19 @@ function tryLocalLock(): Promise<boolean> {
   })
 }
 
+const localPersister = createCoalescedPersister(
+  async () => {
+    if (!localDriver || frozen) return
+    await idbPut(LOCAL_DB_KEY, localDriver.export())
+  },
+  (error) => {
+    post({ type: "persistError", error: sanitizeWorkerError(error) })
+  },
+)
+
 function persistLocal(): Promise<void> {
-  if (!localDriver || frozen) return saveChain
-  saveChain = saveChain
-    .then(async () => {
-      if (!localDriver || frozen) return
-      await idbPut(LOCAL_DB_KEY, localDriver.export())
-    })
-    .catch((error) => {
-      post({ type: "persistError", error: sanitizeWorkerError(error) })
-    })
-  return saveChain
+  if (!localDriver || frozen) return localPersister.waitForIdle()
+  return localPersister.persist()
 }
 
 const REALTIME_INTERNAL_CHANNELS = new Set(["realtime:getSyncState", "realtime:setVisibility"])
@@ -274,7 +276,7 @@ async function dbAdmin(request: DbAdminOp): Promise<unknown> {
       if (db) assertSuperAdmin()
       frozen = true
       postWriteSync.cancel()
-      await saveChain
+      await localPersister.waitForIdle()
       await idbDelete(LOCAL_DB_KEY)
       return { restartRequired: true }
     }
@@ -324,7 +326,7 @@ async function dbAdmin(request: DbAdminOp): Promise<unknown> {
         if (localDriver) {
           frozen = true
           postWriteSync.cancel()
-          await saveChain
+          await localPersister.waitForIdle()
           await idbPut(LOCAL_DB_KEY, bytes)
         } else {
           cloneDatabase(incoming, db, { overwrite: true })

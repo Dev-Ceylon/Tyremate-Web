@@ -35,6 +35,7 @@ export interface SqlDriver {
 }
 
 const READ_ONLY_PREFIX = /^\s*(select|with|pragma\s+table_info|pragma\s+index_list|explain)\b/i
+const DDL_OR_PRAGMA_WRITE = /^\s*(create|alter|drop|vacuum|reindex|attach|detach|pragma\s+\w+\s*=)/i
 
 /** Normalises JS values into SQLite-bindable values (lenient superset of better-sqlite3). */
 export function toSqlValue(value: unknown): SqlValue {
@@ -118,8 +119,11 @@ export class CompatStatement {
 
   run(...args: unknown[]): RunResult {
     const { sql, values } = bindParams(this.source, args)
-    this.db.markDirty()
-    return guard(() => this.db.driver.run(sql, values))
+    const result = guard(() => this.db.driver.run(sql, values))
+    if (result.changes > 0 || DDL_OR_PRAGMA_WRITE.test(this.source)) {
+      this.db.markDirty()
+    }
+    return result
   }
 
   get(...args: unknown[]): unknown {
@@ -205,10 +209,10 @@ export class CompatDatabase {
     const wrapper = (...args: unknown[]) => {
       const nested = this.depth > 0
       const savepoint = nested ? `tm_sp_${++this.savepointCounter}` : null
+      const wasDirtyBefore = this.dirty
 
       guard(() => (nested ? this.driver.query(`SAVEPOINT ${savepoint}`, []) : this.driver.begin()))
       this.depth += 1
-      this.markDirty()
 
       let result: unknown
       try {
@@ -224,6 +228,7 @@ export class CompatDatabase {
             this.driver.query(`RELEASE SAVEPOINT ${savepoint}`, [])
           } else {
             this.driver.rollback()
+            if (!wasDirtyBefore) this.dirty = false
           }
         } catch {
           // The original error is more useful than a rollback failure.

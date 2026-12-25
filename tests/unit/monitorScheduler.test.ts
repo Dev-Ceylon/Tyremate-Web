@@ -122,4 +122,26 @@ describe("monitorScheduler", () => {
 
     scheduler.stop()
   })
+
+  it("defers tick when shouldDefer returns true", () => {
+    const onTick = vi.fn()
+    let busy = true
+    const scheduler = monitorScheduler.createMonitorScheduler(onTick)
+
+    scheduler.start({
+      intervalMs: 60000,
+      initialDelayMs: 1000,
+      shouldDefer: () => busy,
+      deferMs: 1500,
+    })
+
+    vi.advanceTimersByTime(1000)
+    expect(onTick).not.toHaveBeenCalled()
+
+    busy = false
+    vi.advanceTimersByTime(1500)
+    expect(onTick).toHaveBeenCalledTimes(1)
+
+    scheduler.stop()
+  })
 })
