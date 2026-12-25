@@ -16,11 +16,11 @@ type TabDefinition =
   | { id: "database" | "storage" | "system-lock"; label: string; superAdminOnly: true }
 
 const TABS: readonly TabDefinition[] = [
-  { id: "business", label: "Business profile", permission: "settings.manage" },
   { id: "database", label: "Database", superAdminOnly: true },
   { id: "storage", label: "File storage", superAdminOnly: true },
   { id: "users", label: "Users", permission: "user.manage" },
   { id: "system-lock", label: "System lock", superAdminOnly: true },
+  { id: "business", label: "Business profile", permission: "settings.manage" },
 ] as const
 
 type TabId = (typeof TABS)[number]["id"]

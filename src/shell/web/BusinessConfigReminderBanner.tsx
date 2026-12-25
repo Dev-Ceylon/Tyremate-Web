@@ -61,7 +61,7 @@ export function BusinessConfigReminderBanner() {
   }
 
   return (
-    <div className="app-shell tm-banner-shell">
+    <div className="app-shell">
       <div className="tm-banner" role="alert">
         <span>
           Business configuration is incomplete. Please configure your company name, address, and phone number so

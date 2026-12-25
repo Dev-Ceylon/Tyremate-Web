@@ -132,7 +132,11 @@
 .top-nav-brand:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 .top-nav-brand .tm-logo { border-radius: 9px; }
 .top-nav-links { flex: 1 1 auto; min-width: 0; }
-.top-nav-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.top-nav-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.top-nav-actions .ghost-link { padding-inline: 8px; }
+@media (min-width: 1024px) and (max-width: 1180px) {
+  .top-nav-account-name { display: none; }
+}
 .top-nav-account { display: inline-flex; align-items: center; gap: 6px; max-width: 14rem; }
 .top-nav-account-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .top-nav-drawer-header,
@@ -306,7 +310,7 @@ img { max-width: 100%; height: auto; }
 }
 
 /* Default-password banner: compact, dismissible for the session. */
-.tm-banner-actions { display: inline-flex; gap: var(--space-3); align-items: center; flex-shrink: 0; }
+.tm-banner-actions { display: inline-flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; flex-shrink: 0; max-width: 100%; }
 .tm-banner-dismiss {
   border: 0;
   background: transparent;
