@@ -16,6 +16,8 @@ const ctx = () => {
 // only settings managers may change it.
 registerIpcHandler("admin:getCloudinaryConfig", {}, () => appSettingsService.getCloudinaryConfig())
 registerServiceHandler("admin:setCloudinaryConfig", { permission: "settings.manage" }, appSettingsService, "setCloudinaryConfig")
+registerIpcHandler("admin:getBusinessConfig", { auth: true }, () => appSettingsService.getBusinessConfig())
+registerServiceHandler("admin:setBusinessConfig", { permission: "settings.manage" }, appSettingsService, "setBusinessConfig")
 
 registerServiceHandler("admin:listUsers", { permission: "user.manage" }, userAdminService, "listUsers")
 registerServiceHandler("admin:listRoles", { permission: "user.manage" }, userAdminService, "listRoles")

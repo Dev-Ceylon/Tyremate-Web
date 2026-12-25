@@ -7,10 +7,138 @@ const CLOUDINARY_KEYS = {
   folder: "cloudinary.folder",
 }
 
+const BUSINESS_KEYS = {
+  businessName: "business.name",
+  tagline: "business.tagline",
+  address: "business.address",
+  phone: "business.phone",
+  secondaryPhone: "business.secondaryPhone",
+  email: "business.email",
+  website: "business.website",
+  registrationNo: "business.registrationNo",
+  vatNo: "business.vatNo",
+  tinNo: "business.tinNo",
+  footerNote: "business.footerNote",
+}
+
 const RECEIPT_MASTER_KEY = "receipts.masterKey"
 
 function trimOrEmpty(value) {
   return typeof value === "string" ? value.trim() : ""
+}
+
+function assertMaxLength(value, max, label) {
+  if (value.length > max) {
+    throw new Error(`${label} must be ${max} characters or fewer`)
+  }
+}
+
+exports.getBusinessConfig = () => {
+  const rows = repo.getMany("business.")
+  const map = new Map(rows.map((r) => [r.SettingKey, r]))
+  const val = (key) => trimOrEmpty(map.get(key)?.SettingValue ?? "")
+
+  const businessName = val(BUSINESS_KEYS.businessName)
+  const tagline = val(BUSINESS_KEYS.tagline)
+  const address = val(BUSINESS_KEYS.address)
+  const phone = val(BUSINESS_KEYS.phone)
+  const secondaryPhone = val(BUSINESS_KEYS.secondaryPhone)
+  const email = val(BUSINESS_KEYS.email)
+  const website = val(BUSINESS_KEYS.website)
+  const registrationNo = val(BUSINESS_KEYS.registrationNo)
+  const vatNo = val(BUSINESS_KEYS.vatNo)
+  const tinNo = val(BUSINESS_KEYS.tinNo)
+  const footerNote = val(BUSINESS_KEYS.footerNote)
+
+  const phones = [phone, secondaryPhone].filter(Boolean).join(" / ")
+  const contactLine = [
+    phones ? `Tel: ${phones}` : "",
+    email ? `Email: ${email}` : "",
+    website || "",
+  ]
+    .filter(Boolean)
+    .join(" | ")
+
+  const taxLine = [
+    registrationNo ? `Reg No: ${registrationNo}` : "",
+    vatNo ? `VAT: ${vatNo}` : "",
+    tinNo ? `TIN: ${tinNo}` : "",
+  ]
+    .filter(Boolean)
+    .join(" | ")
+
+  const updatedAt =
+    rows
+      .map((r) => r.UpdatedAt)
+      .filter(Boolean)
+      .sort()
+      .pop() || null
+
+  return {
+    businessName,
+    tagline,
+    address,
+    phone,
+    secondaryPhone,
+    email,
+    website,
+    registrationNo,
+    vatNo,
+    tinNo,
+    footerNote,
+    contactLine,
+    taxLine,
+    configured: Boolean(businessName && address && phone),
+    updatedAt,
+  }
+}
+
+exports.setBusinessConfig = (config = {}, ctx = {}) => {
+  const businessName = trimOrEmpty(config.businessName)
+  const tagline = trimOrEmpty(config.tagline)
+  const address = trimOrEmpty(config.address)
+  const phone = trimOrEmpty(config.phone)
+  const secondaryPhone = trimOrEmpty(config.secondaryPhone)
+  const email = trimOrEmpty(config.email)
+  const website = trimOrEmpty(config.website)
+  const registrationNo = trimOrEmpty(config.registrationNo)
+  const vatNo = trimOrEmpty(config.vatNo)
+  const tinNo = trimOrEmpty(config.tinNo)
+  const footerNote = trimOrEmpty(config.footerNote)
+
+  if (!businessName) throw new Error("Business name is required")
+  if (!address) throw new Error("Business address is required")
+  if (!phone) throw new Error("Primary phone number is required")
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new Error("Please enter a valid business email address")
+  }
+
+  assertMaxLength(businessName, 120, "Business name")
+  assertMaxLength(tagline, 150, "Tagline")
+  assertMaxLength(address, 250, "Business address")
+  assertMaxLength(phone, 40, "Primary phone")
+  assertMaxLength(secondaryPhone, 40, "Secondary phone")
+  assertMaxLength(email, 120, "Email")
+  assertMaxLength(website, 150, "Website")
+  assertMaxLength(registrationNo, 80, "Registration number")
+  assertMaxLength(vatNo, 80, "VAT number")
+  assertMaxLength(tinNo, 80, "TIN number")
+  assertMaxLength(footerNote, 250, "Footer note")
+
+  const by = ctx && ctx.changedBy ? String(ctx.changedBy) : null
+  repo.set(BUSINESS_KEYS.businessName, businessName, by)
+  repo.set(BUSINESS_KEYS.tagline, tagline, by)
+  repo.set(BUSINESS_KEYS.address, address, by)
+  repo.set(BUSINESS_KEYS.phone, phone, by)
+  repo.set(BUSINESS_KEYS.secondaryPhone, secondaryPhone, by)
+  repo.set(BUSINESS_KEYS.email, email, by)
+  repo.set(BUSINESS_KEYS.website, website, by)
+  repo.set(BUSINESS_KEYS.registrationNo, registrationNo, by)
+  repo.set(BUSINESS_KEYS.vatNo, vatNo, by)
+  repo.set(BUSINESS_KEYS.tinNo, tinNo, by)
+  repo.set(BUSINESS_KEYS.footerNote, footerNote, by)
+
+  return exports.getBusinessConfig()
 }
 
 exports.getCloudinaryConfig = () => {

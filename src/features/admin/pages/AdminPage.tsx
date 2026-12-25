@@ -8,13 +8,15 @@ import { SchemaStatusCard } from "../components/SchemaStatusCard"
 import { CloudinarySettingsCard } from "../components/CloudinarySettingsCard"
 import { UsersCard } from "../components/UsersCard"
 import { SystemLockCard } from "../components/SystemLockCard"
+import { BusinessConfigCard } from "../components/BusinessConfigCard"
 import { isSuperAdmin as checkIsSuperAdmin } from "../../../shared/auth/permissions"
 
 type TabDefinition =
-  | { id: "users"; label: string; permission: string }
+  | { id: "business" | "users"; label: string; permission: string }
   | { id: "database" | "storage" | "system-lock"; label: string; superAdminOnly: true }
 
 const TABS: readonly TabDefinition[] = [
+  { id: "business", label: "Business profile", permission: "settings.manage" },
   { id: "database", label: "Database", superAdminOnly: true },
   { id: "storage", label: "File storage", superAdminOnly: true },
   { id: "users", label: "Users", permission: "user.manage" },
@@ -57,8 +59,10 @@ export default function AdminPage() {
           <h1>Admin panel</h1>
           <p className="hero-text">
             {isSuperAdmin
-              ? "Configure the database, file storage, security lock, and user access for this TyreMate installation."
-              : "Manage user access and staff accounts for this TyreMate installation."}
+              ? "Configure business identity, database, file storage, security lock, and user access for this TyreMate installation."
+              : hasPermission("settings.manage")
+                ? "Configure business identity and manage user access for this TyreMate installation."
+                : "Manage user access and staff accounts for this TyreMate installation."}
           </p>
         </div>
       </section>
@@ -83,6 +87,7 @@ export default function AdminPage() {
       ) : null}
 
       <div role="tabpanel" id={`admin-panel-${activeTab}`} aria-labelledby={`admin-tab-${activeTab}`} className="tm-admin">
+        {activeTab === "business" && hasPermission("settings.manage") ? <BusinessConfigCard /> : null}
         {activeTab === "database" && isSuperAdmin ? (
           <>
             <SchemaStatusCard />

@@ -31,6 +31,29 @@ export interface CloudinaryConfig {
   configured: boolean
 }
 
+export interface BusinessConfig {
+  businessName: string
+  tagline: string
+  address: string
+  phone: string
+  secondaryPhone: string
+  email: string
+  website: string
+  registrationNo: string
+  vatNo: string
+  tinNo: string
+  footerNote: string
+  contactLine: string
+  taxLine: string
+  configured: boolean
+  updatedAt: string | null
+}
+
+export type BusinessConfigPayload = Omit<
+  BusinessConfig,
+  "contactLine" | "taxLine" | "configured" | "updatedAt"
+>
+
 export interface AdminUser {
   id: number
   username: string
@@ -100,6 +123,9 @@ export const adminApi = {
   getCloudinaryConfig: (): Promise<CloudinaryConfig> => window.api.admin.getCloudinaryConfig(),
   setCloudinaryConfig: (config: Partial<CloudinaryConfig>): Promise<CloudinaryConfig> =>
     window.api.admin.setCloudinaryConfig(config),
+  getBusinessConfig: (): Promise<BusinessConfig> => window.api.admin.getBusinessConfig(),
+  setBusinessConfig: (config: BusinessConfigPayload): Promise<BusinessConfig> =>
+    window.api.admin.setBusinessConfig(config),
   listUsers: (): Promise<AdminUser[]> => window.api.admin.listUsers(),
   listRoles: (): Promise<AdminRole[]> => window.api.admin.listRoles(),
   createUser: (payload: { username: string; displayName?: string; password: string; roleIds: number[] }) =>

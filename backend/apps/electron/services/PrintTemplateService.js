@@ -1,5 +1,41 @@
 // Web edition: templates are bundled at build time (scripts/prepare.mjs).
 const bundledTemplates = require("../../../platform/templates.generated");
+const appSettingsService = require("../../../packages/services/appSettingsService");
+
+function _escapeHtml(value) {
+    return String(value ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
+
+function _getBusinessTemplateContext() {
+    let cfg = null;
+    try {
+        cfg = appSettingsService.getBusinessConfig();
+    } catch {
+        cfg = null;
+    }
+    const rawName = cfg?.businessName || "TyreMate";
+    const rawFooter = cfg?.footerNote || "Thank you for your business.";
+    return {
+        companyName: _escapeHtml(rawName),
+        companyTagline: _escapeHtml(cfg?.tagline || ""),
+        companyAddress: _escapeHtml(cfg?.address || ""),
+        companyPhone: _escapeHtml(cfg?.phone || ""),
+        companySecondaryPhone: _escapeHtml(cfg?.secondaryPhone || ""),
+        companyEmail: _escapeHtml(cfg?.email || ""),
+        companyWebsite: _escapeHtml(cfg?.website || ""),
+        companyRegistrationNo: _escapeHtml(cfg?.registrationNo || ""),
+        companyVatNo: _escapeHtml(cfg?.vatNo || ""),
+        companyTinNo: _escapeHtml(cfg?.tinNo || ""),
+        companyContactLine: _escapeHtml(cfg?.contactLine || ""),
+        companyTaxLine: _escapeHtml(cfg?.taxLine || ""),
+        companyFooterNote: _escapeHtml(rawFooter),
+    };
+}
 
 function _load(templateName) {
     const content = bundledTemplates[templateName];
@@ -50,10 +86,11 @@ function _renderValues(html, data) {
     });
 }
 
-function render(templateName, data) {
+function render(templateName, data = {}) {
+    const mergedData = { ..._getBusinessTemplateContext(), ...(data || {}) };
     let html = _load(templateName);
-    html = _renderBlock(html, data);
-    html = _renderValues(html, data);
+    html = _renderBlock(html, mergedData);
+    html = _renderValues(html, mergedData);
     return html;
 }
 

@@ -10,6 +10,7 @@ import { Icons } from "../../shared/ui/icons/icon"
 import PermissionGate from "../../shared/components/PermissionGate"
 import { useAuthorization } from "../../shared/hooks/auth/useAuthorization"
 import { DefaultPasswordBanner } from "../web/DefaultPasswordBanner"
+import { BusinessConfigReminderBanner } from "../web/BusinessConfigReminderBanner"
 import { BrandLogo } from "../web/BrandLogo"
 import { installTableCellWrapping } from "../web/tableCells"
 
@@ -240,6 +241,12 @@ export default function AppLayout() {
             <span className="top-nav-account-name">{user?.displayName || user?.username || "Account"}</span>
           </NavLink>
 
+          <PermissionGate anyPermission={["settings.manage", "user.manage"]}>
+            <NavLink className="ghost-link" to="/admin" title="Admin panel" aria-label="Admin panel">
+              <Icons.Settings size={18} />
+            </NavLink>
+          </PermissionGate>
+
           <button
             className="icon-button"
             type="button"
@@ -290,6 +297,7 @@ export default function AppLayout() {
       {isMenuOpen ? <div className="top-nav-backdrop" aria-hidden="true" onClick={closeMenu} /> : null}
 
       {user?.usingDefaultPassword ? <DefaultPasswordBanner /> : null}
+      {hasPermission("settings.manage") ? <BusinessConfigReminderBanner /> : null}
 
       <Outlet />
 

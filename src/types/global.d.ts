@@ -1060,6 +1060,8 @@ declare global {
       admin: {
         getCloudinaryConfig: () => Promise<any>
         setCloudinaryConfig: (config: any) => Promise<any>
+        getBusinessConfig: () => Promise<any>
+        setBusinessConfig: (config: any) => Promise<any>
         listUsers: () => Promise<any[]>
         listRoles: () => Promise<any[]>
         createUser: (payload: any) => Promise<{ id: number }>

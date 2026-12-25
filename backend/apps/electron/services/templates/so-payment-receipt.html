@@ -24,7 +24,11 @@
 <body>
   <main class="receipt">
     <header class="header">
-      <h1>TyreMate</h1>
+      <h1>{{companyName}}</h1>
+      {{#if companyTagline}}<p>{{companyTagline}}</p>{{/if}}
+      {{#if companyAddress}}<p>{{companyAddress}}</p>{{/if}}
+      {{#if companyContactLine}}<p>{{companyContactLine}}</p>{{/if}}
+      {{#if companyTaxLine}}<p>{{companyTaxLine}}</p>{{/if}}
       <h2>PAYMENT RECEIPT</h2>
       <div class="receipt-no">Receipt No: {{receiptNumber}}</div>
       <div class="muted">Issued: {{issuedAt}}</div>
@@ -55,7 +59,7 @@
     </section>
 
     <div class="note">{{tenderNote}}</div>
-    <footer class="footer">Thank you for your business. Keep this receipt for your records.</footer>
+    <footer class="footer">{{companyFooterNote}} Keep this receipt for your records.</footer>
   </main>
 </body>
 </html>
