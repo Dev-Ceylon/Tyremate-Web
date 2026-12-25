@@ -1,6 +1,5 @@
 // Web edition: templates are bundled at build time (scripts/prepare.mjs).
 const bundledTemplates = require("../../../platform/templates.generated");
-const appSettingsService = require("../../../packages/services/appSettingsService");
 
 function _escapeHtml(value) {
     return String(value ?? "")
@@ -14,6 +13,7 @@ function _escapeHtml(value) {
 function _getBusinessTemplateContext() {
     let cfg = null;
     try {
+        const appSettingsService = require("../../../packages/services/appSettingsService");
         cfg = appSettingsService.getBusinessConfig();
     } catch {
         cfg = null;
