@@ -1,7 +1,9 @@
 <!DOCTYPE html>
 <html>
 <body style="font-family: Arial; text-align: center; padding: 40px;">
-    <h1>TyreMate</h1>
+    <h1>{{companyName}}</h1>
+    {{#if companyAddress}}<p>{{companyAddress}}</p>{{/if}}
+    {{#if companyContactLine}}<p>{{companyContactLine}}</p>{{/if}}
     <h2>Printer Test</h2>
     <p>If you can read this, printing is working correctly.</p>
     <hr>

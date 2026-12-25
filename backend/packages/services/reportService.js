@@ -1,4 +1,13 @@
 const reportRepo = require("../repositories/reportRepository")
+const appSettingsService = require("./appSettingsService")
+
+const getBusinessReportTitle = () => {
+  try {
+    return (appSettingsService.getBusinessConfig().businessName || "TYREMATE").toUpperCase()
+  } catch {
+    return "TYREMATE"
+  }
+}
 const {
   DATE_PRESETS,
   DATE_PRESET_LABELS,
@@ -425,7 +434,7 @@ exports.exportSalesReportToCsv = async ({
     const payments = reportRepo.getPaymentMethodBreakdown({ fromDate: range.fromDate, toDate: range.toDate })
 
     const lines = [
-      ["TYREMATE - SALES EXECUTIVE SUMMARY REPORT"],
+      [`${getBusinessReportTitle()} - SALES EXECUTIVE SUMMARY REPORT`],
       [`Date Range: ${range.fromDate} to ${range.toDate} (${range.label})`],
       [`Generated At: ${new Date().toLocaleString()}`],
       [],
@@ -485,7 +494,7 @@ exports.exportSalesReportToCsv = async ({
     })
 
     const lines = [
-      ["TYREMATE - TOP SELLING PRODUCTS & SERVICES"],
+      [`${getBusinessReportTitle()} - TOP SELLING PRODUCTS & SERVICES`],
       [`Date Range: ${range.fromDate} to ${range.toDate} (${range.label})`],
       [],
       ["1. TOP TYRE SALES"],

@@ -28,7 +28,11 @@
 <body>
   <main class="receipt">
     <header class="header">
-      <h1>TyreMate</h1>
+      <h1>{{companyName}}</h1>
+      {{#if companyTagline}}<p>{{companyTagline}}</p>{{/if}}
+      {{#if companyAddress}}<p>{{companyAddress}}</p>{{/if}}
+      {{#if companyContactLine}}<p>{{companyContactLine}}</p>{{/if}}
+      {{#if companyTaxLine}}<p>{{companyTaxLine}}</p>{{/if}}
       <h2>CONSOLIDATED DAG PAYMENT RECEIPT</h2>
       <div class="muted">DAG #{{dagNumber}} · Summary {{summaryNumber}} · Generated {{generatedAt}}</div>
     </header>
@@ -80,7 +84,7 @@
     </table>
 
     <div class="note">This summary lists all payment transactions recorded against this DAG retreading order. Cheques pending clearance are shown separately and are not included in settled payments.</div>
-    <footer class="footer">TyreMate · Thank you for your business.</footer>
+    <footer class="footer">{{companyName}} · {{companyFooterNote}}</footer>
   </main>
 </body>
 </html>

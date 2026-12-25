@@ -30,7 +30,11 @@
 </head>
 <body>
 <div class="header">
-  <h1>TyreMate</h1>
+  <h1>{{companyName}}</h1>
+  {{#if companyTagline}}<p>{{companyTagline}}</p>{{/if}}
+  {{#if companyAddress}}<p>{{companyAddress}}</p>{{/if}}
+  {{#if companyContactLine}}<p>{{companyContactLine}}</p>{{/if}}
+  {{#if companyTaxLine}}<p>{{companyTaxLine}}</p>{{/if}}
   <h2>Customer Statement of Account</h2>
   <p>Statement Period: {{fromDate}} to {{toDate}} &nbsp;|&nbsp; Generated: {{printedAt}}</p>
 </div>
@@ -153,7 +157,7 @@
 {{/if}}
 
 <div class="footer">
-  TyreMate &mdash; Customer Statement for {{customerCode}} ({{customerName}}) &mdash; Please quote your Invoice Number when remitting payment.
+  {{companyName}} &mdash; Customer Statement for {{customerCode}} ({{customerName}}) &mdash; Please quote your Invoice Number when remitting payment.
 </div>
 </body>
 </html>

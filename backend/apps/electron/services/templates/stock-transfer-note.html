@@ -28,7 +28,11 @@
 </head>
 <body>
 <div class="header">
-  <h1>TyreMate</h1>
+  <h1>{{companyName}}</h1>
+  {{#if companyTagline}}<p>{{companyTagline}}</p>{{/if}}
+  {{#if companyAddress}}<p>{{companyAddress}}</p>{{/if}}
+  {{#if companyContactLine}}<p>{{companyContactLine}}</p>{{/if}}
+  {{#if companyTaxLine}}<p>{{companyTaxLine}}</p>{{/if}}
   <h2>Stock Transfer Note &mdash; {{transferNo}}</h2>
   <p>Transfer Date: {{transferDate}} &nbsp;|&nbsp; Category: {{categoryLabel}} &nbsp;|&nbsp; Generated: {{printedAt}}</p>
 </div>
@@ -118,7 +122,7 @@
 </div>
 
 <div class="footer">
-  TyreMate &mdash; Stock Transfer Note {{transferNo}} &mdash; {{fromBranchName}} &rarr; {{toBranchName}}
+  {{companyName}} &mdash; Stock Transfer Note {{transferNo}} &mdash; {{fromBranchName}} &rarr; {{toBranchName}}
 </div>
 </body>
 </html>

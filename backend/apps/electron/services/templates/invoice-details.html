@@ -23,7 +23,11 @@
 </head>
 <body>
 <div class="header">
-  <h1>TyreMate</h1>
+  <h1>{{companyName}}</h1>
+  {{#if companyTagline}}<p>{{companyTagline}}</p>{{/if}}
+  {{#if companyAddress}}<p>{{companyAddress}}</p>{{/if}}
+  {{#if companyContactLine}}<p>{{companyContactLine}}</p>{{/if}}
+  {{#if companyTaxLine}}<p>{{companyTaxLine}}</p>{{/if}}
   <h2>Invoice {{invoiceNumber}}</h2>
   <p>Issued: {{printedAt}} | Invoice Date: {{invoiceDate}} | Due Date: {{dueDate}}</p>
 </div>
@@ -80,7 +84,7 @@
 </div>
 
 <div class="footer">
-  TyreMate &mdash; Invoice {{invoiceNumber}} &mdash; {{printedAt}}
+  {{companyName}} &mdash; Invoice {{invoiceNumber}} &mdash; {{printedAt}} &mdash; {{companyFooterNote}}
 </div>
 </body>
 </html>

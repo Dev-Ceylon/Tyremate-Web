@@ -156,7 +156,9 @@
   <div class="brand-left">
     <div class="brand-mark">T</div>
     <div>
-      <div class="brand-name">TyreMate</div>
+      <div class="brand-name">{{companyName}}</div>
+      {{#if companyAddress}}<div class="brand-sub">{{companyAddress}}</div>{{/if}}
+      {{#if companyContactLine}}<div class="brand-sub">{{companyContactLine}}</div>{{/if}}
       <div class="brand-sub">Warehouse Issue Note</div>
     </div>
   </div>
@@ -232,7 +234,7 @@
 </div>
 
 <div class="footer">
-  TyreMate &mdash; Warehouse Issue Note &mdash; SO #{{soId}} &mdash; {{warehouseName}} &mdash; {{printedAt}}
+  {{companyName}} &mdash; Warehouse Issue Note &mdash; SO #{{soId}} &mdash; {{warehouseName}} &mdash; {{printedAt}}
 </div>
 </body>
 </html>

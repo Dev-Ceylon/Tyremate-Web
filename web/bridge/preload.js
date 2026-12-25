@@ -963,6 +963,8 @@ const api = {
   admin: {
     getCloudinaryConfig: () => ipcRenderer.invoke("admin:getCloudinaryConfig"),
     setCloudinaryConfig: (config) => ipcRenderer.invoke("admin:setCloudinaryConfig", config),
+    getBusinessConfig: () => ipcRenderer.invoke("admin:getBusinessConfig"),
+    setBusinessConfig: (config) => ipcRenderer.invoke("admin:setBusinessConfig", config),
     listUsers: () => ipcRenderer.invoke("admin:listUsers"),
     listRoles: () => ipcRenderer.invoke("admin:listRoles"),
     createUser: (payload) => ipcRenderer.invoke("admin:createUser", payload),
