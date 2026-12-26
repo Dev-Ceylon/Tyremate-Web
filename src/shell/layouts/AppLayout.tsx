@@ -187,9 +187,9 @@ export default function AppLayout() {
               ].filter(Boolean) as any[]}
             />
           </PermissionGate>
-          <PermissionGate anyPermission={["reports.view", "settings.manage"]}>
+          <PermissionGate anyPermission={["expense.view", "reports.view", "settings.manage"]}>
             <NavLink className="ghost-link" to="/opex">
-              Opex
+              Opex &amp; Capex
             </NavLink>
           </PermissionGate>
           <PermissionGate permission="other.view">

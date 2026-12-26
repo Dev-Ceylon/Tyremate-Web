@@ -1555,3 +1555,96 @@ td > .flex-column { display: flex; flex-direction: column; gap: 2px; }
   flex-wrap: wrap;
   gap: 0.75rem;
 }
+
+/* OPEX & CAPEX Management */
+.opex-kpi-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 1rem 1.15rem;
+}
+
+.opex-kpi-card strong {
+  font-size: 1.25rem;
+  color: var(--text-heading);
+}
+
+.opex-type-pill {
+  display: inline-block;
+  padding: 0.16rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.opex-type-opex {
+  background: rgba(14, 165, 233, 0.12);
+  color: #0369a1;
+}
+
+.opex-type-capex {
+  background: rgba(124, 58, 237, 0.12);
+  color: #6d28d9;
+}
+
+.opex-cell-primary {
+  font-weight: 600;
+}
+
+.opex-cell-sub {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin-top: 0.15rem;
+}
+
+.opex-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.opex-type-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.opex-section-box {
+  padding: 0.85rem 1rem;
+  border-radius: var(--radius-md, 10px);
+  border: 1px solid var(--color-border-strong, rgba(148, 163, 184, 0.25));
+  background: rgba(248, 250, 252, 0.65);
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.opex-checkbox-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.opex-details-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 0.75rem 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.opex-details-grid p {
+  margin: 0.15rem 0 0;
+}
+
+.opex-category-add-row {
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
+}
+
+.opex-category-add-row .text-input {
+  flex: 1;
+}

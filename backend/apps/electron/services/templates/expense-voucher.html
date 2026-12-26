@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { font-family: Arial, sans-serif; font-size: 12px; color: #222; padding: 20px; margin: 0; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 14px; margin: 0 0 8px; color: #444; border-bottom: 2px solid #333; padding-bottom: 4px; }
+  .header { text-align: center; margin-bottom: 18px; }
+  .header p { margin: 2px 0; color: #666; font-size: 11px; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-weight: bold; font-size: 11px; background: #eef2ff; color: #1e40af; }
+  .summary-grid { display: flex; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+  .summary-box { width: 48%; }
+  .summary-row { display: flex; justify-content: space-between; padding: 4px 0; font-size: 12px; border-bottom: 1px solid #f1f1f1; }
+  .summary-row .label { color: #666; }
+  .summary-row .value { font-weight: bold; }
+  .notes-box { border: 1px solid #ddd; padding: 10px; margin-bottom: 16px; font-size: 11px; background: #fafafa; }
+  .signatures { display: flex; justify-content: space-between; margin-top: 36px; font-size: 11px; }
+  .sig-line { width: 30%; text-align: center; border-top: 1px solid #555; padding-top: 6px; }
+  .footer { text-align: center; font-size: 10px; color: #888; margin-top: 24px; border-top: 1px solid #eee; padding-top: 8px; }
+</style>
+</head>
+<body>
+<div class="header">
+  <h1>{{companyName}}</h1>
+  {{#if companyTagline}}<p>{{companyTagline}}</p>{{/if}}
+  {{#if companyAddress}}<p>{{companyAddress}}</p>{{/if}}
+  {{#if companyContactLine}}<p>{{companyContactLine}}</p>{{/if}}
+  {{#if companyTaxLine}}<p>{{companyTaxLine}}</p>{{/if}}
+  <h2>{{expenseTypeLabel}} Voucher — {{expenseNo}}</h2>
+  <p><span class="badge">{{status}}</span> &nbsp; Printed: {{printedAt}}</p>
+</div>
+
+<div class="summary-grid">
+  <div class="summary-box">
+    <h2>Expense Details</h2>
+    <div class="summary-row"><span class="label">Title</span><span class="value">{{title}}</span></div>
+    <div class="summary-row"><span class="label">Category</span><span class="value">{{categoryName}} ({{categoryCode}})</span></div>
+    <div class="summary-row"><span class="label">Expense Date</span><span class="value">{{expenseDate}}</span></div>
+    <div class="summary-row"><span class="label">Branch</span><span class="value">{{branchName}}</span></div>
+    <div class="summary-row"><span class="label">Vendor / Payee</span><span class="value">{{vendorName}}</span></div>
+    <div class="summary-row"><span class="label">Reference / Invoice</span><span class="value">{{invoiceNo}}</span></div>
+  </div>
+  <div class="summary-box">
+    <h2>Payment &amp; Approval</h2>
+    <div class="summary-row"><span class="label">Amount</span><span class="value">Rs {{amountFormatted}}</span></div>
+    <div class="summary-row"><span class="label">Payment Method</span><span class="value">{{paymentMethod}}</span></div>
+    <div class="summary-row"><span class="label">Bank Account</span><span class="value">{{bankName}}</span></div>
+    <div class="summary-row"><span class="label">Payment Ref</span><span class="value">{{paymentRef}}</span></div>
+    <div class="summary-row"><span class="label">Paid Date</span><span class="value">{{paidDate}}</span></div>
+    <div class="summary-row"><span class="label">Approved By</span><span class="value">{{approvedByName}}</span></div>
+  </div>
+</div>
+
+{{#if isCapex}}
+<div class="summary-box" style="width: 100%; margin-bottom: 16px;">
+  <h2>Capital Asset &amp; Depreciation</h2>
+  <div class="summary-row"><span class="label">Asset Name / Tag</span><span class="value">{{assetName}} ({{assetTag}})</span></div>
+  <div class="summary-row"><span class="label">Depreciation Method</span><span class="value">{{depreciationMethod}}</span></div>
+  <div class="summary-row"><span class="label">Useful Life / Salvage</span><span class="value">{{usefulLifeMonths}} months / Rs {{salvageValueFormatted}}</span></div>
+  <div class="summary-row"><span class="label">Monthly Depreciation / NBV</span><span class="value">Rs {{monthlyDepreciationFormatted}} / mo &nbsp;|&nbsp; NBV: Rs {{netBookValueFormatted}}</span></div>
+</div>
+{{/if}}
+
+{{#if notes}}
+<div class="notes-box">
+  <strong>Notes:</strong> {{notes}}
+</div>
+{{/if}}
+
+<div class="signatures">
+  <div class="sig-line">Prepared By ({{createdByName}})</div>
+  <div class="sig-line">Approved By ({{approvedByName}})</div>
+  <div class="sig-line">Received / Paid By</div>
+</div>
+
+<div class="footer">{{companyFooterNote}}</div>
+</body>
+</html>
