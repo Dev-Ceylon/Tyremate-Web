@@ -73,18 +73,16 @@ export function ExpenseTable({
   return (
     <>
       <div className="table-scroll">
-        <table className="product-table">
+        <table className="product-table opex-table">
           <thead>
             <tr>
-              <th>Voucher No</th>
+              <th>Voucher</th>
               <th>Type</th>
-              <th>Date</th>
               <th>Title / Asset</th>
-              <th>Category</th>
-              <th>Branch</th>
-              <th>Amount</th>
-              <th>Status</th>
-              <th>Actions</th>
+              <th>Category &amp; Branch</th>
+              <th className="text-right">Amount</th>
+              <th className="text-center">Status</th>
+              <th className="text-center">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -97,13 +95,13 @@ export function ExpenseTable({
                     <button type="button" className="opex-voucher-btn" onClick={() => onView(item)}>
                       {item.ExpenseNo}
                     </button>
+                    <div className="opex-cell-sub">{item.ExpenseDate}</div>
                   </td>
                   <td>
                     <span className={`opex-type-pill ${item.ExpenseType === "CAPEX" ? "opex-type-capex" : "opex-type-opex"}`}>
                       {item.ExpenseType}
                     </span>
                   </td>
-                  <td>{item.ExpenseDate}</td>
                   <td>
                     <div className="opex-cell-primary">
                       {item.Title}
@@ -120,22 +118,24 @@ export function ExpenseTable({
                       <div className="opex-cell-sub">{item.VendorName}</div>
                     ) : null}
                   </td>
-                  <td>{item.CategoryName}</td>
-                  <td>{item.BranchName || "All / HQ"}</td>
-                  <td className="opex-amount-cell">{formatMoney(item.Amount)}</td>
                   <td>
+                    <div className="opex-cell-primary">{item.CategoryName}</div>
+                    <div className="opex-cell-sub">{item.BranchName || "All / HQ"}</div>
+                  </td>
+                  <td className="opex-amount-cell text-right">{formatMoney(item.Amount)}</td>
+                  <td className="text-center">
                     <span className={statusClass(item.Status)}>{item.Status}</span>
                   </td>
                   <td>
-                    <div className="row-actions">
-                      <button type="button" className="secondary-action" onClick={() => onView(item)}>
+                    <div className="table-actions">
+                      <button type="button" className="secondary-action table-action" onClick={() => onView(item)}>
                         View
                       </button>
                       {canEditEntry && (
                         <PermissionGate permission="expense.edit">
                           <button
                             type="button"
-                            className="secondary-action"
+                            className="secondary-action table-action"
                             disabled={isBusy}
                             onClick={() => onEdit(item)}
                           >
@@ -147,7 +147,7 @@ export function ExpenseTable({
                         <PermissionGate permission="expense.approve">
                           <button
                             type="button"
-                            className="primary-action"
+                            className="primary-action table-action"
                             disabled={isBusy}
                             onClick={() => onApprove(item)}
                           >
@@ -155,7 +155,7 @@ export function ExpenseTable({
                           </button>
                           <button
                             type="button"
-                            className="secondary-action danger-text"
+                            className="secondary-action table-action danger-text"
                             disabled={isBusy}
                             onClick={() => onReject(item)}
                           >
@@ -167,7 +167,7 @@ export function ExpenseTable({
                         <PermissionGate permission="expense.edit">
                           <button
                             type="button"
-                            className="primary-action"
+                            className="primary-action table-action"
                             disabled={isBusy}
                             onClick={() => onMarkPaid(item)}
                           >
@@ -175,14 +175,14 @@ export function ExpenseTable({
                           </button>
                         </PermissionGate>
                       )}
-                      <button type="button" className="secondary-action" onClick={() => onPrint(item)}>
+                      <button type="button" className="secondary-action table-action" onClick={() => onPrint(item)}>
                         Print
                       </button>
                       {item.Status !== "PAID" && (
                         <PermissionGate permission="expense.delete">
                           <button
                             type="button"
-                            className="secondary-action danger-text"
+                            className="secondary-action table-action danger-text"
                             disabled={isBusy}
                             onClick={() => onDelete(item)}
                           >
@@ -199,13 +199,13 @@ export function ExpenseTable({
         </table>
       </div>
 
-      <div className="pagination-bar">
-        <span className="pagination-info">
-          Showing {items.length} of {totalCount} entries (Page {page} of {totalPages})
-        </span>
-        <div className="pagination-controls">
+      <div className="report-pagination-bar">
+        <div className="pagination-info">
+          <span>
+            Showing <strong>{items.length}</strong> of <strong>{totalCount}</strong> entries
+          </span>
           <select
-            className="text-input"
+            className="page-size-select"
             aria-label="Rows per page"
             value={limit}
             onChange={(e) => {
@@ -217,9 +217,14 @@ export function ExpenseTable({
             <option value={20}>20 / page</option>
             <option value={50}>50 / page</option>
           </select>
+        </div>
+        <div className="pagination-actions">
+          <span className="page-indicator">
+            Page {page} of {totalPages}
+          </span>
           <button
             type="button"
-            className="secondary-action"
+            className="secondary-action pagination-btn"
             disabled={page <= 1}
             onClick={() => onPageChange(page - 1)}
           >
@@ -227,7 +232,7 @@ export function ExpenseTable({
           </button>
           <button
             type="button"
-            className="secondary-action"
+            className="secondary-action pagination-btn"
             disabled={page >= totalPages}
             onClick={() => onPageChange(page + 1)}
           >
