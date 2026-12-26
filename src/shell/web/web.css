@@ -1621,10 +1621,10 @@ td > .flex-column { display: flex; flex-direction: column; gap: 2px; }
 }
 
 .opex-filter-bar {
-  display: grid;
-  grid-template-columns: minmax(220px, 1.8fr) repeat(5, minmax(135px, 1fr)) auto;
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.75rem;
-  align-items: end;
+  align-items: flex-end;
   padding: 0.9rem 1rem;
   margin: 0.85rem 0 1.1rem;
   border-radius: var(--radius-md, 10px);
@@ -1632,17 +1632,16 @@ td > .flex-column { display: flex; flex-direction: column; gap: 2px; }
   background: rgba(248, 250, 252, 0.78);
 }
 
-@media (max-width: 1180px) {
-  .opex-filter-bar {
-    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  }
-}
-
 .opex-filter-field {
   display: flex;
   flex-direction: column;
   gap: 0.3rem;
+  flex: 1 1 145px;
   min-width: 0;
+}
+
+.opex-filter-field--search {
+  flex: 2 1 220px;
 }
 
 .opex-filter-field .text-input {
@@ -1898,8 +1897,12 @@ td > .flex-column { display: flex; flex-direction: column; gap: 2px; }
 
 @media (max-width: 768px) {
   .opex-filter-bar {
-    grid-template-columns: 1fr;
     padding: 0.75rem;
+  }
+
+  .opex-filter-field,
+  .opex-filter-field--search {
+    flex: 1 1 100%;
   }
 
   .opex-filter-bar > .secondary-action {

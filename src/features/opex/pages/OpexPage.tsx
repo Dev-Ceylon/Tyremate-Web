@@ -128,7 +128,7 @@ export default function OpexPage() {
         </div>
 
         <div className="opex-filter-bar">
-          <div className="opex-filter-field">
+          <div className="opex-filter-field opex-filter-field--search">
             <span className="filter-field-label">Search</span>
             <div className="opex-search-wrap">
               <Icons.Search size={15} className="opex-search-icon" />
