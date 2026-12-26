@@ -61,6 +61,12 @@ const PERMISSIONS_SEED = [
   ['productTypes.manage', 'Create, update, and manage product types and custom attribute schemas'],
   ['products.manage',     'Create, update, and manage unified products and product-supplier mappings'],
   ['products.view',       'View and search unified products'],
+  ['expense.view',              'View OPEX and CAPEX expenses'],
+  ['expense.create',            'Create OPEX and CAPEX expense entries'],
+  ['expense.edit',              'Edit expense entries and mark approved expenses paid'],
+  ['expense.delete',            'Void or delete expense entries'],
+  ['expense.approve',           'Approve or reject OPEX and CAPEX expenses'],
+  ['expense.manage_categories', 'Create, update, and toggle OPEX and CAPEX categories'],
   ['god',              'Super access - bypasses all permission checks'],
 ]
 
@@ -83,6 +89,7 @@ const ROLE_PERMISSIONS = {
     'violations.view', 'violations.create', 'violations.approve',
     'targets.manage', 'targets.view_own',
     'products.view', 'products.manage',
+    'expense.view', 'expense.create', 'expense.edit', 'expense.approve',
   ],
   3: [
     'so.view', 'so.create',

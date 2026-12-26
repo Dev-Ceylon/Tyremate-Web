@@ -963,6 +963,25 @@ const api = {
     saveStatementCsv: (params) => ipcRenderer.invoke("supplierPayables:saveStatementCsv", params),
   },
 
+  expenses: {
+    listCategories: (options) => ipcRenderer.invoke("expense:listCategories", options),
+    createCategory: (payload) => ipcRenderer.invoke("expense:createCategory", payload),
+    updateCategory: (id, payload) => ipcRenderer.invoke("expense:updateCategory", id, payload),
+    toggleCategory: (id, isActive) => ipcRenderer.invoke("expense:toggleCategory", id, isActive),
+    getPaged: (filters) => ipcRenderer.invoke("expense:getPaged", filters),
+    getById: (id) => ipcRenderer.invoke("expense:getById", id),
+    getSummary: (filters) => ipcRenderer.invoke("expense:getSummary", filters),
+    create: (payload) => ipcRenderer.invoke("expense:create", payload),
+    update: (id, payload) => ipcRenderer.invoke("expense:update", id, payload),
+    approve: (id) => ipcRenderer.invoke("expense:approve", id),
+    reject: (id) => ipcRenderer.invoke("expense:reject", id),
+    markPaid: (id, payload) => ipcRenderer.invoke("expense:markPaid", id, payload),
+    voidExpense: (id) => ipcRenderer.invoke("expense:void", id),
+    deleteExpense: (id) => ipcRenderer.invoke("expense:delete", id),
+    exportCsv: (filters) => ipcRenderer.invoke("expense:exportCsv", filters),
+    printVoucher: (id) => ipcRenderer.invoke("expense:printVoucher", id),
+  },
+
   admin: {
     getCloudinaryConfig: () => ipcRenderer.invoke("admin:getCloudinaryConfig"),
     setCloudinaryConfig: (config) => ipcRenderer.invoke("admin:setCloudinaryConfig", config),

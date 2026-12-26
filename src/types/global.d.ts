@@ -1,3 +1,13 @@
+import type {
+  CreateExpensePayload,
+  ExpenseCategoryRecord,
+  ExpenseFilterParams,
+  ExpensePagedResult,
+  ExpenseRecord,
+  ExpenseSummary,
+  ExpenseType,
+  MarkExpensePaidPayload,
+} from "../features/opex/models/expense"
 import type { SupplierPayload, SupplierRecord, SupplierTypeRecord } from "../features/master-data/suppliers/models/supplier"
 import type {
   ProductGetPagedOptions,
@@ -1223,6 +1233,25 @@ declare global {
       }
 
       onError: (callback: (info: IpcErrorInfo) => void) => () => void
+
+      expenses: {
+        listCategories: (options?: { expenseType?: "ALL" | ExpenseType; activeOnly?: boolean }) => Promise<ExpenseCategoryRecord[]>
+        createCategory: (payload: { code: string; name: string; expenseType: ExpenseType; description?: string | null }) => Promise<ExpenseCategoryRecord>
+        updateCategory: (id: number, payload: { name: string; description?: string | null }) => Promise<ExpenseCategoryRecord>
+        toggleCategory: (id: number, isActive: boolean) => Promise<ExpenseCategoryRecord>
+        getPaged: (filters?: ExpenseFilterParams) => Promise<ExpensePagedResult>
+        getById: (id: number) => Promise<ExpenseRecord>
+        getSummary: (filters?: ExpenseFilterParams) => Promise<ExpenseSummary>
+        create: (payload: CreateExpensePayload) => Promise<ExpenseRecord>
+        update: (id: number, payload: CreateExpensePayload) => Promise<ExpenseRecord>
+        approve: (id: number) => Promise<ExpenseRecord>
+        reject: (id: number) => Promise<ExpenseRecord>
+        markPaid: (id: number, payload?: MarkExpensePaidPayload) => Promise<ExpenseRecord>
+        voidExpense: (id: number) => Promise<ExpenseRecord>
+        deleteExpense: (id: number) => Promise<{ success: true }>
+        exportCsv: (filters?: ExpenseFilterParams) => Promise<{ filename: string; csvContent: string; mimeType: string }>
+        printVoucher: (id: number) => Promise<{ success: boolean }>
+      }
 
       violations: {
         getBySoId: (soId: number) => Promise<any[]>
