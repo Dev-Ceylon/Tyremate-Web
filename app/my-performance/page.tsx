@@ -1,7 +1,2 @@
 "use client"
-import dynamic from "next/dynamic"
-
-export default dynamic(
-  () => import("@/features/sales-rep-performance/pages/MyPerformancePage"),
-  { ssr: false }
-)
+export { default } from "@/features/sales-rep-performance/pages/MyPerformancePage"

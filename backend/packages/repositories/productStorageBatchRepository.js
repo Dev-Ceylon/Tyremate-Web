@@ -36,6 +36,34 @@ exports.listByStorageId = (productStorageId, { includeEmpty = false, page = 1, l
   }
 }
 
+exports.listByStorageIds = (storageIds = [], { includeEmpty = false, limit = 100 } = {}) => {
+  const cleanIds = Array.from(
+    new Set((storageIds || []).map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0)),
+  ).slice(0, 200)
+  if (cleanIds.length === 0) return {}
+
+  const safeLimit = Math.max(1, Math.min(Number(limit) || 100, 100))
+  const qtyClause = includeEmpty ? "" : "AND Quantity > 0"
+  const placeholders = cleanIds.map(() => "?").join(", ")
+  const rows = db
+    .prepare(`
+      SELECT *
+      FROM ProductStorageBatch
+      WHERE ProductStorageId IN (${placeholders}) ${qtyClause}
+      ORDER BY ProductStorageId ASC, CASE WHEN ExpiryDate IS NULL OR ExpiryDate = '' THEN 1 ELSE 0 END ASC, ExpiryDate ASC, CreatedAt ASC, Id ASC
+    `)
+    .all(...cleanIds)
+
+  const grouped = {}
+  for (const id of cleanIds) grouped[id] = []
+  for (const row of rows) {
+    const sid = Number(row.ProductStorageId)
+    if (!grouped[sid]) grouped[sid] = []
+    if (grouped[sid].length < safeLimit) grouped[sid].push(row)
+  }
+  return grouped
+}
+
 exports.listAvailableForDeduction = ({ productId, locationId, strategy = "FEFO" }) => {
   const orderSql =
     String(strategy).toUpperCase() === "FIFO"

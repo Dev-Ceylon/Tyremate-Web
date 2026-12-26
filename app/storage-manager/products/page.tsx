@@ -1,4 +1,2 @@
 "use client"
-import dynamic from "next/dynamic"
-
-export default dynamic(() => import("@/features/storage-manager/pages/UnifiedProductStoragePage"), { ssr: false })
+export { default } from "@/features/storage-manager/pages/UnifiedProductStoragePage"

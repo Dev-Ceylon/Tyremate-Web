@@ -18,6 +18,10 @@ exports.listBatches = (productStorageId, options = {}) => {
   return productStorageBatchRepo.listByStorageId(productStorageId, options)
 }
 
+exports.listBatchesByStorageIds = (storageIds = [], options = {}) => {
+  return productStorageBatchRepo.listByStorageIds(storageIds, options)
+}
+
 exports.stockIn = (payload = {}) => {
   const productId = Number(payload.productId ?? payload.ProductId)
   const locationId = Number(payload.locationId ?? payload.LocationId)

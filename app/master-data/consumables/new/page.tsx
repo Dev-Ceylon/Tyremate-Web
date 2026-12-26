@@ -1,5 +1,2 @@
 "use client"
-// Generated route wrapper: renders the original renderer page client-side only.
-import dynamic from "next/dynamic"
-
-export default dynamic(() => import("@/features/master-data/consumables/pages/ConsumableFormPage"), { ssr: false })
+export { default } from "@/features/master-data/consumables/pages/ConsumableFormPage"

@@ -1,5 +1,2 @@
 "use client"
-// Generated route wrapper: renders the original renderer page client-side only.
-import dynamic from "next/dynamic"
-
-export default dynamic(() => import("@/features/used-tyres/pages/UsedTyresPage"), { ssr: false })
+export { default } from "@/features/used-tyres/pages/UsedTyresPage"

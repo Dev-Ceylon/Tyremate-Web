@@ -15,6 +15,12 @@ registerIpcHandler("productStorage:listBatches", { permission: "inventory.view" 
   productStorageService.listBatches(storageId, options || {}),
 )
 
+registerIpcHandler(
+  "productStorage:listBatchesByStorageIds",
+  { permission: ["inventory.view", "products.view", "inquiry.create", "so.create"] },
+  (_event, storageIds, options) => productStorageService.listBatchesByStorageIds(storageIds || [], options || {}),
+)
+
 registerServiceHandler("productStorage:stockIn", { permission: "inventory.manage" }, productStorageService, "stockIn")
 
 registerServiceHandler("productStorage:stockOut", { permission: "inventory.manage" }, productStorageService, "stockOut")

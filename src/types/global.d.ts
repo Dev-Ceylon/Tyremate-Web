@@ -705,6 +705,10 @@ declare global {
         }) => Promise<ProductStoragePagedResult>
         getByProductIds: (productIds: number[]) => Promise<ProductStockSummary[]>
         listBatches: (storageId: number, options?: { includeEmpty?: boolean; page?: number; limit?: number }) => Promise<ProductStorageBatchPagedResult>
+        listBatchesByStorageIds: (
+          storageIds: number[],
+          options?: { includeEmpty?: boolean; limit?: number },
+        ) => Promise<Record<number, ProductStorageBatchRecord[]>>
         stockIn: (payload: {
           productId: number
           locationId: number
@@ -776,6 +780,7 @@ declare global {
         getWarehouseDispatch: (soId: number) => Promise<SoWarehouseDispatch>
         getDeliveryWarehouseDispatch: (soId: number, deliveryId: number) => Promise<SoWarehouseDispatch>
         getDeliveryProgress: (soId: number) => Promise<SoDeliveryProgress>
+        getDeliveryProgressBatch: (soIds: number[]) => Promise<Record<number, SoDeliveryProgress | null>>
         getDeliveries: (soId: number) => Promise<SoDeliveryRecord[]>
         getDeliveryById: (deliveryId: number) => Promise<SoDeliveryRecord | null>
         getGatePasses: () => Promise<SOGatePassRecord[]>

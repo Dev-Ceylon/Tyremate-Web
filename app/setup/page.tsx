@@ -1,4 +1,2 @@
 "use client"
-import dynamic from "next/dynamic"
-
-export default dynamic(() => import("@/features/admin/pages/SetupPage"), { ssr: false })
+export { default } from "@/features/admin/pages/SetupPage"

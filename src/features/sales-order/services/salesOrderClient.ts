@@ -119,6 +119,10 @@ export const salesOrderClient = {
     return window.api.so.getDeliveryProgress(soId)
   },
 
+  getDeliveryProgressBatch(soIds: number[]): Promise<Record<number, SoDeliveryProgress | null>> {
+    return window.api.so.getDeliveryProgressBatch(soIds)
+  },
+
   getDeliveries(soId: number): Promise<SoDeliveryRecord[]> {
     return window.api.so.getDeliveries(soId)
   },

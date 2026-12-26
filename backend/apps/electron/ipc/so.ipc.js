@@ -24,6 +24,10 @@ registerIpcHandler("so:getDeliveryWarehouseDispatch", { permission: "so.view" },
 
 registerIpcHandler("so:getDeliveryProgress", { permission: "so.view" }, (_event, soId) => soService.getDeliveryProgress(soId))
 
+registerIpcHandler("so:getDeliveryProgressBatch", { permission: "so.view" }, (_event, soIds) =>
+  soService.getDeliveryProgressBatch(soIds || []),
+)
+
 registerIpcHandler("so:getDeliveries", { permission: "so.view" }, (_event, soId) => soService.getDeliveries(soId))
 
 registerIpcHandler("so:getDeliveryById", { permission: "so.view" }, (_event, deliveryId) => soService.getDeliveryById(deliveryId))

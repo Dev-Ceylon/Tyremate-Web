@@ -2,6 +2,7 @@ const { sessionStore } = require("../../../apps/electron/auth/sessionStore")
 
 const AUTH_RETRY_INTERVAL_MS = 15000
 const DEFAULT_RESUME_DELAY_MS = 2000
+const DEFAULT_ACTIVITY_DEFER_MS = 1500
 
 let globalVisible = true
 const visibilityListeners = new Set()
@@ -38,6 +39,8 @@ function createMonitorScheduler(onTick) {
   let initialDelayMs = 0
   let requireAuth = false
   let pauseWhenHidden = false
+  let shouldDefer = null
+  let deferMs = DEFAULT_ACTIVITY_DEFER_MS
   let lastRunAtMs = null
 
   const clearTimer = () => {
@@ -63,6 +66,11 @@ function createMonitorScheduler(onTick) {
     if (requireAuth && !sessionStore.getUser()) {
       // Pure in-memory check (0 DB queries) until the user logs in.
       scheduleIn(Math.min(intervalMs, AUTH_RETRY_INTERVAL_MS))
+      return
+    }
+
+    if (typeof shouldDefer === "function" && shouldDefer()) {
+      scheduleIn(deferMs)
       return
     }
 
@@ -96,6 +104,8 @@ function createMonitorScheduler(onTick) {
     initialDelayMs = Math.max(0, Math.floor(Number(options.initialDelayMs) || 0))
     requireAuth = Boolean(options.requireAuth)
     pauseWhenHidden = Boolean(options.pauseWhenHidden)
+    shouldDefer = typeof options.shouldDefer === "function" ? options.shouldDefer : null
+    deferMs = Math.max(1, Math.floor(Number(options.deferMs) || DEFAULT_ACTIVITY_DEFER_MS))
     lastRunAtMs = null
     running = true
     visibilityListeners.add(onVisibilityChange)

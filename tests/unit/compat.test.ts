@@ -232,3 +232,45 @@ describe("toSqliteError", () => {
     expect(toSqliteError(network)).toBe(network)
   })
 })
+
+describe("CompatDatabase dirty tracking", () => {
+  it("only marks dirty when rows change, DDL runs, or a write transaction commits", async () => {
+    const db = new CompatDatabase(await createSqlJsDriver())
+    db.exec("CREATE TABLE d (id INTEGER PRIMARY KEY, val TEXT)")
+    expect(db.takeDirty()).toBe(true)
+
+    // No-op UPDATE (0 rows changed) does not mark dirty
+    db.prepare("UPDATE d SET val = 'x' WHERE id = 999").run()
+    expect(db.takeDirty()).toBe(false)
+
+    // Read-only SELECT does not mark dirty
+    db.prepare("SELECT * FROM d").all()
+    expect(db.takeDirty()).toBe(false)
+
+    // Read-only / 0-change transaction does not mark dirty
+    const noOpTx = db.transaction(() => {
+      db.prepare("SELECT COUNT(*) FROM d").get()
+      db.prepare("UPDATE d SET val = 'y' WHERE id = 999").run()
+    })
+    noOpTx()
+    expect(db.takeDirty()).toBe(false)
+
+    // Rolled-back write transaction resets dirty back to false
+    const failingTx = db.transaction(() => {
+      db.prepare("INSERT INTO d (id, val) VALUES (1, 'a')").run()
+      throw new Error("abort")
+    })
+    expect(() => failingTx()).toThrow("abort")
+    expect(db.takeDirty()).toBe(false)
+
+    // Committed write transaction marks dirty
+    const writeTx = db.transaction(() => {
+      db.prepare("INSERT INTO d (id, val) VALUES (1, 'a')").run()
+    })
+    writeTx()
+    expect(db.takeDirty()).toBe(true)
+    expect(db.takeDirty()).toBe(false)
+
+    db.close()
+  })
+})

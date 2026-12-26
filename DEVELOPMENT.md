@@ -10,7 +10,7 @@ This document is the engineering source of truth for contributors. TyreMate is a
 
 - **Languages:** TypeScript (frontend/shared models and browser/worker glue) + JavaScript/CommonJS (backend services, repositories, Electron IPC, web bridge/worker bootstrap).
 - **Runtime:** Node.js `>=22` (see `package.json` `engines`).
-- **Package scripts (actual):** `predev`/`prebuild`/`typecheck` run `node scripts/prepare.mjs`; `dev` = `next dev --webpack`; `build` = `next build --webpack`; `start` serves `out/` via `node tests/helpers/pagesServer.mjs out 3000`; `test` = `vitest run`; `test:e2e` = `npm run build:pages && playwright test --trace off`; `build:pages` builds with `NEXT_PUBLIC_BASE_PATH=/tyremate-web` and `NEXT_PUBLIC_ALLOW_SAMPLE_DATA=true`.
+- **Package scripts (actual):** `predev`/`prebuild`/`typecheck` run `node scripts/prepare.mjs`; `dev` = `next dev` (Turbopack; `dev:webpack` = `next dev --webpack` fallback); `build` = `next build --webpack`; `start` serves `out/` via `node tests/helpers/pagesServer.mjs out 3000`; `test` = `vitest run`; `test:e2e` = `npm run build:pages && playwright test --trace off`; `build:pages` builds with `NEXT_PUBLIC_BASE_PATH=/tyremate-web` and `NEXT_PUBLIC_ALLOW_SAMPLE_DATA=true`.
 
 ### 1.2 Frontend (Web App)
 
@@ -167,7 +167,8 @@ npm ci
 ### Common commands
 
 ```bash
-npm run dev          # Next.js dev server (webpack), runs prepare first
+npm run dev          # Next.js dev server (Turbopack), runs prepare first
+npm run dev:webpack  # Next.js dev server (Webpack fallback)
 npm run typecheck    # prepare + tsc --noEmit
 npm test             # Vitest unit + integration
 npm run test:watch   # Vitest watch mode
