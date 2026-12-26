@@ -64,21 +64,19 @@ export function useUnifiedQuantitySelectModal({
         const summary = (summaries || []).find((s) => Number(s.ProductId) === Number(product.Id))
         const rawLocations = summary?.Locations || []
 
-        const enriched = await Promise.all(
-          rawLocations.map(async (storage) => {
-            try {
-              const res = await window.api.productStorage.listBatches(storage.Id, {
+        const storageIds = rawLocations.map((storage) => Number(storage.Id)).filter((id) => id > 0)
+        const batchesByStorageId =
+          storageIds.length > 0
+            ? await window.api.productStorage.listBatchesByStorageIds(storageIds, {
                 includeEmpty: false,
-                page: 1,
                 limit: 100,
               })
-              const batches = Array.isArray(res) ? res : res?.items || []
-              return { storage, batches }
-            } catch {
-              return { storage, batches: [] as ProductStorageBatchRecord[] }
-            }
-          }),
-        )
+            : {}
+
+        const enriched = rawLocations.map((storage) => ({
+          storage,
+          batches: batchesByStorageId[Number(storage.Id)] || ([] as ProductStorageBatchRecord[]),
+        }))
 
         if (!cancelled) {
           setLocations(enriched)

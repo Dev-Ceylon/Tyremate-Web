@@ -1162,6 +1162,103 @@ exports.createSO = (payload, ctx) => {
  * is allocation.Qty minus the quantities already handed over for it. Lines that
  * are still to order have no allocation and therefore remain collectable = 0.
  */
+const buildUnifiedDeliveryProgress = (soId, soItems = [], allocations = [], deliverySummaryRows = []) => {
+  const itemDeliverySummaryById = new Map(
+    deliverySummaryRows.map((row) => [Number(row.SOItemId), row]),
+  )
+  const allocationsByLineId = new Map()
+
+  const allocationDetails = allocations.map((allocation) => {
+    const qty = Number(allocation.AllocatedQty || 0)
+    const deliveredQty = Number(allocation.DeliveredQty || 0)
+    const remainingQty = Math.max(0, qty - deliveredQty)
+    const lineId = Number(allocation.SOItemId)
+
+    const detail = {
+      AllocationID: allocation.Id,
+      StorageManagerID: allocation.ProductStorageId,
+      StorageManagerBatchID: allocation.BatchId ?? null,
+      LocationName: allocation.LocationName,
+      DOT: allocation.DotOrSerial || allocation.BatchCode || "-",
+      BatchCode: allocation.BatchCode,
+      ExpiryDate: allocation.ExpiryDate,
+      Qty: qty,
+      DeliveredQty: deliveredQty,
+      PendingDeliveryQty: 0,
+      RemainingQty: remainingQty,
+    }
+
+    if (!allocationsByLineId.has(lineId)) {
+      allocationsByLineId.set(lineId, [])
+    }
+    allocationsByLineId.get(lineId).push(detail)
+
+    return { SOItemId: lineId, SoTyreID: lineId, ...detail }
+  })
+
+  const lines = soItems.map((item) => {
+    const lineAllocations = allocationsByLineId.get(Number(item.Id)) || []
+    const summary = itemDeliverySummaryById.get(Number(item.Id))
+    const orderedQty = Number(item.Quantity || 0)
+    const recordedQty = Number(item.DeliveredQuantity || 0)
+    const deliveredQty = summary ? Number(summary.DeliveredQty || 0) : recordedQty
+    const pendingDeliveryQty = summary ? Number(summary.PendingDeliveryQty || 0) : 0
+    const allocatedDeliveryQty = summary ? Number(summary.AllocatedDeliveryQty || 0) : recordedQty
+    const allocatedQty = lineAllocations.reduce((sum, a) => sum + a.Qty, 0)
+    const allocDeliveredQty = lineAllocations.reduce((sum, a) => sum + a.DeliveredQty, 0)
+
+    return {
+      SOItemId: item.Id,
+      SoTyreID: item.Id,
+      SoBatteryID: null,
+      ProductId: item.ProductId,
+      ProductCode: item.ProductCode,
+      ProductName: item.ProductName,
+      Brand: item.ProductBrand || "",
+      Size: item.ProductCode || "",
+      Pattern: item.ProductName || "",
+      Model: item.ProductModel || null,
+      OrderedQty: orderedQty,
+      DeliveredQty: deliveredQty,
+      PendingDeliveryQty: pendingDeliveryQty,
+      RemainingToCollect: Math.max(0, orderedQty - allocatedDeliveryQty),
+      AllocatedQty: allocatedQty,
+      RemainingCollectable: Math.max(0, allocatedQty - allocDeliveredQty),
+      ToOrderQty: Math.max(0, orderedQty - allocatedQty),
+      IsFullyDelivered: orderedQty > 0 && deliveredQty >= orderedQty,
+      Allocations: lineAllocations,
+    }
+  })
+
+  const totals = lines.reduce(
+    (acc, line) => {
+      acc.OrderedQty += line.OrderedQty
+      acc.DeliveredQty += line.DeliveredQty
+      acc.PendingDeliveryQty += line.PendingDeliveryQty
+      acc.RemainingToCollect += line.RemainingToCollect
+      acc.RemainingCollectable += line.RemainingCollectable
+      acc.ToOrderQty += line.ToOrderQty
+      return acc
+    },
+    {
+      OrderedQty: 0,
+      DeliveredQty: 0,
+      PendingDeliveryQty: 0,
+      RemainingToCollect: 0,
+      RemainingCollectable: 0,
+      ToOrderQty: 0,
+    },
+  )
+
+  return {
+    SoID: soId,
+    Lines: lines,
+    Allocations: allocationDetails,
+    Totals: totals,
+    IsFullyDelivered: lines.length > 0 && lines.every((line) => line.IsFullyDelivered),
+  }
+}
+
 exports.getDeliveryProgress = (soId) => {
   const normalizedSoId = normalizeSOId(soId)
   const so = soRepo.getSOById(normalizedSoId)
@@ -1176,102 +1273,8 @@ exports.getDeliveryProgress = (soId) => {
   if (isUnified) {
     const soItems = soItemsRepo.getBySoId(normalizedSoId)
     const allocations = soItemAllocationRepo.getBySoId(normalizedSoId)
-    const itemDeliverySummaryById = new Map(
-      soDeliveryLineRepo
-        .getUnifiedItemDeliverySummary(normalizedSoId)
-        .map((row) => [Number(row.SOItemId), row]),
-    )
-    const allocationsByLineId = new Map()
-
-    const allocationDetails = allocations.map((allocation) => {
-      const qty = Number(allocation.AllocatedQty || 0)
-      const deliveredQty = Number(allocation.DeliveredQty || 0)
-      const remainingQty = Math.max(0, qty - deliveredQty)
-      const lineId = Number(allocation.SOItemId)
-
-      const detail = {
-        AllocationID: allocation.Id,
-        StorageManagerID: allocation.ProductStorageId,
-        StorageManagerBatchID: allocation.BatchId ?? null,
-        LocationName: allocation.LocationName,
-        DOT: allocation.DotOrSerial || allocation.BatchCode || "-",
-        BatchCode: allocation.BatchCode,
-        ExpiryDate: allocation.ExpiryDate,
-        Qty: qty,
-        DeliveredQty: deliveredQty,
-        PendingDeliveryQty: 0,
-        RemainingQty: remainingQty,
-      }
-
-      if (!allocationsByLineId.has(lineId)) {
-        allocationsByLineId.set(lineId, [])
-      }
-      allocationsByLineId.get(lineId).push(detail)
-
-      return { SOItemId: lineId, SoTyreID: lineId, ...detail }
-    })
-
-    const lines = soItems.map((item) => {
-      const lineAllocations = allocationsByLineId.get(Number(item.Id)) || []
-      const summary = itemDeliverySummaryById.get(Number(item.Id))
-      const orderedQty = Number(item.Quantity || 0)
-      const recordedQty = Number(item.DeliveredQuantity || 0)
-      const deliveredQty = summary ? Number(summary.DeliveredQty || 0) : recordedQty
-      const pendingDeliveryQty = summary ? Number(summary.PendingDeliveryQty || 0) : 0
-      const allocatedDeliveryQty = summary ? Number(summary.AllocatedDeliveryQty || 0) : recordedQty
-      const allocatedQty = lineAllocations.reduce((sum, a) => sum + a.Qty, 0)
-      const allocDeliveredQty = lineAllocations.reduce((sum, a) => sum + a.DeliveredQty, 0)
-
-      return {
-        SOItemId: item.Id,
-        SoTyreID: item.Id,
-        SoBatteryID: null,
-        ProductId: item.ProductId,
-        ProductCode: item.ProductCode,
-        ProductName: item.ProductName,
-        Brand: item.ProductBrand || "",
-        Size: item.ProductCode || "",
-        Pattern: item.ProductName || "",
-        Model: item.ProductModel || null,
-        OrderedQty: orderedQty,
-        DeliveredQty: deliveredQty,
-        PendingDeliveryQty: pendingDeliveryQty,
-        RemainingToCollect: Math.max(0, orderedQty - allocatedDeliveryQty),
-        AllocatedQty: allocatedQty,
-        RemainingCollectable: Math.max(0, allocatedQty - allocDeliveredQty),
-        ToOrderQty: Math.max(0, orderedQty - allocatedQty),
-        IsFullyDelivered: orderedQty > 0 && deliveredQty >= orderedQty,
-        Allocations: lineAllocations,
-      }
-    })
-
-    const totals = lines.reduce(
-      (acc, line) => {
-        acc.OrderedQty += line.OrderedQty
-        acc.DeliveredQty += line.DeliveredQty
-        acc.PendingDeliveryQty += line.PendingDeliveryQty
-        acc.RemainingToCollect += line.RemainingToCollect
-        acc.RemainingCollectable += line.RemainingCollectable
-        acc.ToOrderQty += line.ToOrderQty
-        return acc
-      },
-      {
-        OrderedQty: 0,
-        DeliveredQty: 0,
-        PendingDeliveryQty: 0,
-        RemainingToCollect: 0,
-        RemainingCollectable: 0,
-        ToOrderQty: 0,
-      },
-    )
-
-    return {
-      SoID: normalizedSoId,
-      Lines: lines,
-      Allocations: allocationDetails,
-      Totals: totals,
-      IsFullyDelivered: lines.length > 0 && lines.every((line) => line.IsFullyDelivered),
-    }
+    const summaryRows = soDeliveryLineRepo.getUnifiedItemDeliverySummary(normalizedSoId)
+    return buildUnifiedDeliveryProgress(normalizedSoId, soItems, allocations, summaryRows)
   }
 
   // Ensure any stock that arrived on the linked PO is allocated to this SO
@@ -1389,6 +1392,77 @@ exports.getDeliveryProgress = (soId) => {
     Totals: totals,
     IsFullyDelivered: isFullyDelivered,
   }
+}
+
+exports.getDeliveryProgressBatch = (soIds = []) => {
+  const cleanIds = Array.from(
+    new Set((soIds || []).map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0)),
+  ).slice(0, 200)
+
+  const result = {}
+  if (cleanIds.length === 0) return result
+
+  const sos = soRepo.getSOsByIds(cleanIds)
+  const unifiedIds = []
+  const legacyIds = []
+
+  for (const so of sos) {
+    if ((so.Category || "tyre") === "unified") {
+      unifiedIds.push(Number(so.SoID))
+    } else {
+      legacyIds.push(Number(so.SoID))
+    }
+  }
+
+  for (const id of cleanIds) {
+    result[id] = null
+  }
+
+  if (unifiedIds.length > 0) {
+    const allItems = soItemsRepo.getBySoIds(unifiedIds)
+    const allAllocations = soItemAllocationRepo.getBySoIds(unifiedIds)
+    const allSummaries = soDeliveryLineRepo.getUnifiedItemDeliverySummaryBySoIds(unifiedIds)
+
+    const itemsBySo = new Map()
+    for (const item of allItems) {
+      const id = Number(item.SOId)
+      if (!itemsBySo.has(id)) itemsBySo.set(id, [])
+      itemsBySo.get(id).push(item)
+    }
+
+    const allocsBySo = new Map()
+    for (const alloc of allAllocations) {
+      const id = Number(alloc.SOId)
+      if (!allocsBySo.has(id)) allocsBySo.set(id, [])
+      allocsBySo.get(id).push(alloc)
+    }
+
+    const summariesBySo = new Map()
+    for (const row of allSummaries) {
+      const id = Number(row.SoID)
+      if (!summariesBySo.has(id)) summariesBySo.set(id, [])
+      summariesBySo.get(id).push(row)
+    }
+
+    for (const id of unifiedIds) {
+      result[id] = buildUnifiedDeliveryProgress(
+        id,
+        itemsBySo.get(id) || [],
+        allocsBySo.get(id) || [],
+        summariesBySo.get(id) || [],
+      )
+    }
+  }
+
+  for (const id of legacyIds) {
+    try {
+      result[id] = exports.getDeliveryProgress(id)
+    } catch {
+      result[id] = null
+    }
+  }
+
+  return result
 }
 
 exports.getDeliveries = (soId) => {

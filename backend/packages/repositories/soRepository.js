@@ -149,6 +149,23 @@ exports.getSOById = (soId) => {
     .get(soId)
 }
 
+exports.getSOsByIds = (soIds = []) => {
+  const cleanIds = Array.from(
+    new Set((soIds || []).map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0)),
+  ).slice(0, 200)
+  if (cleanIds.length === 0) return []
+  const placeholders = cleanIds.map(() => "?").join(", ")
+  return db
+    .prepare(`
+      SELECT
+        ${SO_SUMMARY_COLUMNS}
+      ${SO_CUSTOMER_JOINS}
+      WHERE s.SoID IN (${placeholders})
+      GROUP BY s.SoID
+    `)
+    .all(...cleanIds)
+}
+
 exports.getWarehouseDispatchBySoId = (soId) => {
   const so = db.prepare("SELECT Category FROM SO WHERE SoID = ?").get(soId)
   const isBattery = (so?.Category || "tyre") === "battery"

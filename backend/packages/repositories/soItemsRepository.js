@@ -67,6 +67,17 @@ exports.getBySoId = (soId) => {
     .all(Number(soId))
 }
 
+exports.getBySoIds = (soIds = []) => {
+  const cleanIds = Array.from(
+    new Set((soIds || []).map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0)),
+  ).slice(0, 200)
+  if (cleanIds.length === 0) return []
+  const placeholders = cleanIds.map(() => "?").join(", ")
+  return db
+    .prepare(`${SO_ITEM_SELECT} WHERE si.SOId IN (${placeholders}) ORDER BY si.SOId ASC, si.Id ASC`)
+    .all(...cleanIds)
+}
+
 exports.incrementDeliveredQuantity = (soItemId, qtyDelta) => {
   db.prepare(`
     UPDATE SOItems

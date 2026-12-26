@@ -365,6 +365,8 @@ const api = {
     getPaged: (options) => ipcRenderer.invoke("productStorage:getPaged", options),
     getByProductIds: (productIds) => ipcRenderer.invoke("productStorage:getByProductIds", productIds),
     listBatches: (storageId, options) => ipcRenderer.invoke("productStorage:listBatches", storageId, options),
+    listBatchesByStorageIds: (storageIds, options) =>
+      ipcRenderer.invoke("productStorage:listBatchesByStorageIds", storageIds, options),
     stockIn: (payload) => ipcRenderer.invoke("productStorage:stockIn", payload),
     stockOut: (payload) => ipcRenderer.invoke("productStorage:stockOut", payload),
     reserve: (payload) => ipcRenderer.invoke("productStorage:reserve", payload),
@@ -451,6 +453,7 @@ const api = {
     getWarehouseDispatch: (soId) => ipcRenderer.invoke("so:getWarehouseDispatch", soId),
     getDeliveryWarehouseDispatch: (soId, deliveryId) => ipcRenderer.invoke("so:getDeliveryWarehouseDispatch", soId, deliveryId),
     getDeliveryProgress: (soId) => ipcRenderer.invoke("so:getDeliveryProgress", soId),
+    getDeliveryProgressBatch: (soIds) => ipcRenderer.invoke("so:getDeliveryProgressBatch", soIds),
     getDeliveries: (soId) => ipcRenderer.invoke("so:getDeliveries", soId),
     getDeliveryById: (deliveryId) => ipcRenderer.invoke("so:getDeliveryById", deliveryId),
     getGatePasses: () => ipcRenderer.invoke("so:getGatePasses"),

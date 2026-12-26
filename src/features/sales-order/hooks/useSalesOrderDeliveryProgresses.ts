@@ -19,20 +19,12 @@ export function useSalesOrderDeliveryProgresses(orders: SalesOrderListItem[]) {
     const fetchAll = async () => {
       setLoading(true)
       try {
-        const results = await Promise.all(
-          orders.map(async (order) => {
-            try {
-              const progress = await salesOrderService.getDeliveryProgress(order.SoID)
-              return [order.SoID, progress] as [number, SoDeliveryProgress]
-            } catch {
-              return [order.SoID, null] as [number, SoDeliveryProgress | null]
-            }
-          })
-        )
+        const soIds = orders.map((order) => order.SoID)
+        const map = await salesOrderService.getDeliveryProgressBatch(soIds)
         if (!isActive) return
-        const map: Record<number, SoDeliveryProgress | null> = {}
-        for (const [id, progress] of results) map[id] = progress
-        setDeliveryMap(map)
+        setDeliveryMap(map || {})
+      } catch {
+        if (isActive) setDeliveryMap({})
       } finally {
         if (isActive) setLoading(false)
       }
