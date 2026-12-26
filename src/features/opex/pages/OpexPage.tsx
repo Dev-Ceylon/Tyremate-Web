@@ -3,6 +3,7 @@ import { Navigate } from "@/lib/router"
 import PermissionGate from "../../../shared/components/PermissionGate"
 import { useAuthorization } from "../../../shared/hooks/auth/useAuthorization"
 import { FilterTabs } from "../../../shared/ui/filterTabs/FilterTabs"
+import { Icons } from "../../../shared/ui/icons/icon"
 import { LoadingState } from "../../../shared/ui/progress"
 import type { ExpenseStatus } from "../models/expense"
 import { useOpexCapexPage } from "../hooks/useOpexCapexPage"
@@ -59,129 +60,177 @@ export default function OpexPage() {
         <div className="header-actions">
           <PermissionGate permission="expense.manage_categories">
             <button type="button" className="secondary-action" onClick={vm.handleOpenCategories}>
-              Manage Categories
+              <Icons.Settings size={16} />
+              <span>Manage Categories</span>
             </button>
           </PermissionGate>
           <button type="button" className="secondary-action" onClick={vm.handleExportCsv}>
-            Export CSV
+            <Icons.FileText size={16} />
+            <span>Export CSV</span>
           </button>
           <PermissionGate permission="expense.create">
             <button type="button" className="primary-action" onClick={vm.handleOpenCreate}>
-              + Record Expense
+              <Icons.Plus size={16} />
+              <span>Record Expense</span>
             </button>
           </PermissionGate>
         </div>
       </section>
 
-      <section className="catalog-kpi-strip">
-        <article className="panel panel-strong opex-kpi-card">
-          <span className="section-label">Total OPEX</span>
-          <strong>{formatLkr(vm.summary.totalOpex)}</strong>
-          <span className="secondary-text">{vm.summary.opexCount} operating entries</span>
+      <section className="catalog-kpi-strip" aria-label="OPEX and CAPEX summary">
+        <article className="opex-kpi-card">
+          <div className="opex-kpi-top">
+            <span className="catalog-kpi-label">Total OPEX</span>
+            <span className="opex-kpi-tag">{vm.summary.opexCount} entries</span>
+          </div>
+          <strong className="opex-kpi-value">{formatLkr(vm.summary.totalOpex)}</strong>
+          <span className="secondary-text">Paid total: {formatLkr(vm.summary.paidTotal)}</span>
         </article>
-        <article className="panel panel-strong opex-kpi-card">
-          <span className="section-label">Total CAPEX</span>
-          <strong>{formatLkr(vm.summary.totalCapex)}</strong>
-          <span className="secondary-text">{vm.summary.capexCount} capital acquisitions</span>
+
+        <article className="opex-kpi-card opex-kpi-card--capex">
+          <div className="opex-kpi-top">
+            <span className="catalog-kpi-label">Total CAPEX</span>
+            <span className="opex-kpi-tag">{vm.summary.capexCount} assets</span>
+          </div>
+          <strong className="opex-kpi-value">{formatLkr(vm.summary.totalCapex)}</strong>
+          <span className="secondary-text">Capitalized acquisitions</span>
         </article>
-        <article className="panel panel-strong opex-kpi-card">
-          <span className="section-label">Pending Approval</span>
-          <strong>{formatLkr(vm.summary.pendingAmount)}</strong>
-          <span className="secondary-text">{vm.summary.pendingCount} awaiting approval</span>
-        </article>
-        <article className="panel panel-strong opex-kpi-card">
-          <span className="section-label">Active CAPEX NBV</span>
-          <strong>{formatLkr(vm.summary.activeCapexNetBookValue)}</strong>
+
+        <article className="opex-kpi-card opex-kpi-card--pending">
+          <div className="opex-kpi-top">
+            <span className="catalog-kpi-label">Pending Approval</span>
+            <span className="opex-kpi-tag">{vm.summary.pendingCount} awaiting</span>
+          </div>
+          <strong className="opex-kpi-value">{formatLkr(vm.summary.pendingAmount)}</strong>
           <span className="secondary-text">
-            Dep: {formatLkr(vm.summary.monthlyDepreciationTotal)} / mo
+            Approved unpaid: {formatLkr(vm.summary.approvedUnpaidAmount)}
+          </span>
+        </article>
+
+        <article className="opex-kpi-card opex-kpi-card--nbv">
+          <div className="opex-kpi-top">
+            <span className="catalog-kpi-label">Active CAPEX NBV</span>
+            <span className="opex-kpi-tag">Straight-line</span>
+          </div>
+          <strong className="opex-kpi-value">{formatLkr(vm.summary.activeCapexNetBookValue)}</strong>
+          <span className="secondary-text">
+            Monthly dep: {formatLkr(vm.summary.monthlyDepreciationTotal)} / mo
           </span>
         </article>
       </section>
 
       <section className="table-panel panel panel-strong">
-        <div className="table-panel-header">
-          <h2>Expense &amp; Asset Ledger</h2>
+        <div className="opex-ledger-header">
+          <div>
+            <h2>Expense &amp; Asset Ledger</h2>
+          </div>
+          <FilterTabs tabs={typeTabs} activeKey={vm.expenseType} onChange={vm.handleTabChange} />
         </div>
 
-        <FilterTabs tabs={typeTabs} activeKey={vm.expenseType} onChange={vm.handleTabChange} />
+        <div className="opex-filter-bar">
+          <div className="opex-filter-field">
+            <span className="filter-field-label">Search</span>
+            <div className="opex-search-wrap">
+              <Icons.Search size={15} className="opex-search-icon" />
+              <input
+                type="search"
+                className="text-input opex-search-input"
+                placeholder="Voucher, title, vendor, asset…"
+                aria-label="Search expenses"
+                value={vm.searchInput}
+                onChange={(e) => vm.setSearchInput(e.target.value)}
+              />
+            </div>
+          </div>
 
-        <div className="table-filter-controls">
-          <input
-            type="search"
-            className="text-input"
-            placeholder="Search voucher, title, vendor, asset…"
-            aria-label="Search expenses"
-            value={vm.searchInput}
-            onChange={(e) => vm.setSearchInput(e.target.value)}
-          />
-          <select
-            className="text-input"
-            aria-label="Filter by status"
-            value={vm.statusFilter}
-            onChange={(e) => {
-              vm.setStatusFilter(e.target.value as "ALL" | ExpenseStatus)
-              vm.setPage(1)
-            }}
-          >
-            <option value="ALL">All Statuses</option>
-            <option value="PENDING">Pending</option>
-            <option value="APPROVED">Approved</option>
-            <option value="PAID">Paid</option>
-            <option value="REJECTED">Rejected</option>
-            <option value="VOID">Void</option>
-          </select>
-          <select
-            className="text-input"
-            aria-label="Filter by category"
-            value={vm.categoryId}
-            onChange={(e) => {
-              vm.setCategoryId(e.target.value)
-              vm.setPage(1)
-            }}
-          >
-            <option value="">All Categories</option>
-            {categoryOptions.map((c) => (
-              <option key={c.Id} value={c.Id}>
-                {c.Name}
-              </option>
-            ))}
-          </select>
-          <select
-            className="text-input"
-            aria-label="Filter by branch"
-            value={vm.branchId}
-            onChange={(e) => {
-              vm.setBranchId(e.target.value)
-              vm.setPage(1)
-            }}
-          >
-            <option value="">All Branches</option>
-            {vm.branches.map((b) => (
-              <option key={b.Id} value={b.Id}>
-                {b.BranchName}
-              </option>
-            ))}
-          </select>
-          <input
-            type="date"
-            className="text-input"
-            aria-label="From date"
-            value={vm.fromDate}
-            onChange={(e) => {
-              vm.setFromDate(e.target.value)
-              vm.setPage(1)
-            }}
-          />
-          <input
-            type="date"
-            className="text-input"
-            aria-label="To date"
-            value={vm.toDate}
-            onChange={(e) => {
-              vm.setToDate(e.target.value)
-              vm.setPage(1)
-            }}
-          />
+          <label className="opex-filter-field">
+            <span className="filter-field-label">Status</span>
+            <select
+              className="text-input"
+              aria-label="Filter by status"
+              value={vm.statusFilter}
+              onChange={(e) => {
+                vm.setStatusFilter(e.target.value as "ALL" | ExpenseStatus)
+                vm.setPage(1)
+              }}
+            >
+              <option value="ALL">All Statuses</option>
+              <option value="PENDING">Pending</option>
+              <option value="APPROVED">Approved</option>
+              <option value="PAID">Paid</option>
+              <option value="REJECTED">Rejected</option>
+              <option value="VOID">Void</option>
+            </select>
+          </label>
+
+          <label className="opex-filter-field">
+            <span className="filter-field-label">Category</span>
+            <select
+              className="text-input"
+              aria-label="Filter by category"
+              value={vm.categoryId}
+              onChange={(e) => {
+                vm.setCategoryId(e.target.value)
+                vm.setPage(1)
+              }}
+            >
+              <option value="">All Categories</option>
+              {categoryOptions.map((c) => (
+                <option key={c.Id} value={c.Id}>
+                  {c.Name}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="opex-filter-field">
+            <span className="filter-field-label">Branch</span>
+            <select
+              className="text-input"
+              aria-label="Filter by branch"
+              value={vm.branchId}
+              onChange={(e) => {
+                vm.setBranchId(e.target.value)
+                vm.setPage(1)
+              }}
+            >
+              <option value="">All Branches</option>
+              {vm.branches.map((b) => (
+                <option key={b.Id} value={b.Id}>
+                  {b.BranchName}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="opex-filter-field">
+            <span className="filter-field-label">From</span>
+            <input
+              type="date"
+              className="text-input"
+              aria-label="From date"
+              value={vm.fromDate}
+              onChange={(e) => {
+                vm.setFromDate(e.target.value)
+                vm.setPage(1)
+              }}
+            />
+          </label>
+
+          <label className="opex-filter-field">
+            <span className="filter-field-label">To</span>
+            <input
+              type="date"
+              className="text-input"
+              aria-label="To date"
+              value={vm.toDate}
+              onChange={(e) => {
+                vm.setToDate(e.target.value)
+                vm.setPage(1)
+              }}
+            />
+          </label>
+
           <button type="button" className="secondary-action" onClick={vm.handleResetFilters}>
             Reset
           </button>
@@ -208,6 +257,7 @@ export default function OpexPage() {
             onMarkPaid={vm.handleMarkPaid}
             onPrint={vm.handlePrintVoucher}
             onDelete={vm.handleDelete}
+            onResetFilters={vm.handleResetFilters}
           />
         )}
       </section>

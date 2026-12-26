@@ -17,6 +17,7 @@ type ExpenseTableProps = {
   onMarkPaid: (entry: ExpenseRecord) => void
   onPrint: (entry: ExpenseRecord) => void
   onDelete: (entry: ExpenseRecord) => void
+  onResetFilters: () => void
 }
 
 function formatMoney(value: number): string {
@@ -56,11 +57,15 @@ export function ExpenseTable({
   onMarkPaid,
   onPrint,
   onDelete,
+  onResetFilters,
 }: ExpenseTableProps) {
   if (items.length === 0) {
     return (
-      <div className="empty-state">
+      <div className="catalog-empty-state">
         <p className="hero-text">No OPEX or CAPEX entries match the current filters.</p>
+        <button type="button" className="secondary-action" onClick={onResetFilters}>
+          Clear Filters
+        </button>
       </div>
     )
   }
@@ -89,7 +94,7 @@ export function ExpenseTable({
               return (
                 <tr key={item.Id}>
                   <td>
-                    <button type="button" className="table-link-button" onClick={() => onView(item)}>
+                    <button type="button" className="opex-voucher-btn" onClick={() => onView(item)}>
                       {item.ExpenseNo}
                     </button>
                   </td>
@@ -100,7 +105,12 @@ export function ExpenseTable({
                   </td>
                   <td>{item.ExpenseDate}</td>
                   <td>
-                    <div className="opex-cell-primary">{item.Title}</div>
+                    <div className="opex-cell-primary">
+                      {item.Title}
+                      {item.ExpenseType === "OPEX" && item.IsRecurring === 1 && item.RecurrenceInterval && (
+                        <span className="opex-recurring-pill">{item.RecurrenceInterval}</span>
+                      )}
+                    </div>
                     {item.ExpenseType === "CAPEX" && item.AssetName ? (
                       <div className="opex-cell-sub">
                         Asset: {item.AssetName}
@@ -112,7 +122,7 @@ export function ExpenseTable({
                   </td>
                   <td>{item.CategoryName}</td>
                   <td>{item.BranchName || "All / HQ"}</td>
-                  <td>{formatMoney(item.Amount)}</td>
+                  <td className="opex-amount-cell">{formatMoney(item.Amount)}</td>
                   <td>
                     <span className={statusClass(item.Status)}>{item.Status}</span>
                   </td>

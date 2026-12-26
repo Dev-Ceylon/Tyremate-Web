@@ -35,6 +35,16 @@ export function ExpenseDetailsDialog({
 
   return (
     <AppModal isOpen={Boolean(entry)} title={`${entry.ExpenseNo} — ${entry.Title}`} onClose={onClose}>
+      <div className="opex-details-hero">
+        <div>
+          <span className={`opex-type-pill ${entry.ExpenseType === "CAPEX" ? "opex-type-capex" : "opex-type-opex"}`}>
+            {entry.ExpenseType}
+          </span>{" "}
+          <span className="secondary-text">{entry.CategoryName} · {entry.ExpenseDate}</span>
+        </div>
+        <div className="opex-details-amount">{fmtMoney(entry.Amount)}</div>
+      </div>
+
       <div className="opex-details-grid">
         <div>
           <span className="section-label">Type</span>
