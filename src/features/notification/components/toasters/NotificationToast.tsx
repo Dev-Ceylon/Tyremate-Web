@@ -1,10 +1,10 @@
 import { useNavigate } from "@/lib/router"
 
 interface NotificationToastProps {
-  title: string;
-  description: string;
-  navigationPath?: string | null;
-  onDismiss?: () => void;
+  title: string
+  description: string
+  navigationPath?: string | null
+  onDismiss?: () => void
 }
 
 export function NotificationToast({
@@ -13,15 +13,15 @@ export function NotificationToast({
   navigationPath,
   onDismiss,
 }: NotificationToastProps) {
-  const navigate = useNavigate();
+  const navigate = useNavigate()
 
   const handleNavigate = () => {
     if (navigationPath) {
-      navigate(navigationPath);
+      navigate(navigationPath)
     }
 
-    onDismiss?.();
-  };
+    onDismiss?.()
+  }
 
   return (
     <>
@@ -32,13 +32,13 @@ export function NotificationToast({
       {navigationPath && (
         <button
           type="button"
-          className="text-link"
+          className="tm-toast-link"
           onClick={handleNavigate}
           aria-label="View details"
         >
-          View Details
+          View Details →
         </button>
       )}
     </>
-  );
+  )
 }

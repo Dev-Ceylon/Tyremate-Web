@@ -8,6 +8,7 @@ import {
   useState,
 } from "react"
 import { createToast, type ToastItem, type ToastPayload } from "../../services/toaster"
+import { Icons } from "../icons/icon"
 
 type ToastContextType = {
   showToast: (toast: ToastPayload) => void
@@ -16,7 +17,17 @@ type ToastContextType = {
 
 const ToastContext = createContext<ToastContextType | null>(null)
 
-const TOAST_DURATION_MS = 3200
+const TOAST_DURATION_MS = 3800
+
+function ToastVariantIcon({ variant }: { variant: ToastItem["variant"] }) {
+  if (variant === "success") {
+    return <Icons.Check size={15} />
+  }
+  if (variant === "error") {
+    return <Icons.X size={15} />
+  }
+  return <Icons.Bell size={15} />
+}
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([])
@@ -70,9 +81,13 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         {toasts.map((toast) => (
           <div
             key={toast.id}
-            className={`app-toast app-toast-${toast.variant}`}
+            className={`app-toast app-toast-${toast.variant} tm-toast`}
             role="status"
           >
+            <span className={`tm-toast-icon tm-toast-icon--${toast.variant}`} aria-hidden="true">
+              <ToastVariantIcon variant={toast.variant} />
+            </span>
+
             <div className="app-toast-body">
               {toast.content ? (
                 toast.content
@@ -89,11 +104,11 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 
             <button
               type="button"
-              className="app-toast-close"
+              className="app-toast-close tm-toast-close"
               onClick={() => dismissToast(toast.id)}
               aria-label="Dismiss notification"
             >
-              ×
+              <Icons.X size={14} />
             </button>
           </div>
         ))}
@@ -103,11 +118,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 }
 
 export function useToast() {
-  const context = useContext(ToastContext)
-
-  if (!context) {
-    throw new Error("useToast must be used inside ToastProvider")
-  }
-
-  return context
+  const ctx = useContext(ToastContext)
+  if (!ctx) throw new Error("useToast must be used within ToastProvider")
+  return ctx
 }
