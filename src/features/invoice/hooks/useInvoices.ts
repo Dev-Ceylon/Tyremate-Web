@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { InvoiceRecord, InvoiceSourceType } from "../models/invoice"
 import { invoiceService } from "../services/invoiceService"
 import { SOURCE_LABELS } from "../components/InvoiceTable"
+import { useDebouncedValue } from "../../../shared/hooks/useDebouncedValue"
 
 export type InvoiceListFilter = "all" | "outstanding" | "overdue"
 export type InvoiceSourceFilter = "all" | InvoiceSourceType
@@ -13,17 +14,25 @@ export function useInvoices() {
   const [filter, setFilter] = useState<InvoiceListFilter>("all")
   const [sourceFilter, setSourceFilter] = useState<InvoiceSourceFilter>("all")
   const [searchQuery, setSearchQuery] = useState("")
+  const debouncedSearch = useDebouncedValue(searchQuery, 250)
+  const fetchSeqRef = useRef(0)
 
   const fetchInvoices = useCallback(async () => {
+    const seq = ++fetchSeqRef.current
     setLoading(true)
     try {
       const data = await invoiceService.getAll()
+      if (seq !== fetchSeqRef.current) return
       setInvoices(data)
       setError(null)
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to fetch invoices")
+      if (seq === fetchSeqRef.current) {
+        setError(err instanceof Error ? err.message : "Failed to fetch invoices")
+      }
     } finally {
-      setLoading(false)
+      if (seq === fetchSeqRef.current) {
+        setLoading(false)
+      }
     }
   }, [])
 
@@ -46,8 +55,8 @@ export function useInvoices() {
       result = result.filter((i) => i.SourceType === sourceFilter)
     }
 
-    // 3. Search Query
-    const query = searchQuery.trim().toLowerCase()
+    // 3. Search Query (debounced 250ms)
+    const query = debouncedSearch.trim().toLowerCase()
     if (query) {
       result = result.filter((i) => {
         const sourceLabel = SOURCE_LABELS[i.SourceType] || i.SourceType
@@ -67,7 +76,7 @@ export function useInvoices() {
     }
 
     return result
-  }, [invoices, filter, sourceFilter, searchQuery])
+  }, [invoices, filter, sourceFilter, debouncedSearch])
 
   const isFiltering = filter !== "all" || sourceFilter !== "all" || Boolean(searchQuery.trim())
 

@@ -605,3 +605,7 @@ exports.deleteTyre = (tyreId) => {
     .prepare("DELETE FROM TyreM WHERE Id = ?")
     .run(tyreId)
 }
+
+exports.getFirstTyreForDagFallback = () => {
+  return db.prepare("SELECT Id, DAGCost FROM TyreM ORDER BY Id ASC LIMIT 1").get()
+}

@@ -17,15 +17,17 @@ exports.createPreSalePayment = (data) => {
   }
 }
 
+const PRESALE_PAYMENT_COLUMNS = "ID, PreSaleID, PaymentID, IsAdvance"
+
 exports.getPreSalePaymentsByPreSaleId = (preSaleId) => {
   return db
-    .prepare("SELECT * FROM PreSalePayments WHERE PreSaleID = ? ORDER BY ID ASC")
+    .prepare(`SELECT ${PRESALE_PAYMENT_COLUMNS} FROM PreSalePayments WHERE PreSaleID = ? ORDER BY ID ASC`)
     .all(preSaleId)
 }
 
 exports.getPreSalePaymentsByPaymentId = (paymentId) => {
   return db
-    .prepare("SELECT * FROM PreSalePayments WHERE PaymentID = ?")
+    .prepare(`SELECT ${PRESALE_PAYMENT_COLUMNS} FROM PreSalePayments WHERE PaymentID = ?`)
     .all(paymentId)
 }
 

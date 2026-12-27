@@ -335,3 +335,9 @@ exports.updateCreditNoteLine = (lineId, updates) => {
   values.push(lineId)
   return db.prepare(`UPDATE CreditNoteLineM SET ${fields.join(', ')} WHERE CreditNoteLineID = ?`).run(...values)
 }
+
+exports.getRefundMethods = () => {
+  return db.prepare(`
+    SELECT Id AS MethodId, MethodCode, MethodName FROM RefundMethodM WHERE IsActive = 1 ORDER BY SortOrder, Id
+  `).all()
+}

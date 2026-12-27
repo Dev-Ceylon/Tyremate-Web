@@ -100,7 +100,7 @@ exports.createRequest = (payload = {}, ctx = {}) => {
     })
 
     const returnNo = buildReturnNo(temp.SalesReturnID)
-    db.prepare("UPDATE SalesReturn SET ReturnNo = ? WHERE SalesReturnID = ?").run(returnNo, temp.SalesReturnID)
+    salesReturnRepo.updateReturnNo(temp.SalesReturnID, returnNo)
 
     const lines = Array.isArray(payload.lines) ? payload.lines : []
     if (lines.length === 0) {

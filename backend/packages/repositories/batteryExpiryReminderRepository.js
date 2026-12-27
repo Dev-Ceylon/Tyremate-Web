@@ -240,3 +240,32 @@ exports.deleteByReminderId = (reminderId) => {
     .prepare("DELETE FROM BatteryExpiryReminder WHERE ReminderID = ?")
     .run(reminderId)
 }
+
+exports.getReminderIdsByBatchId = (batchId) => {
+  return db
+    .prepare("SELECT ReminderID FROM BatteryExpiryReminder WHERE BatteryStorageManagerBatchID = ?")
+    .all(batchId)
+    .map((r) => r.ReminderID)
+}
+
+exports.getReminderIdsByStorageManagerId = (storageManagerId) => {
+  return db
+    .prepare(`
+      SELECT ber.ReminderID
+      FROM BatteryExpiryReminder ber
+      WHERE ber.BatteryStorageManagerBatchID IN (
+        SELECT Id FROM BatteryStorageManagerBatch WHERE BatteryStorageManagerID = ?
+      )
+    `)
+    .all(storageManagerId)
+    .map((r) => r.ReminderID)
+}
+
+exports.deleteByReminderIds = (reminderIds = []) => {
+  const cleanIds = Array.from(
+    new Set((reminderIds || []).map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0)),
+  ).slice(0, 200)
+  if (cleanIds.length === 0) return { changes: 0 }
+  const placeholders = cleanIds.map(() => "?").join(",")
+  return db.prepare(`DELETE FROM BatteryExpiryReminder WHERE ReminderID IN (${placeholders})`).run(...cleanIds)
+}

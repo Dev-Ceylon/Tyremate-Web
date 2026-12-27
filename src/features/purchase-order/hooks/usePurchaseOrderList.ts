@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, useRef } from "react"
 import { purchaseOrderService } from "../services/purchaseOrderService"
 import type { PoDetailedRecord } from "../models/purchaseOrder"
 import { useRealtimeRefresh } from "../../../shared/realtime/useRealtimeRefresh"
@@ -13,22 +13,25 @@ export function usePurchaseOrderList(options?: UsePurchaseOrderListOptions) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<number | null>(null)
+  const fetchSeqRef = useRef(0)
 
   const fetchPurchaseOrders = useCallback(async (fetchOptions?: { silent?: boolean }) => {
+    const seq = ++fetchSeqRef.current
     const silent = Boolean(fetchOptions?.silent)
     try {
       if (!silent) {
         setLoading(true)
       }
       const data = await purchaseOrderService.getPurchaseOrders()
+      if (seq !== fetchSeqRef.current) return
       setPurchaseOrders(data)
       setError(null)
     } catch (err: any) {
-      if (!silent) {
+      if (seq === fetchSeqRef.current && !silent) {
         setError(err.message || "Failed to load purchase orders")
       }
     } finally {
-      if (!silent) {
+      if (seq === fetchSeqRef.current && !silent) {
         setLoading(false)
       }
     }

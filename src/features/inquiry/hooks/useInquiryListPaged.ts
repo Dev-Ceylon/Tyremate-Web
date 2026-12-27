@@ -61,8 +61,10 @@ export function useInquiryListPaged() {
 
   const paramsRef = useRef<ListParams>(DEFAULT_PARAMS)
   const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const fetchSeqRef = useRef(0)
 
   const fetchInquiries = useCallback(async (options?: FetchInquiriesOptions) => {
+    const seq = ++fetchSeqRef.current
     const silent = Boolean(options?.silent)
     const merged = { ...paramsRef.current, ...(options?.params ?? {}) }
     const next: ListParams = {
@@ -88,16 +90,17 @@ export function useInquiryListPaged() {
         sortBy: "InquiryID",
         sortOrder: "DESC",
       })
+      if (seq !== fetchSeqRef.current) return
       setInquiries(data.items ?? [])
       setTotalCount(data.totalCount ?? 0)
       setCategoryCounts(data.categoryCounts ?? { all: 0, tyre: 0, battery: 0 })
       setError(null)
     } catch (err) {
-      if (!silent) {
+      if (seq === fetchSeqRef.current && !silent) {
         setError(err instanceof Error ? err.message : "Failed to fetch inquiries")
       }
     } finally {
-      if (!silent) {
+      if (seq === fetchSeqRef.current && !silent) {
         setLoading(false)
       }
     }

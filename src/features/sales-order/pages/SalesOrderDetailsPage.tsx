@@ -1,13 +1,10 @@
-import { useCallback, useState } from "react"
+import { lazy, Suspense, useCallback, useState } from "react"
 import { useNavigate } from "@/lib/router"
 import { useSalesOrderDetails } from "../hooks/useSalesOrderDetails"
 import { usePrintSalesOrder } from "../hooks/usePrintSalesOrder"
 import { usePrintWarehouseDispatch } from "../hooks/usePrintWarehouseDispatch"
 import { useSalesOrderDetailsActions } from "../hooks/useSalesOrderDetailsActions"
-import { PrinterModal } from "../../printer/components/PrinterModal"
-import { WarehouseIssueModal } from "../components/WarehouseIssueModal"
 import { PaymentModalController } from "../../../shared/payment/ui/PaymentModalController"
-import { ReturnTyreModal } from "../components/ReturnTyreModal"
 import { OrderSummaryCard } from "../components/details/OrderSummaryCard"
 import { FinancialOverviewCard } from "../components/details/FinancialOverviewCard"
 import { OrderLineItemsTable } from "../components/details/OrderLineItemsTable"
@@ -16,7 +13,6 @@ import { ReturnHistorySection } from "../components/details/ReturnHistorySection
 import { PaymentDetailsSection } from "../components/details/PaymentDetailsSection"
 import { PurchaseOrderSection } from "../components/details/PurchaseOrderSection"
 import { DeliveriesSection } from "../components/details/DeliveriesSection"
-import { RecordDeliveryModal } from "../components/RecordDeliveryModal"
 import { useSalesOrderDeliveries } from "../hooks/useSalesOrderDeliveries"
 import { useRecordDeliveryInvoice } from "../hooks/useRecordDeliveryInvoice"
 import { useGenerateDeliveryInvoice } from "../hooks/useGenerateDeliveryInvoice"
@@ -24,6 +20,19 @@ import { LinkedInquiriesCard } from "../components/LinkedInquiriesCard"
 import { LinkedPreSalesCard } from "../components/LinkedPreSalesCard"
 import { usePrintSOPaymentReceipt } from "../hooks/usePrintSOPaymentReceipt"
 import { LoadingState } from "../../../shared/ui/progress"
+
+const PrinterModal = lazy(() =>
+  import("../../printer/components/PrinterModal").then((m) => ({ default: m.PrinterModal })),
+)
+const WarehouseIssueModal = lazy(() =>
+  import("../components/WarehouseIssueModal").then((m) => ({ default: m.WarehouseIssueModal })),
+)
+const ReturnTyreModal = lazy(() =>
+  import("../components/ReturnTyreModal").then((m) => ({ default: m.ReturnTyreModal })),
+)
+const RecordDeliveryModal = lazy(() =>
+  import("../components/RecordDeliveryModal").then((m) => ({ default: m.RecordDeliveryModal })),
+)
 
 export default function SalesOrderDetailsPage() {
   const navigate = useNavigate()
@@ -132,6 +141,34 @@ export default function SalesOrderDetailsPage() {
     refreshDeliveryInvoices,
   })
 
+  const handleOpenDeliveryModal = useCallback(() => {
+    setIsDeliveryModalOpen(true)
+  }, [])
+
+  const handleCloseDeliveryModal = useCallback(() => {
+    setIsDeliveryModalOpen(false)
+  }, [])
+
+  const handleClosePaymentModal = useCallback(() => {
+    setIsPaymentModalOpen(false)
+  }, [setIsPaymentModalOpen])
+
+  const anyPrinterModalOpen =
+    isPrinterModalOpen || isPaymentReceiptPrinterModalOpen || isWarehousePrinterModalOpen
+
+  const handleCloseAnyPrinterModal = useCallback(() => {
+    if (isPrinterModalOpen) handleClosePrinterModal()
+    if (isPaymentReceiptPrinterModalOpen) closePaymentReceiptPrinterModal()
+    if (isWarehousePrinterModalOpen) closeWarehousePrinterModal()
+  }, [
+    isPrinterModalOpen,
+    isPaymentReceiptPrinterModalOpen,
+    isWarehousePrinterModalOpen,
+    handleClosePrinterModal,
+    closePaymentReceiptPrinterModal,
+    closeWarehousePrinterModal,
+  ])
+
   function getMaxReturnQty(tyre: typeof tyreToReturn) {
     if (!tyre) return 0
     const maxFromTyre = (tyre as { maxReturnQty?: number }).maxReturnQty
@@ -224,7 +261,7 @@ export default function SalesOrderDetailsPage() {
         deliveries={deliveries}
         isInquiryLinked={(order.LinkedInquiries?.length ?? 0) > 0 || (order.LinkedPreSales?.length ?? 0) > 0}
         loading={isDeliveryLoading}
-        onRecord={() => setIsDeliveryModalOpen(true)}
+        onRecord={handleOpenDeliveryModal}
         onGenerateInvoice={handleGenerateDeliveryInvoice}
         generatingDeliveryId={generatingDeliveryId}
         onPayInvoice={openDeliveryPayment}
@@ -242,67 +279,71 @@ export default function SalesOrderDetailsPage() {
         <LinkedPreSalesCard preSales={order.LinkedPreSales} />
       )}
 
-      <PaymentModalController
-        isOpen={isPaymentModalOpen}
-        onClose={() => setIsPaymentModalOpen(false)}
-        onConfirm={handleMakePayment}
-        confirmLabel={(deliveries?.length ?? 0) === 0 ? "Confirm Advance Payment" : "Record Payment"}
-        submitting={isSubmittingPayment}
-        form={paymentForm}
-      />
+      {isPaymentModalOpen && (
+        <PaymentModalController
+          isOpen={isPaymentModalOpen}
+          onClose={handleClosePaymentModal}
+          onConfirm={handleMakePayment}
+          confirmLabel={(deliveries?.length ?? 0) === 0 ? "Confirm Advance Payment" : "Record Payment"}
+          submitting={isSubmittingPayment}
+          form={paymentForm}
+        />
+      )}
 
-      <PaymentModalController
-        isOpen={isDeliveryPaymentModalOpen}
-        onClose={handleCloseDeliveryPayment}
-        onConfirm={handleDeliveryPayment}
-        confirmLabel="Pay & Open Invoice"
-        cancelLabel="Skip payment & Return to SO"
-        submitting={isPayingDeliveryInvoice}
-        form={deliveryPaymentForm}
-      />
+      {isDeliveryPaymentModalOpen && (
+        <PaymentModalController
+          isOpen={isDeliveryPaymentModalOpen}
+          onClose={handleCloseDeliveryPayment}
+          onConfirm={handleDeliveryPayment}
+          confirmLabel="Pay & Open Invoice"
+          cancelLabel="Skip payment & Return to SO"
+          submitting={isPayingDeliveryInvoice}
+          form={deliveryPaymentForm}
+        />
+      )}
 
-      <RecordDeliveryModal
-        isOpen={isDeliveryModalOpen}
-        progress={deliveryProgress}
-        onClose={() => setIsDeliveryModalOpen(false)}
-        onConfirm={handleRecordDelivery}
-        submitting={isRecordingDelivery}
-      />
+      <Suspense fallback={null}>
+        {isDeliveryModalOpen && (
+          <RecordDeliveryModal
+            isOpen={isDeliveryModalOpen}
+            progress={deliveryProgress}
+            onClose={handleCloseDeliveryModal}
+            onConfirm={handleRecordDelivery}
+            submitting={isRecordingDelivery}
+          />
+        )}
 
-      <ReturnTyreModal
-        isOpen={isReturnModalOpen}
-        onClose={handleCloseReturnModal}
-        onConfirm={handleConfirmReturn}
-        tyre={tyreToReturn}
-        category={order.Category === "battery" ? "battery" : "tyre"}
-        maxReturnQty={getMaxReturnQty(tyreToReturn)}
-        submitting={isSubmittingPayment}
-      />
+        {isReturnModalOpen && (
+          <ReturnTyreModal
+            isOpen={isReturnModalOpen}
+            onClose={handleCloseReturnModal}
+            onConfirm={handleConfirmReturn}
+            tyre={tyreToReturn}
+            category={order.Category === "battery" ? "battery" : "tyre"}
+            maxReturnQty={getMaxReturnQty(tyreToReturn)}
+            submitting={isSubmittingPayment}
+          />
+        )}
 
-      <PrinterModal
-        isOpen={isPrinterModalOpen}
-        onClose={handleClosePrinterModal}
-      />
+        {isWarehouseModalOpen && (
+          <WarehouseIssueModal
+            isOpen={isWarehouseModalOpen}
+            dispatch={warehouseDispatch}
+            onClose={closeWarehouseNote}
+            onPrint={handlePrintWarehouse}
+            onDownload={handleDownloadWarehouse}
+            isPrinting={isPrintingDispatch}
+            isDownloadingPdf={isDownloadingDispatch}
+          />
+        )}
 
-      <PrinterModal
-        isOpen={isPaymentReceiptPrinterModalOpen}
-        onClose={closePaymentReceiptPrinterModal}
-      />
-
-      <WarehouseIssueModal
-        isOpen={isWarehouseModalOpen}
-        dispatch={warehouseDispatch}
-        onClose={closeWarehouseNote}
-        onPrint={handlePrintWarehouse}
-        onDownload={handleDownloadWarehouse}
-        isPrinting={isPrintingDispatch}
-        isDownloadingPdf={isDownloadingDispatch}
-      />
-
-      <PrinterModal
-        isOpen={isWarehousePrinterModalOpen}
-        onClose={closeWarehousePrinterModal}
-      />
+        {anyPrinterModalOpen && (
+          <PrinterModal
+            isOpen={anyPrinterModalOpen}
+            onClose={handleCloseAnyPrinterModal}
+          />
+        )}
+      </Suspense>
     </main>
   )
 }

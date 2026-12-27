@@ -88,13 +88,13 @@ export function useDagForm(options?: UseDagFormOptions) {
     setError(null)
 
     try {
-      const [customerRows, tyreRows, locationRows] = await Promise.all([
-        customerService.getCustomers(),
+      const [customerResult, tyreRows, locationRows] = await Promise.all([
+        window.api.customers.searchCustomers({ searchTerm: "", limit: 100 }),
         tyreService.getTyres(),
         storageLocationService.getStorageLocationsByLocationType(3),
       ])
 
-      setCustomers(customerRows)
+      setCustomers(customerResult.items)
       setTyres(tyreRows)
       setStorageLocations(locationRows)
     } catch (err) {
@@ -119,9 +119,9 @@ export function useDagForm(options?: UseDagFormOptions) {
 
   const reloadCustomers = useCallback(async () => {
     try {
-      const customerRows = await customerService.getCustomers()
-      setCustomers(customerRows)
-      return customerRows
+      const customerResult = await window.api.customers.searchCustomers({ searchTerm: "", limit: 100 })
+      setCustomers(customerResult.items)
+      return customerResult.items
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to load customers"
       setError(message)

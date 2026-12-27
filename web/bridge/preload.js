@@ -523,6 +523,7 @@ const api = {
     getOutstandingInvoices: () => ipcRenderer.invoke("invoice:getOutstanding"),
     getInvoiceById: (invoiceId) => ipcRenderer.invoke("invoice:getById", invoiceId),
     getBySource: (sourceType, sourceId) => ipcRenderer.invoke("invoice:getBySource", sourceType, sourceId),
+    getBySourceIds: (sourceType, sourceIds) => ipcRenderer.invoke("invoice:getBySourceIds", sourceType, sourceIds),
     generateFromSO: (soId) => ipcRenderer.invoke("invoice:generateFromSO", soId),
     generateFromDAG: (dagId) => ipcRenderer.invoke("invoice:generateFromDAG", dagId),
     generateFromOtherService: (osId) => ipcRenderer.invoke("invoice:generateFromOtherService", osId),

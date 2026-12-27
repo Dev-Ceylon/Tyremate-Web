@@ -166,6 +166,13 @@ exports.getSOsByIds = (soIds = []) => {
     .all(...cleanIds)
 }
 
+exports.hasConvertedInquiryOrPreSale = (soId) => {
+  return Boolean(
+    db.prepare("SELECT 1 FROM Inquiry WHERE ConvertedSOID = ? LIMIT 1").get(soId) ||
+    db.prepare("SELECT 1 FROM PreSale WHERE ConvertedSOID = ? LIMIT 1").get(soId)
+  )
+}
+
 exports.getWarehouseDispatchBySoId = (soId) => {
   const so = db.prepare("SELECT Category FROM SO WHERE SoID = ?").get(soId)
   const isBattery = (so?.Category || "tyre") === "battery"

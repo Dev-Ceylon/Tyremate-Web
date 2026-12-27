@@ -48,16 +48,22 @@ export function useDirectInvoiceForm(onCreated: (invoice: InvoiceDetailedRecord)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
+    let cancelled = false
     void (async () => {
       try {
-        const data = await window.api.customers.getCustomers()
-        setCustomers(data)
+        const result = await window.api.customers.searchCustomers({ searchTerm: "", limit: 100 })
+        if (!cancelled) setCustomers(result.items)
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to load customers")
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Failed to load customers")
+        }
       } finally {
-        setLoadingCustomers(false)
+        if (!cancelled) setLoadingCustomers(false)
       }
     })()
+    return () => {
+      cancelled = true
+    }
   }, [])
 
   const handleSelectCustomer = useCallback(

@@ -79,32 +79,46 @@ Browser constraints are handled explicitly in `next.config.mjs` (`electron` alia
 8. **Reuse existing CSS & templates; avoid inline CSS in JSX.** Do not put static inline `style={{ ... }}` objects or ad-hoc Bootstrap grid/table classes on JSX elements. Always reuse existing TyreMate CSS classes and shared UI templates (`FilterTabs`, `AppModal`, `LoadingState`, `.product-table`, `.catalog-kpi-strip`, `.table-filter-controls`, `.status-badge`, `.text-input`, `.po-category-segment`, `.primary-action`, `.secondary-action`), and add new reusable classes to `src/shell/web/web.css` or `src/App.css` only when needed (reserve `style` solely for truly dynamic runtime values such as calculated coordinates).
 9. **Keep UI components pure; extract data & state logic into custom hooks.** Page and dialog components should focus on rendering and delegating events; move `window.api` calls, `useEffect` data fetching, async mutations, and form/filter state orchestration into dedicated `src/features/<feature>/hooks/use*.ts` hooks.
 10. **Extract modals and dialogs into dedicated component files.** Do not embed `<AppModal>` or `<div className="modal-backdrop">` markup inline inside page components. Place each modal in its own `src/features/<feature>/components/*Dialog.tsx` (or `*Modal.tsx`) file and pass state/callbacks from the page's hook or a dedicated modal hook.
-11. **Break down long files and extract reusable components.** When a page, component, hook, or service grows too long or handles multiple distinct responsibilities, refactor and split it into smaller, focused subcomponents, helpers, or hooks—and evaluate whether any extracted UI block or logic can be made reusable in `src/shared/` across features.
+11. **Break down long files across the entire codebase.** In every file in the codebase (pages, UI components, hooks, backend services, repositories, IPC handlers, workers, utilities, and test helpers), if the code grows too long or handles multiple distinct responsibilities, break it down into smaller, focused components, modules, helpers, or hooks—and place reusable UI blocks or logic in `src/shared/` or shared backend utilities so files stay concise and maintainable.
 12. **Apply UI/UX principles for clarity and user-friendliness.** Give actions clear visual hierarchy and semantic color affordance (calm primary/neutral styling with icons for safe actions like Duplicate/Edit, distinct red danger styling for destructive actions like Remove/Delete), ensure accessible `aria-label`/`title` attributes and `focus-visible` states, provide comfortable touch targets (`min-height: 32px`), forgiving numeric/text input handling (allowing users to clear fields before normalizing on blur), and clear loading, empty, and error states.
 13. **Build responsive UIs across desktop, tablet, and phone viewports.** Every page, toolbar, table, action row, pagination bar, and modal must adapt cleanly at desktop, tablet (`<= 1024px`), and phone (`<= 768px`) widths without horizontal clipping or cramped controls: reuse `.table-actions` / `.table-action` (with `gap`) for row buttons, `.report-pagination-bar` / `.page-size-select` for pagination (never place full-width `.text-input` selects inline), wrap tables in `.table-scroll`, use `minmax(0, ...)` / `min-width: 0` on CSS grid children, and test responsive fit.
 
-### 2.4 Performance-First Coding & Refactoring Standards (Backend, Database, Frontend)
+### 2.4 Performance-First Standards (Required for All Development)
 
-Every feature and refactor must be written for low latency across both local `sql.js` / `better-sqlite3` and remote `libsql` (Turso), where each SQL call incurs a network round trip.
+Backend and frontend optimization is a mandatory part of every feature, bugfix, and refactor in TyreMate ERP. Code must perform well across local `better-sqlite3`, browser `sql.js` (WASM + IndexedDB), and remote `libsql` (Turso), where `web/db/libsqlDriver.ts` executes synchronous XHR inside the Web Worker (`web/worker/backend.worker.ts`) and every extra SQL call adds a blocking network round trip.
 
-#### Backend (IPC, Services & Worker)
-- **Eliminate redundant reads & re-fetches:** Never query the same record/aggregate multiple times in one request flow (e.g., repeated `getSOById` / `getInquiryById` calls). Pass already-loaded records into helper functions, update in-memory state when safe, and return updated data from mutations so the UI does not immediately issue a follow-up `GET`.
-- **Replace N+1 patterns with batching:** Avoid calling `getById` / `insert` / `update` inside item loops. Batch reads using `WHERE Id IN (...)` and group related writes into a single transaction.
-- **Cache hot, rarely-changing lookups:** Use short-TTL in-memory caches (with immediate invalidation on write) for global/config checks hit on every IPC call.
-- **Keep background work non-blocking:** Never block write responses with synchronous post-write polling, monitors, or heavy side effects. Defer, coalesce, throttle, and pause background tasks when the tab is hidden or an IPC call is active.
-- **Refactor duplicated backend logic:** When modifying a service or repository, extract repeated validation, pricing/discount calculations, and mapping helpers into shared reusable functions rather than duplicating code paths.
-
-#### Database (SQLite / `better-sqlite3` / `sql.js` / `libsql`)
-- **Paginate and project:** Always bound list/search queries with capped `LIMIT ? OFFSET ?` and select only the columns required for list/summary views instead of `SELECT *` across wide joins.
-- **Index for actual access paths:** Ensure foreign keys, frequent `WHERE` filter columns, and `ORDER BY` sort columns have matching indexes. Avoid wrapping indexed columns in functions where range predicates or indexed lookups can be used.
-- **Wrap multi-step writes in transactions:** Group multi-table writes inside a single `transaction(...)` for atomicity and minimal round trips.
-- **Keep SQL lean and portable:** Prefer set-based SQL over application-side loops, parameterize every input, and verify queries remain compatible across `better-sqlite3`, `sql.js`, and `libsql`.
+#### Backend and Database
+- **No N+1 queries; batch with bounded `IN (...)`:** Never call `getById`, `insert`, or `update` inside item loops. Batch reads using `WHERE Id IN (...)` and cap/chunk `IN` lists within SQLite/driver limits (e.g., `<= 200` IDs per query, as in `soRepository.getSOsByIds`, `soItemAllocationRepository.getBySoIds`, and `productStorageBatchRepository.listByStorageIds`).
+  - *Bad:* `orders.map((o) => salesOrderService.getDeliveryProgress(o.SoID))` (`O(N)` IPC + SQL calls).
+  - *Good:* `soService.getDeliveryProgressBatch(soIds)` with `WHERE SoID IN (...)` (`1` IPC call, constant SQL queries).
+- **Project needed columns, paginate lists, and index access paths:** Select only required columns instead of `SELECT *`, bind list/search queries with capped `LIMIT ? OFFSET ?`, and add `CREATE INDEX IF NOT EXISTS` in `backend/packages/database/migrations/` for frequent `WHERE`, `JOIN`, and `ORDER BY` columns. Verify non-trivial queries with `EXPLAIN QUERY PLAN` (no unintended `SCAN TABLE` on large tables) and avoid wrapping indexed columns in SQL functions.
+- **Keep write transactions short:** Wrap multi-step writes in a single short `db.transaction(...)` so `libsql` reuses one Hrana stream baton and `sql.js` persists once—never perform slow JS/network work inside a transaction.
+- **Cache hot lookups with write invalidation:** Cache frequently read, rarely changing config/lookup data in memory (e.g., `featureFlagService.js` or `seed.js` lookup IDs) and invalidate immediately on write/reset.
+- **Keep all SQL in repositories & dual-driver portable:** All `db.prepare(...)` SQL must live in `backend/packages/repositories/*.js` (never in `backend/packages/services/*.js` or React code) and run identically on `better-sqlite3`, `sql.js`, and `libsql`.
+- **Minimize `libsql` round trips & `sql.js` IndexedDB snapshots:** Combine related reads/aggregates and return updated records from mutations so the UI skips follow-up `GET`s. With `sql.js`, avoid no-op writes or unnecessary transactions that mark `CompatDatabase` dirty (`web/db/compat.ts`) and trigger full-DB WASM `export()` + IndexedDB writes (`web/worker/localPersist.ts`). Keep background monitors/polling (`monitorScheduler.js`, `realtimeSyncService.js`) deferred, throttled, and paused when hidden.
 
 #### Frontend (Next.js / React)
-- **Minimize IPC calls and state churn:** Do not trigger redundant `window.api` calls on mount, tab switch, or post-mutation when data can be reused or updated directly from the mutation response.
-- **Debounce and guard async searches:** Debounce typeahead/search inputs (200–300ms), ignore stale out-of-order responses, and use server-side paginated/searchable selectors instead of loading full catalogs into dropdowns.
-- **Prevent unnecessary re-renders & heavy DOMs:** Memoize expensive derivations (`useMemo`), stabilize callbacks (`useCallback`), keep state as local as practical, and render paginated tables rather than large unbounded DOM lists.
-- **Refactor monolithic UI & hooks:** When a page, form, or hook grows complex or duplicates logic, split it into focused subcomponents and reusable custom hooks with named handlers.
+- **Avoid duplicate `window.api` calls:** Do not re-fetch on mount, tab switch, or post-mutation when data can be reused from props, state, or the mutation response.
+- **Debounce search and ignore stale responses:** Debounce search/typeahead inputs (`200–300ms`) and cancel or ignore out-of-order async results (e.g., `let cancelled = false` in `useEffect` cleanup). Use paginated/searchable endpoints (e.g., `customers:search`) instead of loading unbounded full catalogs (`getCustomers()` / `getSuppliers()`).
+- **Use `useMemo`, `useCallback`, and `React.memo` intentionally:** Apply them only where they prevent real work (expensive derivations, stable callbacks passed to memoized children, or preventing `useEffect` re-runs)—do not wrap trivial primitives.
+- **Keep Zustand selectors narrow:** Subscribe only to the specific slice/action needed so unrelated state updates do not re-render components.
+  - *Bad:* `const store = usePrinterStore()`
+  - *Good:* `const initPrinter = usePrinterStore((s) => s.init)` (`src/shared/state/useAppInitializer.ts`)
+- **Paginate or virtualize large tables:** Always render bounded paginated tables (`.report-pagination-bar`) rather than unbounded DOM rows; scope DOM observers to mutated nodes (`src/shell/web/tableCells.ts`).
+- **Lazy-load heavy libraries and rarely used dialogs:** Dynamically import heavy client dependencies only when needed (e.g., `await import("mermaid")` in `src/features/help/pages/HelpPage.tsx`) and keep rarely opened modals code-split or unmounted until opened.
+- **Always clean up side effects:** Clear `setTimeout`/`setInterval`, `requestAnimationFrame`, `window`/`document` listeners, `MutationObserver`, and `window.api` / `realtime` subscriptions in `useEffect` return functions.
+
+#### Process & Guardrails
+- **Measure before and after:** Verify optimizations with concrete evidence—query timings / `EXPLAIN QUERY PLAN` for SQL, React Profiler for render hotspots, and `npm run build` chunk/output sizes for bundle changes.
+- **Never trade correctness, RBAC, or parity for speed:** All permission checks (`errorMiddleware.js`), validation rules, transactions, and Electron/Web Worker parity remain mandatory.
+
+#### Performance Checklist (New Features & Pull Requests)
+- [ ] Zero N+1 loops; batch reads/writes use bounded `IN (...)` (`<= 200` IDs) and short `db.transaction(...)`.
+- [ ] Repository queries select explicit columns (no `SELECT *` on lists), paginate with capped `LIMIT ? OFFSET ?`, and have indexes verified with `EXPLAIN QUERY PLAN`.
+- [ ] Hot lookups are cached with explicit write invalidation; no SQL (`db.prepare`) in services.
+- [ ] Minimal `libsql` round trips and no unnecessary `sql.js` dirty writes / IndexedDB snapshots.
+- [ ] Frontend hooks avoid duplicate `window.api` calls, debounce searches (`200–300ms`), ignore stale responses, use narrow Zustand selectors, lazy-load heavy libs, and clean up timers/listeners/subscriptions.
+- [ ] Measured before/after (timing, Profiler, or build output) without relaxing RBAC, correctness, or Electron/Web Worker parity.
 
 ### 2.3 As a Tech Lead (Workflow, Verification & Delivery)
 

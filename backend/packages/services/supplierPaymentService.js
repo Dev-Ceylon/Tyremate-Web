@@ -1,6 +1,7 @@
 const db = require("../database/connection")
 const apRepo = require("../repositories/supplierPayablesRepository")
 const supplierRepo = require("../repositories/supplierRepository")
+const bankDetailsRepo = require("../repositories/bankDetailsRepository")
 const counterRepo = require("../repositories/stockDocumentCounterRepository")
 const supplierBillService = require("./supplierBillService")
 const {
@@ -147,7 +148,7 @@ exports.recordPayment = (payload = {}, ctx) => {
   let bankDetailsId = null
   if (payload.BankDetailsID !== undefined && payload.BankDetailsID !== null && payload.BankDetailsID !== "") {
     bankDetailsId = normalizePositiveInt(payload.BankDetailsID, "BankDetailsID")
-    const bankRow = db.prepare("SELECT ID, BankName FROM Bankdetails WHERE ID = ?").get(bankDetailsId)
+    const bankRow = bankDetailsRepo.getBankDetailsById(bankDetailsId)
     if (!bankRow) {
       throw new Error("Selected bank account was not found")
     }

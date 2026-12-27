@@ -1,24 +1,35 @@
-import { useCallback } from "react"
+import { lazy, Suspense, useCallback } from "react"
 import { useParams, useNavigate } from "@/lib/router"
 import { useDagDetails } from "../hooks/useDagDetails"
 import { useDagDetailsActions } from "../hooks/useDagDetailsActions"
 import { useDagReceiptViewer } from "../hooks/useDagReceiptViewer"
 import { useDagInvoice } from "../hooks/useDagInvoice"
 import { PaymentModalController } from "../../../shared/payment/ui/PaymentModalController"
-import { ReceiptPreviewModal } from "../../../shared/payment/ui/ReceiptPreviewModal"
 import { DagSummaryCard } from "../components/details/DagSummaryCard"
 import { DagFinancialOverviewCard } from "../components/details/DagFinancialOverviewCard"
 import { DagContractorCard } from "../components/details/DagContractorCard"
 import { DagTyresTable } from "../components/details/DagTyresTable"
 import { DagPaymentDetailsSection } from "../components/details/DagPaymentDetailsSection"
-import { AssignContractorDialog } from "../components/AssignContractorDialog"
-import { IssueGatePassDialog } from "../components/IssueGatePassDialog"
-import { DeliveryDateDialog } from "../components/DeliveryDateDialog"
-import { PrinterModal } from "../../printer/components/PrinterModal"
 import { usePrintDagPaymentReceipt } from "../hooks/usePrintDagPaymentReceipt"
 import { STATUS_CODES } from "../../../shared/constants/statusConstants"
 import { LoadingState } from "../../../shared/ui/progress"
 import type { DagPaymentDetail } from "../models/dag"
+
+const ReceiptPreviewModal = lazy(() =>
+  import("../../../shared/payment/ui/ReceiptPreviewModal").then((m) => ({ default: m.ReceiptPreviewModal })),
+)
+const AssignContractorDialog = lazy(() =>
+  import("../components/AssignContractorDialog").then((m) => ({ default: m.AssignContractorDialog })),
+)
+const IssueGatePassDialog = lazy(() =>
+  import("../components/IssueGatePassDialog").then((m) => ({ default: m.IssueGatePassDialog })),
+)
+const DeliveryDateDialog = lazy(() =>
+  import("../components/DeliveryDateDialog").then((m) => ({ default: m.DeliveryDateDialog })),
+)
+const PrinterModal = lazy(() =>
+  import("../../printer/components/PrinterModal").then((m) => ({ default: m.PrinterModal })),
+)
 
 export function DagDetailsPage() {
   const navigate = useNavigate()
@@ -252,51 +263,65 @@ export function DagDetailsPage() {
         />
       )}
 
-      <PaymentModalController
-        isOpen={isTakeModalOpen}
-        onClose={closeTakeModal}
-        onConfirm={confirmTake}
-        confirmLabel="Confirm Take"
-        submitting={isSubmittingTake}
-        form={paymentForm}
-      />
+      {isTakeModalOpen && (
+        <PaymentModalController
+          isOpen={isTakeModalOpen}
+          onClose={closeTakeModal}
+          onConfirm={confirmTake}
+          confirmLabel="Confirm Take"
+          submitting={isSubmittingTake}
+          form={paymentForm}
+        />
+      )}
 
-      <ReceiptPreviewModal
-        isOpen={receiptViewer.isOpen}
-        onClose={receiptViewer.closeReceipt}
-        receipts={receiptViewer.previewReceipts}
-        title={receiptViewer.previewTitle}
-        manage={receiptViewer.manage}
-      />
+      <Suspense fallback={null}>
+        {receiptViewer.isOpen && (
+          <ReceiptPreviewModal
+            isOpen={receiptViewer.isOpen}
+            onClose={receiptViewer.closeReceipt}
+            receipts={receiptViewer.previewReceipts}
+            title={receiptViewer.previewTitle}
+            manage={receiptViewer.manage}
+          />
+        )}
 
-      <PrinterModal
-        isOpen={isPrinterModalOpen}
-        onClose={closePrinterModal}
-      />
+        {isPrinterModalOpen && (
+          <PrinterModal
+            isOpen={isPrinterModalOpen}
+            onClose={closePrinterModal}
+          />
+        )}
 
-      <AssignContractorDialog
-        isOpen={isAssignDialogOpen}
-        dagId={dag.ID}
-        initialContractorId={dag.ContractorID}
-        onClose={closeAssignDialog}
-        onSubmit={submitContractorAssignment}
-      />
+        {isAssignDialogOpen && (
+          <AssignContractorDialog
+            isOpen={isAssignDialogOpen}
+            dagId={dag.ID}
+            initialContractorId={dag.ContractorID}
+            onClose={closeAssignDialog}
+            onSubmit={submitContractorAssignment}
+          />
+        )}
 
-      <IssueGatePassDialog
-        isOpen={isGatePassDialogOpen}
-        dag={dag}
-        onClose={closeGatePassDialog}
-        onSubmit={submitGatePass}
-      />
+        {isGatePassDialogOpen && (
+          <IssueGatePassDialog
+            isOpen={isGatePassDialogOpen}
+            dag={dag}
+            onClose={closeGatePassDialog}
+            onSubmit={submitGatePass}
+          />
+        )}
 
-      <DeliveryDateDialog
-        isOpen={isArrivingDialogOpen}
-        mode={deliveryDateMode}
-        dag={dag}
-        defaultDeliveryDate={dag.DeliveryDate}
-        onClose={closeArrivingDialog}
-        onSubmit={submitDeliveryDate}
-      />
+        {isArrivingDialogOpen && (
+          <DeliveryDateDialog
+            isOpen={isArrivingDialogOpen}
+            mode={deliveryDateMode}
+            dag={dag}
+            defaultDeliveryDate={dag.DeliveryDate}
+            onClose={closeArrivingDialog}
+            onSubmit={submitDeliveryDate}
+          />
+        )}
+      </Suspense>
     </main>
   )
 }

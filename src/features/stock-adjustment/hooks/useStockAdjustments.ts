@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { stockAdjustmentService } from "../services/stockAdjustmentService"
 import { useToast } from "../../../shared/ui/toast/ToastProvider"
+import { useDebouncedValue } from "../../../shared/hooks/useDebouncedValue"
 import type { BranchRecord } from "../../master-data/branches/models/branch"
 import type {
   StockAdjustmentCategory,
@@ -17,6 +18,7 @@ export function useStockAdjustments() {
   const [reasonCode, setReasonCode] = useState<StockAdjustmentReasonCode | "all">("all")
   const [branchId, setBranchId] = useState<number | "">("")
   const [search, setSearch] = useState("")
+  const debouncedSearch = useDebouncedValue(search, 250)
 
   const [adjustments, setAdjustments] = useState<StockAdjustmentRecord[]>([])
   const [summary, setSummary] = useState<StockAdjustmentSummary | null>(null)
@@ -25,36 +27,54 @@ export function useStockAdjustments() {
   const [error, setError] = useState<string | null>(null)
   const [isExporting, setIsExporting] = useState(false)
   const seqRef = useRef(0)
+  const summarySeqRef = useRef(0)
 
   useEffect(() => {
+    let cancelled = false
     void window.api.branches
       .getBranches()
-      .then(setBranches)
+      .then((rows) => {
+        if (!cancelled) setBranches(rows)
+      })
       .catch(() => {})
+    return () => {
+      cancelled = true
+    }
   }, [])
 
-  const loadData = useCallback(async () => {
+  const loadSummary = useCallback(async () => {
+    const seq = ++summarySeqRef.current
+    try {
+      const stats = await stockAdjustmentService.getSummary({
+        category,
+        branchId: branchId === "" ? null : Number(branchId),
+      })
+      if (seq === summarySeqRef.current) {
+        setSummary(stats)
+      }
+    } catch {
+      // Non-fatal: table still loads
+    }
+  }, [category, branchId])
+
+  useEffect(() => {
+    void loadSummary()
+  }, [loadSummary])
+
+  const loadList = useCallback(async () => {
     const seq = ++seqRef.current
     setLoading(true)
     setError(null)
     try {
-      const filters = {
+      const list = await stockAdjustmentService.getAll({
         category,
         status,
         reasonCode,
         branchId: branchId === "" ? null : Number(branchId),
-        search,
-      }
-      const [list, stats] = await Promise.all([
-        stockAdjustmentService.getAll(filters),
-        stockAdjustmentService.getSummary({
-          category,
-          branchId: branchId === "" ? null : Number(branchId),
-        }),
-      ])
+        search: debouncedSearch,
+      })
       if (seq === seqRef.current) {
         setAdjustments(list)
-        setSummary(stats)
       }
     } catch (err) {
       if (seq === seqRef.current) {
@@ -65,14 +85,15 @@ export function useStockAdjustments() {
         setLoading(false)
       }
     }
-  }, [category, status, reasonCode, branchId, search])
+  }, [category, status, reasonCode, branchId, debouncedSearch])
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      void loadData()
-    }, search ? 150 : 0)
-    return () => clearTimeout(timer)
-  }, [loadData, search])
+    void loadList()
+  }, [loadList])
+
+  const refresh = useCallback(async () => {
+    await Promise.all([loadList(), loadSummary()])
+  }, [loadList, loadSummary])
 
   const handleExportCsv = useCallback(async () => {
     setIsExporting(true)
@@ -118,7 +139,7 @@ export function useStockAdjustments() {
     branches,
     loading,
     error,
-    refresh: loadData,
+    refresh,
     isExporting,
     handleExportCsv,
   }

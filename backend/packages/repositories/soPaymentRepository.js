@@ -28,15 +28,17 @@ exports.createSOPayment = (data) => {
   };
 };
 
+const SO_PAYMENT_COLUMNS = "ID, SoID, PaymentID, IsAdvance";
+
 exports.getSOPaymentsBySoId = (soId) => {
   return db.prepare(`
-    SELECT * FROM SOPayments WHERE SoID = ?
+    SELECT ${SO_PAYMENT_COLUMNS} FROM SOPayments WHERE SoID = ?
   `).all(soId);
 };
 
 exports.getSOPaymentById = (id) => {
   return db.prepare(`
-    SELECT * FROM SOPayments WHERE ID = ?
+    SELECT ${SO_PAYMENT_COLUMNS} FROM SOPayments WHERE ID = ?
   `).get(id);
 };
 

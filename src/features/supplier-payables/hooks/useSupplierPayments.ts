@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { supplierPayablesService } from "../services/supplierPayablesService"
 import { useToast } from "../../../shared/ui/toast/ToastProvider"
+import { useDebouncedValue } from "../../../shared/hooks/useDebouncedValue"
 import type { SupplierRecord } from "../../master-data/suppliers/models/supplier"
 import type {
   SupplierPaymentMethod,
@@ -14,6 +15,7 @@ export function useSupplierPayments() {
   const [paymentMethod, setPaymentMethod] = useState<SupplierPaymentMethod | "all">("all")
   const [supplierId, setSupplierId] = useState<number | "">("")
   const [search, setSearch] = useState("")
+  const debouncedSearch = useDebouncedValue(search, 250)
 
   const [payments, setPayments] = useState<SupplierPaymentRecord[]>([])
   const [suppliers, setSuppliers] = useState<SupplierRecord[]>([])
@@ -24,10 +26,16 @@ export function useSupplierPayments() {
   const seqRef = useRef(0)
 
   useEffect(() => {
+    let cancelled = false
     void window.api.suppliers
       .getSuppliers()
-      .then(setSuppliers)
+      .then((rows) => {
+        if (!cancelled) setSuppliers(rows)
+      })
       .catch(() => {})
+    return () => {
+      cancelled = true
+    }
   }, [])
 
   const loadData = useCallback(async () => {
@@ -39,7 +47,7 @@ export function useSupplierPayments() {
         status,
         paymentMethod,
         supplierId: supplierId === "" ? null : Number(supplierId),
-        search,
+        search: debouncedSearch,
       })
       if (seq === seqRef.current) {
         setPayments(rows)
@@ -53,14 +61,11 @@ export function useSupplierPayments() {
         setLoading(false)
       }
     }
-  }, [status, paymentMethod, supplierId, search])
+  }, [status, paymentMethod, supplierId, debouncedSearch])
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      void loadData()
-    }, search ? 150 : 0)
-    return () => clearTimeout(timer)
-  }, [loadData, search])
+    void loadData()
+  }, [loadData])
 
   const stats = useMemo(() => {
     let pendingPdcCount = 0

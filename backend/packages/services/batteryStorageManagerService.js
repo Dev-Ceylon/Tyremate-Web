@@ -4,6 +4,7 @@ const batteryStorageManagerBatchRepo = require("../repositories/batteryStorageMa
 const batteryRepo = require("../repositories/batteryRepository")
 const storageLocationRepo = require("../repositories/storageLocationRepository")
 const reminderRepo = require("../repositories/reminderRepository")
+const batteryExpiryReminderRepo = require("../repositories/batteryExpiryReminderRepository")
 const { getStorageSourceId } = require("../constants/storageSourceConstants")
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000
@@ -331,18 +332,11 @@ exports.deleteBatteryStorageManager = (id) => {
 
   const deleteTransaction = db.transaction(() => {
     // 1. Collect linked reminder IDs
-    const reminderIds = db.prepare(`
-      SELECT ber.ReminderID
-      FROM BatteryExpiryReminder ber
-      WHERE ber.BatteryStorageManagerBatchID IN (
-        SELECT Id FROM BatteryStorageManagerBatch WHERE BatteryStorageManagerID = ?
-      )
-    `).all(normalizedId).map((r) => r.ReminderID)
+    const reminderIds = batteryExpiryReminderRepo.getReminderIdsByStorageManagerId(normalizedId)
 
     // 2. Delete linked BatteryExpiryReminder first, then parent Reminders
     if (reminderIds.length > 0) {
-      const placeholders = reminderIds.map(() => "?").join(",")
-      db.prepare(`DELETE FROM BatteryExpiryReminder WHERE ReminderID IN (${placeholders})`).run(...reminderIds)
+      batteryExpiryReminderRepo.deleteByReminderIds(reminderIds)
 
       for (const reminderId of reminderIds) {
         reminderRepo.deleteReminder(reminderId)
@@ -424,13 +418,10 @@ exports.deleteBatch = (id) => {
   const normalizedId = normalizeId(id, "Id")
 
   const deleteTransaction = db.transaction(() => {
-    const reminderIds = db.prepare(`
-      SELECT ReminderID FROM BatteryExpiryReminder WHERE BatteryStorageManagerBatchID = ?
-    `).all(normalizedId).map((r) => r.ReminderID)
+    const reminderIds = batteryExpiryReminderRepo.getReminderIdsByBatchId(normalizedId)
 
     if (reminderIds.length > 0) {
-      const placeholders = reminderIds.map(() => "?").join(",")
-      db.prepare(`DELETE FROM BatteryExpiryReminder WHERE ReminderID IN (${placeholders})`).run(...reminderIds)
+      batteryExpiryReminderRepo.deleteByReminderIds(reminderIds)
 
       for (const reminderId of reminderIds) {
         reminderRepo.deleteReminder(reminderId)

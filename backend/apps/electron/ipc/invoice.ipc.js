@@ -17,6 +17,10 @@ registerIpcHandler("invoice:getBySource", { permission: "invoice.view" }, (_even
   invoiceService.getInvoiceBySource(sourceType, sourceId)
 )
 
+registerIpcHandler("invoice:getBySourceIds", { permission: "invoice.view" }, (_event, sourceType, sourceIds) =>
+  invoiceService.getInvoicesBySourceIds(sourceType, sourceIds)
+)
+
 // registerServiceHandler so the audit ctx reaches the service and CreatedBy is
 // attributed to the logged-in operator when an invoice is raised.
 registerServiceHandler("invoice:generateFromSO", { permission: "invoice.create" }, invoiceService, "generateInvoiceFromSO")

@@ -20,15 +20,17 @@ exports.createInquiryPayment = (data) => {
   }
 }
 
+const INQUIRY_PAYMENT_COLUMNS = "ID, InquiryID, PaymentID, IsAdvance"
+
 exports.getInquiryPaymentsByInquiryId = (inquiryId) => {
   return db
-    .prepare("SELECT * FROM InquiryPayments WHERE InquiryID = ? ORDER BY ID ASC")
+    .prepare(`SELECT ${INQUIRY_PAYMENT_COLUMNS} FROM InquiryPayments WHERE InquiryID = ? ORDER BY ID ASC`)
     .all(inquiryId)
 }
 
 exports.getInquiryPaymentsByPaymentId = (paymentId) => {
   return db
-    .prepare("SELECT * FROM InquiryPayments WHERE PaymentID = ?")
+    .prepare(`SELECT ${INQUIRY_PAYMENT_COLUMNS} FROM InquiryPayments WHERE PaymentID = ?`)
     .all(paymentId)
 }
 

@@ -694,7 +694,7 @@ const toDAGCreateWithTyresPayload = (payload = {}) => {
           // ignore
         }
         if (!legacyTyreId) {
-          const firstTyre = db.prepare("SELECT Id, DAGCost FROM TyreM ORDER BY Id ASC LIMIT 1").get()
+          const firstTyre = tyreRepo.getFirstTyreForDagFallback()
           legacyTyreId = firstTyre?.Id ?? null
           defaultDagCost = firstTyre?.DAGCost ?? null
         }
