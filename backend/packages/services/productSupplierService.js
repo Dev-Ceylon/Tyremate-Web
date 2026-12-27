@@ -1,8 +1,8 @@
 const productSupplierRepo = require("../repositories/productSupplierRepository")
 const productRepo = require("../repositories/productRepository")
+const supplierRepo = require("../repositories/supplierRepository")
 const masterDataAuditLogService = require("./masterDataAuditLogService")
 const { AUDIT_ACTIONS } = require("../constants/auditActionConstants")
-const db = require("../database/connection")
 const { NotFoundError, ValidationError } = require("../errors/appErrors")
 
 const ENTITY_TYPE = "Product Supplier"
@@ -31,7 +31,7 @@ exports.upsert = (payload = {}, ctx = null) => {
     throw new NotFoundError("Product not found")
   }
 
-  const supplier = db.prepare("SELECT SupplierID FROM SupplierM WHERE SupplierID = ?").get(supplierId)
+  const supplier = supplierRepo.getSupplierById(supplierId)
   if (!supplier) {
     throw new NotFoundError("Supplier not found")
   }

@@ -629,9 +629,7 @@ exports.getRefundsBySalesReturnId = (salesReturnId) => {
   return refundRepo.getRefundsBySalesReturnId(salesReturnId)
 }
 
-exports.getRefundMethods = () => db.prepare(`
-  SELECT Id AS MethodId, MethodCode, MethodName FROM RefundMethodM WHERE IsActive = 1 ORDER BY SortOrder, Id
-`).all()
+exports.getRefundMethods = () => creditNoteRepo.getRefundMethods()
 
 /**
  * Get pending refunds

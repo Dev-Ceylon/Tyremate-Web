@@ -29,14 +29,23 @@ function assertCanGrant(roleIds, ctx) {
 }
 
 exports.listRoles = () => {
-  return db.prepare("SELECT roleId, roleName, description, isSystem FROM roles ORDER BY roleId").all()
+  return authRepo.listRoles()
 }
 
 exports.listUsers = () => {
-  const users = db
-    .prepare("SELECT id, username, displayName, isActive, createdAt, updatedAt FROM users ORDER BY username")
-    .all()
-  return users.map((user) => ({ ...user, roles: authRepo.getRolesByUserId(user.id) }))
+  const users = authRepo.listUsers()
+  const roleRows = authRepo.getRolesByUserIds(users.map((u) => u.id))
+  const rolesByUserId = new Map()
+  for (const row of roleRows) {
+    const uid = Number(row.userId)
+    if (!rolesByUserId.has(uid)) rolesByUserId.set(uid, [])
+    rolesByUserId.get(uid).push({
+      roleId: row.roleId,
+      roleName: row.roleName,
+      description: row.description,
+    })
+  }
+  return users.map((user) => ({ ...user, roles: rolesByUserId.get(Number(user.id)) || [] }))
 }
 
 exports.createUser = async (payload = {}, ctx = {}) => {
@@ -52,10 +61,7 @@ exports.createUser = async (payload = {}, ctx = {}) => {
 
   const hash = await bcrypt.hash(payload.password, 10)
   const create = db.transaction(() => {
-    const result = db
-      .prepare("INSERT INTO users (username, password_hash, displayName, isActive) VALUES (?, ?, ?, 1)")
-      .run(username, hash, String(payload.displayName || "").trim() || null)
-    const userId = Number(result.lastInsertRowid)
+    const userId = authRepo.createUserRecord(username, hash, String(payload.displayName || "").trim() || null)
     roleIds.forEach((roleId) => authRepo.assignRole(userId, roleId))
     return userId
   })
@@ -82,21 +88,13 @@ exports.updateUser = (userId, payload = {}, ctx = {}) => {
 
   const update = db.transaction(() => {
     if (payload.displayName !== undefined || payload.isActive !== undefined) {
-      db.prepare(`
-        UPDATE users
-        SET displayName = COALESCE(?, displayName),
-            isActive = COALESCE(?, isActive),
-            updatedAt = datetime('now')
-        WHERE id = ?
-      `).run(
-        payload.displayName === undefined ? null : String(payload.displayName).trim(),
-        payload.isActive === undefined ? null : payload.isActive ? 1 : 0,
-        id,
-      )
+      authRepo.updateUserRecord(id, {
+        displayName: payload.displayName === undefined ? null : String(payload.displayName).trim(),
+        isActive: payload.isActive === undefined ? null : payload.isActive ? 1 : 0,
+      })
     }
     if (roleIds) {
-      db.prepare("DELETE FROM userRoles WHERE userId = ?").run(id)
-      roleIds.forEach((roleId) => authRepo.assignRole(id, roleId))
+      authRepo.replaceUserRoles(id, roleIds)
     }
   })
   update()
@@ -113,7 +111,7 @@ exports.resetPassword = async (userId, newPassword, ctx = {}) => {
   }
   assertPassword(newPassword)
   const hash = await bcrypt.hash(newPassword, 10)
-  db.prepare("UPDATE users SET password_hash = ?, updatedAt = datetime('now') WHERE id = ?").run(hash, id)
+  authRepo.updatePasswordHash(id, hash)
   return { success: true }
 }
 
@@ -127,6 +125,6 @@ exports.changeOwnPassword = async (currentPassword, newPassword, ctx = {}) => {
   assertPassword(newPassword)
   if (newPassword === currentPassword) throw new Error("The new password must be different")
   const hash = await bcrypt.hash(newPassword, 10)
-  db.prepare("UPDATE users SET password_hash = ?, updatedAt = datetime('now') WHERE id = ?").run(hash, user.id)
+  authRepo.updatePasswordHash(user.id, hash)
   return { success: true }
 }

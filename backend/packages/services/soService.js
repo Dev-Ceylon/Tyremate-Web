@@ -101,10 +101,7 @@ const isSoLinkedToInquiry = (soId) => {
   if ((preSaleSoRepo.getLinkedPreSalesBySoId(soId) || []).length > 0) {
     return true
   }
-  return Boolean(
-    db.prepare("SELECT 1 FROM Inquiry WHERE ConvertedSOID = ? LIMIT 1").get(soId) ||
-    db.prepare("SELECT 1 FROM PreSale WHERE ConvertedSOID = ? LIMIT 1").get(soId)
-  )
+  return soRepo.hasConvertedInquiryOrPreSale(soId)
 }
 
 const resolveAuditActorName = (ctx) =>

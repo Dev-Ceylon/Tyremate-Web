@@ -334,3 +334,9 @@ exports.getWarrantyClaimsBySalesReturnId = (salesReturnId) => {
     .prepare(`SELECT * FROM WarrantyClaim WHERE SalesReturnID = ? ORDER BY ClaimID ASC`)
     .all(salesReturnId)
 }
+
+exports.updateReturnNo = (salesReturnId, returnNo) => {
+  return db
+    .prepare("UPDATE SalesReturn SET ReturnNo = ? WHERE SalesReturnID = ?")
+    .run(returnNo, salesReturnId)
+}

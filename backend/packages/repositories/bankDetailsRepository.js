@@ -1,11 +1,13 @@
 const db = require("../database/connection");
 
+const BANK_COLUMNS = "ID, BankName, AccountNumber, AccountName, Branch"
+
 exports.getAllBankDetails = () => {
-  return db.prepare("SELECT * FROM Bankdetails").all();
+  return db.prepare(`SELECT ${BANK_COLUMNS} FROM Bankdetails ORDER BY ID DESC`).all();
 };
 
 exports.getBankDetailsById = (id) => {
-  return db.prepare("SELECT * FROM Bankdetails WHERE ID = ?").get(id);
+  return db.prepare(`SELECT ${BANK_COLUMNS} FROM Bankdetails WHERE ID = ?`).get(id);
 };
 
 exports.createBankDetails = (data) => {

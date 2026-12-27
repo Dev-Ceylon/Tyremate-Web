@@ -1,5 +1,16 @@
 // Web edition: application-wide settings persisted in the AppSettings table.
+const db = require("../database/connection")
 const repo = require("../repositories/appSettingsRepository")
+
+let businessConfigCache = null
+let cloudinaryConfigCache = null
+let receiptMasterKeyCache = null
+
+exports.resetCache = () => {
+  businessConfigCache = null
+  cloudinaryConfigCache = null
+  receiptMasterKeyCache = null
+}
 
 const CLOUDINARY_KEYS = {
   cloudName: "cloudinary.cloudName",
@@ -34,6 +45,9 @@ function assertMaxLength(value, max, label) {
 }
 
 exports.getBusinessConfig = () => {
+  if (businessConfigCache) {
+    return { ...businessConfigCache }
+  }
   const rows = repo.getMany("business.")
   const map = new Map(rows.map((r) => [r.SettingKey, r]))
   const val = (key) => trimOrEmpty(map.get(key)?.SettingValue ?? "")
@@ -74,7 +88,7 @@ exports.getBusinessConfig = () => {
       .sort()
       .pop() || null
 
-  return {
+  const configObj = {
     businessName,
     tagline,
     address,
@@ -91,6 +105,8 @@ exports.getBusinessConfig = () => {
     configured: Boolean(businessName && address && phone),
     updatedAt,
   }
+  businessConfigCache = configObj
+  return { ...configObj }
 }
 
 exports.setBusinessConfig = (config = {}, ctx = {}) => {
@@ -126,26 +142,35 @@ exports.setBusinessConfig = (config = {}, ctx = {}) => {
   assertMaxLength(footerNote, 250, "Footer note")
 
   const by = ctx && ctx.changedBy ? String(ctx.changedBy) : null
-  repo.set(BUSINESS_KEYS.businessName, businessName, by)
-  repo.set(BUSINESS_KEYS.tagline, tagline, by)
-  repo.set(BUSINESS_KEYS.address, address, by)
-  repo.set(BUSINESS_KEYS.phone, phone, by)
-  repo.set(BUSINESS_KEYS.secondaryPhone, secondaryPhone, by)
-  repo.set(BUSINESS_KEYS.email, email, by)
-  repo.set(BUSINESS_KEYS.website, website, by)
-  repo.set(BUSINESS_KEYS.registrationNo, registrationNo, by)
-  repo.set(BUSINESS_KEYS.vatNo, vatNo, by)
-  repo.set(BUSINESS_KEYS.tinNo, tinNo, by)
-  repo.set(BUSINESS_KEYS.footerNote, footerNote, by)
+  const saveTx = db.transaction(() => {
+    repo.set(BUSINESS_KEYS.businessName, businessName, by)
+    repo.set(BUSINESS_KEYS.tagline, tagline, by)
+    repo.set(BUSINESS_KEYS.address, address, by)
+    repo.set(BUSINESS_KEYS.phone, phone, by)
+    repo.set(BUSINESS_KEYS.secondaryPhone, secondaryPhone, by)
+    repo.set(BUSINESS_KEYS.email, email, by)
+    repo.set(BUSINESS_KEYS.website, website, by)
+    repo.set(BUSINESS_KEYS.registrationNo, registrationNo, by)
+    repo.set(BUSINESS_KEYS.vatNo, vatNo, by)
+    repo.set(BUSINESS_KEYS.tinNo, tinNo, by)
+    repo.set(BUSINESS_KEYS.footerNote, footerNote, by)
+  })
+  saveTx()
 
+  businessConfigCache = null
   return exports.getBusinessConfig()
 }
 
 exports.getCloudinaryConfig = () => {
+  if (cloudinaryConfigCache) {
+    return { ...cloudinaryConfigCache }
+  }
   const cloudName = repo.get(CLOUDINARY_KEYS.cloudName) || ""
   const uploadPreset = repo.get(CLOUDINARY_KEYS.uploadPreset) || ""
   const folder = repo.get(CLOUDINARY_KEYS.folder) || "tyremate/receipts"
-  return { cloudName, uploadPreset, folder, configured: Boolean(cloudName && uploadPreset) }
+  const result = { cloudName, uploadPreset, folder, configured: Boolean(cloudName && uploadPreset) }
+  cloudinaryConfigCache = result
+  return { ...result }
 }
 
 exports.setCloudinaryConfig = (config = {}, ctx = {}) => {
@@ -162,9 +187,13 @@ exports.setCloudinaryConfig = (config = {}, ctx = {}) => {
     throw new Error("Folder may only contain letters, numbers, '-', '_' and '/'")
   }
   const by = ctx && ctx.changedBy ? String(ctx.changedBy) : null
-  repo.set(CLOUDINARY_KEYS.cloudName, cloudName, by)
-  repo.set(CLOUDINARY_KEYS.uploadPreset, uploadPreset, by)
-  repo.set(CLOUDINARY_KEYS.folder, folder, by)
+  const saveTx = db.transaction(() => {
+    repo.set(CLOUDINARY_KEYS.cloudName, cloudName, by)
+    repo.set(CLOUDINARY_KEYS.uploadPreset, uploadPreset, by)
+    repo.set(CLOUDINARY_KEYS.folder, folder, by)
+  })
+  saveTx()
+  cloudinaryConfigCache = null
   return exports.getCloudinaryConfig()
 }
 
@@ -174,8 +203,12 @@ exports.setCloudinaryConfig = (config = {}, ctx = {}) => {
  * can read receipts uploaded by any of them.
  */
 exports.getOrCreateReceiptMasterKey = () => {
+  if (receiptMasterKeyCache) return receiptMasterKeyCache
   const existing = repo.get(RECEIPT_MASTER_KEY)
-  if (existing) return existing
+  if (existing) {
+    receiptMasterKeyCache = existing
+    return existing
+  }
   const bytes = new Uint8Array(32)
   globalThis.crypto.getRandomValues(bytes)
   let binary = ""
@@ -183,5 +216,6 @@ exports.getOrCreateReceiptMasterKey = () => {
     binary += String.fromCharCode(b)
   })
   repo.insertIfMissing(RECEIPT_MASTER_KEY, btoa(binary))
-  return repo.get(RECEIPT_MASTER_KEY)
+  receiptMasterKeyCache = repo.get(RECEIPT_MASTER_KEY)
+  return receiptMasterKeyCache
 }

@@ -1,8 +1,11 @@
 const db = require("../database/connection")
 
+const BATCH_COLUMNS =
+  "Id, ProductStorageId, ProductId, LocationId, BatchCode, DotOrSerial, ManufactureDate, ExpiryDate, LastRechargedDate, Quantity, UnitCost, CreatedAt"
+
 exports.getById = (id) => {
   return db
-    .prepare("SELECT * FROM ProductStorageBatch WHERE Id = ?")
+    .prepare(`SELECT ${BATCH_COLUMNS} FROM ProductStorageBatch WHERE Id = ?`)
     .get(Number(id))
 }
 
@@ -18,7 +21,7 @@ exports.listByStorageId = (productStorageId, { includeEmpty = false, page = 1, l
 
   const items = db
     .prepare(`
-      SELECT *
+      SELECT ${BATCH_COLUMNS}
       FROM ProductStorageBatch
       WHERE ProductStorageId = ? ${qtyClause}
       ORDER BY CASE WHEN ExpiryDate IS NULL OR ExpiryDate = '' THEN 1 ELSE 0 END ASC, ExpiryDate ASC, CreatedAt ASC, Id ASC
@@ -47,7 +50,7 @@ exports.listByStorageIds = (storageIds = [], { includeEmpty = false, limit = 100
   const placeholders = cleanIds.map(() => "?").join(", ")
   const rows = db
     .prepare(`
-      SELECT *
+      SELECT ${BATCH_COLUMNS}
       FROM ProductStorageBatch
       WHERE ProductStorageId IN (${placeholders}) ${qtyClause}
       ORDER BY ProductStorageId ASC, CASE WHEN ExpiryDate IS NULL OR ExpiryDate = '' THEN 1 ELSE 0 END ASC, ExpiryDate ASC, CreatedAt ASC, Id ASC
