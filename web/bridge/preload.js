@@ -988,6 +988,12 @@ const api = {
     setFlags: (updates) => ipcRenderer.invoke("featureFlags:setFlags", updates),
   },
 
+  profile: {
+    getMe: () => ipcRenderer.invoke("profile:getMe"),
+    updateMe: (payload) => ipcRenderer.invoke("profile:updateMe", payload),
+    getByUserId: (userId) => ipcRenderer.invoke("profile:getByUserId", userId),
+  },
+
   admin: {
     getCloudinaryConfig: () => ipcRenderer.invoke("admin:getCloudinaryConfig"),
     setCloudinaryConfig: (config) => ipcRenderer.invoke("admin:setCloudinaryConfig", config),
