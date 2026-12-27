@@ -17,6 +17,7 @@ const { ipcMain } = require("electron")
 const { sessionStore } = require("../auth/sessionStore")
 const devTempLockService = require("../../../packages/services/devTempLockService")
 const { UnauthorizedError, ForbiddenError, toClientError } = require("../../../packages/errors/appErrors")
+const { getFeatureKeyForChannel } = require("../../../packages/constants/featureFlagConstants")
 const { logError } = require("../../../packages/errors/errorLogger")
 
 /**
@@ -109,6 +110,18 @@ function registerIpcHandler(channel, options = {}, fn) {
         silent: true,
         user,
       })
+    }
+
+    const featureKey = getFeatureKeyForChannel(channel)
+    if (featureKey) {
+      const featureFlagService = require("../../../packages/services/featureFlagService")
+      if (!featureFlagService.isFeatureEnabled(featureKey)) {
+        throw buildClientError(new ForbiddenError("This feature is currently disabled by the Super Admin"), {
+          channel,
+          silent: true,
+          user,
+        })
+      }
     }
 
     try {

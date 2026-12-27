@@ -9,17 +9,19 @@ import { CloudinarySettingsCard } from "../components/CloudinarySettingsCard"
 import { UsersCard } from "../components/UsersCard"
 import { SystemLockCard } from "../components/SystemLockCard"
 import { BusinessConfigCard } from "../components/BusinessConfigCard"
+import { FeaturesCard } from "../components/FeaturesCard"
 import { isSuperAdmin as checkIsSuperAdmin } from "../../../shared/auth/permissions"
 
 type TabDefinition =
   | { id: "business" | "users"; label: string; permission: string }
-  | { id: "database" | "storage" | "system-lock"; label: string; superAdminOnly: true }
+  | { id: "database" | "storage" | "system-lock" | "features"; label: string; superAdminOnly: true }
 
 const TABS: readonly TabDefinition[] = [
   { id: "database", label: "Database", superAdminOnly: true },
   { id: "storage", label: "File storage", superAdminOnly: true },
   { id: "users", label: "Users", permission: "user.manage" },
   { id: "system-lock", label: "System lock", superAdminOnly: true },
+  { id: "features", label: "Features", superAdminOnly: true },
   { id: "business", label: "Business profile", permission: "settings.manage" },
 ] as const
 
@@ -97,6 +99,7 @@ export default function AdminPage() {
         {activeTab === "storage" && isSuperAdmin ? <CloudinarySettingsCard /> : null}
         {activeTab === "users" ? <UsersCard /> : null}
         {activeTab === "system-lock" && isSuperAdmin ? <SystemLockCard /> : null}
+        {activeTab === "features" && isSuperAdmin ? <FeaturesCard /> : null}
       </div>
     </main>
   )
