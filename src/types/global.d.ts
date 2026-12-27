@@ -1,3 +1,4 @@
+import type { FeatureFlagsState } from "../features/feature-flags/models/featureFlags"
 import type {
   CreateExpensePayload,
   ExpenseCategoryRecord,
@@ -1233,6 +1234,12 @@ declare global {
       }
 
       onError: (callback: (info: IpcErrorInfo) => void) => () => void
+
+      featureFlags: {
+        getAll: () => Promise<FeatureFlagsState>
+        setFlag: (key: string, enabled: boolean) => Promise<FeatureFlagsState>
+        setFlags: (updates: Record<string, boolean>) => Promise<FeatureFlagsState>
+      }
 
       expenses: {
         listCategories: (options?: { expenseType?: "ALL" | ExpenseType; activeOnly?: boolean }) => Promise<ExpenseCategoryRecord[]>

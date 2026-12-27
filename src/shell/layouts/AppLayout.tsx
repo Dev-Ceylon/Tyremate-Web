@@ -9,6 +9,7 @@ import { NavDropdown } from "../../shared/ui/navDropdown/NavDropdown"
 import { Icons } from "../../shared/ui/icons/icon"
 import PermissionGate from "../../shared/components/PermissionGate"
 import { useAuthorization } from "../../shared/hooks/auth/useAuthorization"
+import { useFeatureFlags } from "../../features/feature-flags/context/FeatureFlagProvider"
 import { DefaultPasswordBanner } from "../web/DefaultPasswordBanner"
 import { BusinessConfigReminderBanner } from "../web/BusinessConfigReminderBanner"
 import { BrandLogo } from "../web/BrandLogo"
@@ -26,6 +27,7 @@ export default function AppLayout() {
       user?.roles?.some((r) => Number(r.roleId) === 4 || r.roleName === "SalesRep")
   )
   const { hasPermission, hasAnyPermission } = useAuthorization()
+  const { isEnabled } = useFeatureFlags()
   const { pendingCount, loading } = useReminderContext()
   const {
     closeNotifications,
@@ -90,7 +92,7 @@ export default function AppLayout() {
           <NavLink className="ghost-link" to="/">
             Home
           </NavLink>
-          {hasPermission("inquiry.view") && !hasAnyPermission("so.view", "dag.view", "violations.view", "targets.manage", "targets.view_own", "presale.view") ? (
+          {isEnabled("inquiries") && hasPermission("inquiry.view") && !hasAnyPermission("so.view", "dag.view", "violations.view", "targets.manage", "targets.view_own", "presale.view") ? (
             <NavLink className="ghost-link" to="/inquiries">
               Inquiries
             </NavLink>
@@ -99,18 +101,18 @@ export default function AppLayout() {
               label="Customer Sales"
               items={[
                 hasPermission("customers.view") && { label: "Customer Master", to: "/master-data/customers" },
-                hasPermission("inquiry.view") && { label: "Inquiries", to: "/inquiries" },
-                hasPermission("presale.view") && { label: "Pre Sales", to: "/pre-sales" },
-                hasPermission("so.view") && { label: "SO", to: "/sales-orders" },
-                hasPermission("so.view") && { label: "Sales Returns", to: "/sales-returns" },
-                hasPermission("violations.view") && { label: "Policy Deviations", to: "/deviations" },
-                hasPermission("dag.view") && { label: "DAG", to: "/dag" },
-                hasPermission("so.view") && { label: "Used Tyre Sales", to: "/used-tyres" },
-                hasPermission("reports.view") && { label: "Sales Reports", to: "/reports/sales" },
-                hasPermission("targets.manage") && { label: "Sales Targets", to: "/sales-targets" },
-                isAdminOrSuperAdmin && { label: "Sales Rep Performance", to: "/sales-rep-performance" },
-                !isAdminOrSuperAdmin && hasPermission("targets.view_own") && { label: "My Targets", to: "/my-targets" },
-                isSalesRep && hasPermission("targets.view_own") && { label: "My Performance", to: "/my-performance" },
+                isEnabled("inquiries") && hasPermission("inquiry.view") && { label: "Inquiries", to: "/inquiries" },
+                isEnabled("pre_sales") && hasPermission("presale.view") && { label: "Pre Sales", to: "/pre-sales" },
+                isEnabled("sales_orders") && hasPermission("so.view") && { label: "SO", to: "/sales-orders" },
+                isEnabled("sales_returns") && hasPermission("so.view") && { label: "Sales Returns", to: "/sales-returns" },
+                isEnabled("deviations") && hasPermission("violations.view") && { label: "Policy Deviations", to: "/deviations" },
+                isEnabled("dag") && hasPermission("dag.view") && { label: "DAG", to: "/dag" },
+                isEnabled("used_tyres") && hasPermission("so.view") && { label: "Used Tyre Sales", to: "/used-tyres" },
+                isEnabled("reports") && hasPermission("reports.view") && { label: "Sales Reports", to: "/reports/sales" },
+                isEnabled("sales_targets") && hasPermission("targets.manage") && { label: "Sales Targets", to: "/sales-targets" },
+                isEnabled("sales_targets") && isAdminOrSuperAdmin && { label: "Sales Rep Performance", to: "/sales-rep-performance" },
+                isEnabled("sales_targets") && !isAdminOrSuperAdmin && hasPermission("targets.view_own") && { label: "My Targets", to: "/my-targets" },
+                isEnabled("sales_targets") && isSalesRep && hasPermission("targets.view_own") && { label: "My Performance", to: "/my-performance" },
               ].filter(Boolean) as any[]}
             />
           )}
@@ -119,9 +121,9 @@ export default function AppLayout() {
               label="Supplier Procurement"
               items={[
                 hasPermission("suppliers.view") && { label: "Supplier Master", to: "/master-data/suppliers" },
-                hasPermission("suppliers.view") && { label: "Supplier Bills (AP)", to: "/supplier-payables/bills" },
-                hasPermission("suppliers.view") && { label: "Supplier Payments & PDCs", to: "/supplier-payables/payments" },
-                hasPermission("reports.view") && { label: "Purchase Order Reports", to: "/reports/purchase-orders" },
+                isEnabled("supplier_payables") && hasPermission("suppliers.view") && { label: "Supplier Bills (AP)", to: "/supplier-payables/bills" },
+                isEnabled("supplier_payables") && hasPermission("suppliers.view") && { label: "Supplier Payments & PDCs", to: "/supplier-payables/payments" },
+                isEnabled("reports") && hasPermission("reports.view") && { label: "Purchase Order Reports", to: "/reports/purchase-orders" },
               ].filter(Boolean) as any[]}
             />
           </PermissionGate>
@@ -144,85 +146,103 @@ export default function AppLayout() {
               ].filter(Boolean) as any[]}
             />
           </PermissionGate>
-          <PermissionGate permission="po.view">
-            <NavLink className="ghost-link" to="/purchase-orders">
-              Purchase Orders
-            </NavLink>
-          </PermissionGate>
-          <PermissionGate permission="po.view">
-            <NavLink className="ghost-link" to="/goods-receipts">
-              Pending to GRN
-            </NavLink>
-          </PermissionGate>
-          <PermissionGate anyPermission={["so.view", "po.view"]}>
-            <NavLink
-              className="ghost-link reminder-link"
-              to="/reminders"
-            >
-              Reminders
-              {!loading && pendingCount > 0 && (
-                <span className="reminder-badge">
-                  {pendingCount}
-                </span>
-              )}
-            </NavLink>
-          </PermissionGate>
-          <PermissionGate anyPermission={["so.view", "dag.view"]}>
-            <NavDropdown
-              label="GatePass"
-              items={[
-                hasPermission("so.view") && { label: "Gate Pass", to: "/gatepass" },
-                hasPermission("dag.view") && { label: "DAG Gate Pass", to: "/gatepass/dag" },
-              ].filter(Boolean) as any[]}
-            />
-          </PermissionGate>
-          <PermissionGate anyPermission={["inventory.view", "inventory.manage"]}>
-            <NavDropdown
-              label="Inventory"
-              items={[
-                hasPermission("inventory.view") && { label: "Product Storage", to: "/storage-manager/products" },
-                hasPermission("inventory.view") && { label: "Stock Snapshot", to: "/stock-snapshot" },
-                hasPermission("inventory.view") && { label: "Stock Transfers", to: "/stock-transfers" },
-                hasPermission("inventory.view") && { label: "Stock Adjustments", to: "/stock-adjustments" },
-              ].filter(Boolean) as any[]}
-            />
-          </PermissionGate>
-          <PermissionGate anyPermission={["expense.view", "reports.view", "settings.manage"]}>
-            <NavLink className="ghost-link" to="/opex">
-              Opex &amp; Capex
-            </NavLink>
-          </PermissionGate>
-          <PermissionGate permission="other.view">
-            <NavDropdown
-              label="Other"
-              items={[
-                { label: "Other Service", to: "/other-service" },
-                { label: "Other Payment", to: "/other-payment" },
-              ]}
-            />
-          </PermissionGate>
-          <PermissionGate permission="invoice.view">
-            <NavLink className="ghost-link" to="/invoices">
-              Invoices
-            </NavLink>
-          </PermissionGate>
+          {isEnabled("purchase_orders") && (
+            <>
+              <PermissionGate permission="po.view">
+                <NavLink className="ghost-link" to="/purchase-orders">
+                  Purchase Orders
+                </NavLink>
+              </PermissionGate>
+              <PermissionGate permission="po.view">
+                <NavLink className="ghost-link" to="/goods-receipts">
+                  Pending to GRN
+                </NavLink>
+              </PermissionGate>
+            </>
+          )}
+          {isEnabled("reminders") && (
+            <PermissionGate anyPermission={["so.view", "po.view"]}>
+              <NavLink
+                className="ghost-link reminder-link"
+                to="/reminders"
+              >
+                Reminders
+                {!loading && pendingCount > 0 && (
+                  <span className="reminder-badge">
+                    {pendingCount}
+                  </span>
+                )}
+              </NavLink>
+            </PermissionGate>
+          )}
+          {isEnabled("gatepass") && (
+            <PermissionGate anyPermission={["so.view", "dag.view"]}>
+              <NavDropdown
+                label="GatePass"
+                items={[
+                  isEnabled("sales_orders") && hasPermission("so.view") && { label: "Gate Pass", to: "/gatepass" },
+                  isEnabled("dag") && hasPermission("dag.view") && { label: "DAG Gate Pass", to: "/gatepass/dag" },
+                ].filter(Boolean) as any[]}
+              />
+            </PermissionGate>
+          )}
+          {isEnabled("inventory") && (
+            <PermissionGate anyPermission={["inventory.view", "inventory.manage"]}>
+              <NavDropdown
+                label="Inventory"
+                items={[
+                  hasPermission("inventory.view") && { label: "Product Storage", to: "/storage-manager/products" },
+                  hasPermission("inventory.view") && { label: "Stock Snapshot", to: "/stock-snapshot" },
+                  hasPermission("inventory.view") && { label: "Stock Transfers", to: "/stock-transfers" },
+                  hasPermission("inventory.view") && { label: "Stock Adjustments", to: "/stock-adjustments" },
+                ].filter(Boolean) as any[]}
+              />
+            </PermissionGate>
+          )}
+          {isEnabled("opex_capex") && (
+            <PermissionGate anyPermission={["expense.view", "reports.view", "settings.manage"]}>
+              <NavLink className="ghost-link" to="/opex">
+                Opex &amp; Capex
+              </NavLink>
+            </PermissionGate>
+          )}
+          {isEnabled("other_services") && (
+            <PermissionGate permission="other.view">
+              <NavDropdown
+                label="Other"
+                items={[
+                  { label: "Other Service", to: "/other-service" },
+                  { label: "Other Payment", to: "/other-payment" },
+                ]}
+              />
+            </PermissionGate>
+          )}
+          {isEnabled("invoices") && (
+            <PermissionGate permission="invoice.view">
+              <NavLink className="ghost-link" to="/invoices">
+                Invoices
+              </NavLink>
+            </PermissionGate>
+          )}
           <PermissionGate anyPermission={["settings.manage", "user.manage"]}>
             <NavLink className="ghost-link" to="/admin">
               Admin
             </NavLink>
           </PermissionGate>
-          <PermissionGate permission="reports.view">
-            <NavDropdown
-              label="Reports"
-              items={[
-                { label: "Sales Reports", to: "/reports/sales" },
-                { label: "Purchase Order Reports", to: "/reports/purchase-orders" },
-                { label: "Daily Cash Flow Reports", to: "/reports/cash-flow" },
-                { label: "AR Aging Report", to: "/reports/ar-aging" },
-                { label: "AP Aging Report", to: "/reports/ap-aging" },
-              ]}
-            />
-          </PermissionGate>
+          {isEnabled("reports") && (
+            <PermissionGate permission="reports.view">
+              <NavDropdown
+                label="Reports"
+                items={[
+                  { label: "Sales Reports", to: "/reports/sales" },
+                  { label: "Purchase Order Reports", to: "/reports/purchase-orders" },
+                  { label: "Daily Cash Flow Reports", to: "/reports/cash-flow" },
+                  { label: "AR Aging Report", to: "/reports/ar-aging" },
+                  { label: "AP Aging Report", to: "/reports/ap-aging" },
+                ]}
+              />
+            </PermissionGate>
+          )}
           <button className="secondary-action top-nav-drawer-signout" onClick={logout} type="button">
             Sign Out
           </button>

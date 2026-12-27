@@ -982,6 +982,12 @@ const api = {
     printVoucher: (id) => ipcRenderer.invoke("expense:printVoucher", id),
   },
 
+  featureFlags: {
+    getAll: () => ipcRenderer.invoke("featureFlags:getAll"),
+    setFlag: (key, enabled) => ipcRenderer.invoke("featureFlags:setFlag", key, enabled),
+    setFlags: (updates) => ipcRenderer.invoke("featureFlags:setFlags", updates),
+  },
+
   admin: {
     getCloudinaryConfig: () => ipcRenderer.invoke("admin:getCloudinaryConfig"),
     setCloudinaryConfig: (config) => ipcRenderer.invoke("admin:setCloudinaryConfig", config),
