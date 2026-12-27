@@ -62,8 +62,10 @@ export function usePreSaleListPaged() {
 
   const paramsRef = useRef<ListParams>(DEFAULT_PARAMS)
   const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const fetchSeqRef = useRef(0)
 
   const fetchPreSales = useCallback(async (options?: FetchPreSalesOptions) => {
+    const seq = ++fetchSeqRef.current
     const silent = Boolean(options?.silent)
     const merged = { ...paramsRef.current, ...(options?.params ?? {}) }
     const next: ListParams = {
@@ -89,16 +91,17 @@ export function usePreSaleListPaged() {
         sortBy: "PreSaleID",
         sortOrder: "DESC",
       })
+      if (seq !== fetchSeqRef.current) return
       setPreSales(data.items ?? [])
       setTotalCount(data.totalCount ?? 0)
       setCategoryCounts(data.categoryCounts ?? { all: 0, tyre: 0, battery: 0, unified: 0 })
       setError(null)
     } catch (err) {
-      if (!silent) {
+      if (seq === fetchSeqRef.current && !silent) {
         setError(err instanceof Error ? err.message : "Failed to fetch pre sales")
       }
     } finally {
-      if (!silent) {
+      if (seq === fetchSeqRef.current && !silent) {
         setLoading(false)
       }
     }

@@ -106,18 +106,12 @@ export function useOpexCapexPage(canView: boolean) {
 
     Promise.all([
       expenseClient.getPaged(filters),
-      expenseClient.getSummary({
-        branchId: branchId ? Number(branchId) : null,
-        fromDate: fromDate || undefined,
-        toDate: toDate || undefined,
-      }),
     ])
-      .then(([paged, sum]) => {
+      .then(([paged]) => {
         if (cancelled) return
         setItems(paged.items)
         setTotalCount(paged.totalCount)
         setTotalPages(paged.totalPages)
-        setSummary(sum)
       })
       .catch((err: unknown) => {
         if (cancelled) return
@@ -131,6 +125,24 @@ export function useOpexCapexPage(canView: boolean) {
       cancelled = true
     }
   }, [canView, expenseType, statusFilter, categoryId, branchId, fromDate, toDate, debouncedSearch, page, limit, refreshTick])
+
+  useEffect(() => {
+    if (!canView) return
+    let cancelled = false
+    expenseClient
+      .getSummary({
+        branchId: branchId ? Number(branchId) : null,
+        fromDate: fromDate || undefined,
+        toDate: toDate || undefined,
+      })
+      .then((sum) => {
+        if (!cancelled) setSummary(sum)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [canView, branchId, fromDate, toDate, refreshTick])
 
   const triggerRefresh = useCallback(() => {
     setRefreshTick((t) => t + 1)

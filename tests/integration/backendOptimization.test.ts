@@ -56,7 +56,15 @@ describe.each([
     expect(admin?.roles.some((r) => r.roleName === "Admin")).toBe(true)
     expect(salesrep?.roles.some((r) => r.roleName === "SalesRep")).toBe(true)
 
-    // 4. Verify zero raw db.prepare( calls remain in backend/packages/services/*.js
+    // 4. Verify invoice:getBySourceIds returns only matching source records and handles empty/large lists
+    expect(await backend.invoke("invoice:getBySourceIds", "delivery", [])).toEqual([])
+    expect(await backend.invoke("invoice:getBySourceIds", "delivery", [999999])).toEqual([])
+
+    const largeIds = Array.from({ length: 205 }, (_, i) => i + 1)
+    const largeRes = await backend.invoke("invoice:getBySourceIds", "delivery", largeIds)
+    expect(Array.isArray(largeRes)).toBe(true)
+
+    // 5. Verify zero raw db.prepare( calls remain in backend/packages/services/*.js
     const servicesDir = path.resolve(__dirname, "../../backend/packages/services")
     const offenders: string[] = []
     for (const file of fs.readdirSync(servicesDir)) {

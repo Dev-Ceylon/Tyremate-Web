@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { supplierPayablesService } from "../services/supplierPayablesService"
 import { useToast } from "../../../shared/ui/toast/ToastProvider"
+import { useDebouncedValue } from "../../../shared/hooks/useDebouncedValue"
 import type { SupplierRecord } from "../../master-data/suppliers/models/supplier"
 import type {
   SupplierBillCategory,
@@ -18,6 +19,7 @@ export function useSupplierBills() {
   const [category, setCategory] = useState<SupplierBillCategory | "all">("all")
   const [supplierId, setSupplierId] = useState<number | "">("")
   const [search, setSearch] = useState("")
+  const debouncedSearch = useDebouncedValue(search, 250)
 
   const [bills, setBills] = useState<SupplierBillRecord[]>([])
   const [summary, setSummary] = useState<SupplierBillSummary | null>(null)
@@ -27,39 +29,75 @@ export function useSupplierBills() {
   const [error, setError] = useState<string | null>(null)
   const [isExporting, setIsExporting] = useState(false)
   const seqRef = useRef(0)
+  const summarySeqRef = useRef(0)
+  const unbilledSeqRef = useRef(0)
 
   useEffect(() => {
+    let cancelled = false
     void window.api.suppliers
       .getSuppliers()
-      .then(setSuppliers)
+      .then((rows) => {
+        if (!cancelled) setSuppliers(rows)
+      })
       .catch(() => {})
+    return () => {
+      cancelled = true
+    }
   }, [])
 
-  const loadData = useCallback(async () => {
+  const loadSummary = useCallback(async () => {
+    const seq = ++summarySeqRef.current
+    const sid = supplierId === "" ? null : Number(supplierId)
+    try {
+      const stats = await supplierPayablesService.getBillSummary({
+        category,
+        supplierId: sid,
+      })
+      if (seq === summarySeqRef.current) {
+        setSummary(stats)
+      }
+    } catch {
+      // Non-fatal
+    }
+  }, [category, supplierId])
+
+  const loadUnbilledGrns = useCallback(async () => {
+    const seq = ++unbilledSeqRef.current
+    const sid = supplierId === "" ? null : Number(supplierId)
+    try {
+      const unbilled = await supplierPayablesService.getUnbilledGrns({
+        supplierId: sid,
+      })
+      if (seq === unbilledSeqRef.current) {
+        setUnbilledGrns(unbilled)
+      }
+    } catch {
+      // Non-fatal
+    }
+  }, [supplierId])
+
+  useEffect(() => {
+    void loadSummary()
+  }, [loadSummary])
+
+  useEffect(() => {
+    void loadUnbilledGrns()
+  }, [loadUnbilledGrns])
+
+  const loadBills = useCallback(async () => {
     const seq = ++seqRef.current
     setLoading(true)
     setError(null)
     try {
       const sid = supplierId === "" ? null : Number(supplierId)
-      const [list, stats, unbilled] = await Promise.all([
-        supplierPayablesService.getBills({
-          status,
-          category,
-          supplierId: sid,
-          search,
-        }),
-        supplierPayablesService.getBillSummary({
-          category,
-          supplierId: sid,
-        }),
-        supplierPayablesService.getUnbilledGrns({
-          supplierId: sid,
-        }),
-      ])
+      const list = await supplierPayablesService.getBills({
+        status,
+        category,
+        supplierId: sid,
+        search: debouncedSearch,
+      })
       if (seq === seqRef.current) {
         setBills(list)
-        setSummary(stats)
-        setUnbilledGrns(unbilled)
       }
     } catch (err) {
       if (seq === seqRef.current) {
@@ -70,14 +108,15 @@ export function useSupplierBills() {
         setLoading(false)
       }
     }
-  }, [status, category, supplierId, search])
+  }, [status, category, supplierId, debouncedSearch])
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      void loadData()
-    }, search ? 150 : 0)
-    return () => clearTimeout(timer)
-  }, [loadData, search])
+    void loadBills()
+  }, [loadBills])
+
+  const refresh = useCallback(async () => {
+    await Promise.all([loadBills(), loadSummary(), loadUnbilledGrns()])
+  }, [loadBills, loadSummary, loadUnbilledGrns])
 
   const handleExportCsv = useCallback(async () => {
     setIsExporting(true)
@@ -121,7 +160,7 @@ export function useSupplierBills() {
     suppliers,
     loading,
     error,
-    refresh: loadData,
+    refresh,
     isExporting,
     handleExportCsv,
   }

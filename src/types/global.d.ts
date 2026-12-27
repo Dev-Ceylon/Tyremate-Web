@@ -681,6 +681,7 @@ declare global {
         getOutstandingInvoices: () => Promise<InvoiceRecord[]>
         getInvoiceById: (invoiceId: number) => Promise<InvoiceDetailedRecord>
         getBySource: (sourceType: InvoiceSourceType, sourceId: number) => Promise<InvoiceDetailedRecord | null>
+        getBySourceIds: (sourceType: InvoiceSourceType, sourceIds: number[]) => Promise<InvoiceRecord[]>
         generateFromSO: (soId: number) => Promise<InvoiceDetailedRecord>
         generateFromDAG: (dagId: number) => Promise<InvoiceDetailedRecord>
         generateFromOtherService: (osId: number) => Promise<InvoiceDetailedRecord>

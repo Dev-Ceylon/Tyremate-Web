@@ -1,6 +1,8 @@
+import { useEffect, useMemo, useState } from "react"
 import { useInvoices, type InvoiceListFilter, type InvoiceSourceFilter } from "../hooks/useInvoices"
 import { InvoiceTable } from "../components/InvoiceTable"
 import { LoadingState } from "../../../shared/ui/progress"
+import { PaginationBar } from "../../../shared/ui/pagination/PaginationBar"
 
 const STATUS_FILTERS: { key: InvoiceListFilter; label: string }[] = [
   { key: "all", label: "All Invoices" },
@@ -31,6 +33,20 @@ export default function InvoiceListPage() {
     setSearchQuery,
     isFiltering,
   } = useInvoices()
+
+  const [page, setPage] = useState(1)
+  const [limit, setLimit] = useState(25)
+
+  useEffect(() => {
+    setPage(1)
+  }, [filter, sourceFilter, searchQuery])
+
+  const totalPages = Math.max(1, Math.ceil(visibleInvoices.length / limit))
+  const safePage = Math.min(page, totalPages)
+  const pagedInvoices = useMemo(
+    () => visibleInvoices.slice((safePage - 1) * limit, safePage * limit),
+    [visibleInvoices, safePage, limit],
+  )
 
   return (
     <main className="app-shell">
@@ -107,7 +123,19 @@ export default function InvoiceListPage() {
         ) : error ? (
           <p className="hero-text error-text">{error}</p>
         ) : (
-          <InvoiceTable data={visibleInvoices} />
+          <>
+            <InvoiceTable data={pagedInvoices} />
+            <PaginationBar
+              itemCount={pagedInvoices.length}
+              totalCount={visibleInvoices.length}
+              page={safePage}
+              limit={limit}
+              totalPages={totalPages}
+              itemLabel="invoices"
+              onPageChange={setPage}
+              onLimitChange={setLimit}
+            />
+          </>
         )}
       </section>
     </main>

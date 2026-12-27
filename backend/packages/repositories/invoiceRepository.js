@@ -124,6 +124,37 @@ exports.getAllInvoices = () => {
   return db.prepare(`${INVOICE_SELECT} ORDER BY i.InvoiceID DESC`).all()
 }
 
+exports.getInvoicesBySourceIds = (sourceTypeId, sourceIds = []) => {
+  const uniqueIds = Array.from(
+    new Set(
+      (Array.isArray(sourceIds) ? sourceIds : [])
+        .map((id) => Number(id))
+        .filter((id) => Number.isInteger(id) && id > 0)
+    )
+  )
+  if (!sourceTypeId || uniqueIds.length === 0) {
+    return []
+  }
+
+  const CHUNK_SIZE = 200
+  const rows = []
+  for (let i = 0; i < uniqueIds.length; i += CHUNK_SIZE) {
+    const chunk = uniqueIds.slice(i, i + CHUNK_SIZE)
+    const placeholders = chunk.map(() => "?").join(", ")
+    const part = db
+      .prepare(`
+        ${INVOICE_SELECT}
+        WHERE i.SourceTypeId = ?
+          AND i.SourceID IN (${placeholders})
+          AND i.IsCreditNote = 0
+        ORDER BY i.InvoiceID DESC
+      `)
+      .all(sourceTypeId, ...chunk)
+    rows.push(...part)
+  }
+  return rows
+}
+
 exports.getCreditNotesByInvoiceId = (invoiceId) => {
   return db
     .prepare(`${INVOICE_SELECT} WHERE i.CreditNoteOf = ? ORDER BY i.InvoiceID DESC`)

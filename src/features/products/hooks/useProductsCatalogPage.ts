@@ -1,6 +1,7 @@
 "use client"
-import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react"
 import { useAuthorization } from "../../../shared/hooks/auth/useAuthorization"
+import { useDebouncedValue } from "../../../shared/hooks/useDebouncedValue"
 import type { ProductRecord, ProductTypeRecord } from "../models/productTypes"
 
 const PAGE_LIMIT = 25
@@ -15,25 +16,22 @@ export function useProductsCatalogPage() {
   const [selectedTypeId, setSelectedTypeId] = useState<number | "">("")
   const [activeFilter, setActiveFilter] = useState<"active" | "all">("active")
   const [searchInput, setSearchInput] = useState("")
-  const [searchQuery, setSearchQuery] = useState("")
+  const debouncedSearch = useDebouncedValue(searchInput.trim(), 250)
   const [page, setPage] = useState(1)
   const [total, setTotal] = useState(0)
   const [totalPages, setTotalPages] = useState(1)
   const [items, setItems] = useState<ProductRecord[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const fetchSeqRef = useRef(0)
 
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editingProduct, setEditingProduct] = useState<ProductRecord | null>(null)
   const [suppliersProduct, setSuppliersProduct] = useState<ProductRecord | null>(null)
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      setPage(1)
-      setSearchQuery(searchInput.trim())
-    }, 250)
-    return () => clearTimeout(timer)
-  }, [searchInput])
+    setPage(1)
+  }, [debouncedSearch])
 
   useEffect(() => {
     if (!canView) return
@@ -55,6 +53,7 @@ export function useProductsCatalogPage() {
 
   const loadProducts = useCallback(async () => {
     if (!canView) return
+    const seq = ++fetchSeqRef.current
     setLoading(true)
     setError(null)
     try {
@@ -62,18 +61,23 @@ export function useProductsCatalogPage() {
         page,
         limit: PAGE_LIMIT,
         productTypeId: selectedTypeId === "" ? null : selectedTypeId,
-        search: searchQuery,
+        search: debouncedSearch,
         activeOnly: activeFilter === "active",
       })
+      if (seq !== fetchSeqRef.current) return
       setItems(res.items)
       setTotal(res.total)
       setTotalPages(res.totalPages)
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load products")
+      if (seq === fetchSeqRef.current) {
+        setError(err instanceof Error ? err.message : "Failed to load products")
+      }
     } finally {
-      setLoading(false)
+      if (seq === fetchSeqRef.current) {
+        setLoading(false)
+      }
     }
-  }, [activeFilter, canView, page, searchQuery, selectedTypeId])
+  }, [activeFilter, canView, page, debouncedSearch, selectedTypeId])
 
   useEffect(() => {
     void loadProducts()
@@ -104,7 +108,6 @@ export function useProductsCatalogPage() {
     setSelectedTypeId("")
     setActiveFilter("active")
     setSearchInput("")
-    setSearchQuery("")
     setPage(1)
   }, [])
 

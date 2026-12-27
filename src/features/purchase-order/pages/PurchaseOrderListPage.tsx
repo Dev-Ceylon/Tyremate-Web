@@ -1,10 +1,12 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useNavigate } from "@/lib/router"
 import { FilterTabs } from "../../../shared/ui/filterTabs/FilterTabs"
 import { STATUS_METADATA } from "../../../shared/constants/statusConstants"
 import { usePurchaseOrderList } from "../hooks/usePurchaseOrderList"
 import { PurchaseOrderTable } from "../components/PurchaseOrderTable"
 import { LoadingState } from "../../../shared/ui/progress"
+import { PaginationBar } from "../../../shared/ui/pagination/PaginationBar"
+import { useDebouncedValue } from "../../../shared/hooks/useDebouncedValue"
 
 export default function PurchaseOrderListPage() {
   const navigate = useNavigate()
@@ -12,7 +14,14 @@ export default function PurchaseOrderListPage() {
   const [statusFilter, setStatusFilter] = useState("all")
   const [dateFilter, setDateFilter] = useState("")
   const [searchQuery, setSearchQuery] = useState("")
+  const debouncedSearch = useDebouncedValue(searchQuery, 250)
+  const [page, setPage] = useState(1)
+  const [limit, setLimit] = useState(25)
   const { purchaseOrders, loading, error } = usePurchaseOrderList()
+
+  useEffect(() => {
+    setPage(1)
+  }, [categoryFilter, statusFilter, dateFilter, debouncedSearch])
 
   const categoryTabs = useMemo(() => {
     const tyreCount = purchaseOrders.filter((po) => (po.Category || "tyre") === "tyre").length
@@ -50,7 +59,7 @@ export default function PurchaseOrderListPage() {
   }, [poInCategory])
 
   const filteredPurchaseOrders = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase()
+    const query = debouncedSearch.trim().toLowerCase()
 
     return poInCategory.filter((po) => {
       if (statusFilter !== "all" && po.StatusCode !== statusFilter) return false
@@ -71,7 +80,14 @@ export default function PurchaseOrderListPage() {
 
       return true
     })
-  }, [poInCategory, statusFilter, dateFilter, searchQuery])
+  }, [poInCategory, statusFilter, dateFilter, debouncedSearch])
+
+  const totalPages = Math.max(1, Math.ceil(filteredPurchaseOrders.length / limit))
+  const safePage = Math.min(page, totalPages)
+  const pagedPurchaseOrders = useMemo(
+    () => filteredPurchaseOrders.slice((safePage - 1) * limit, safePage * limit),
+    [filteredPurchaseOrders, safePage, limit],
+  )
 
   const isFiltering = categoryFilter !== "all" || statusFilter !== "all" || !!dateFilter || !!searchQuery.trim()
 
@@ -154,7 +170,19 @@ export default function PurchaseOrderListPage() {
         ) : error ? (
           <p className="hero-text error-text">{error}</p>
         ) : (
-          <PurchaseOrderTable data={filteredPurchaseOrders} />
+          <>
+            <PurchaseOrderTable data={pagedPurchaseOrders} />
+            <PaginationBar
+              itemCount={pagedPurchaseOrders.length}
+              totalCount={filteredPurchaseOrders.length}
+              page={safePage}
+              limit={limit}
+              totalPages={totalPages}
+              itemLabel="purchase orders"
+              onPageChange={setPage}
+              onLimitChange={setLimit}
+            />
+          </>
         )}
       </section>
     </main>

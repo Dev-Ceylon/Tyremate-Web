@@ -26,6 +26,10 @@ export const invoiceService = {
     return invoiceClient.getBySource(sourceType, sourceId)
   },
 
+  getBySourceIds(sourceType: InvoiceSourceType, sourceIds: number[]): Promise<InvoiceRecord[]> {
+    return invoiceClient.getBySourceIds(sourceType, sourceIds)
+  },
+
   generateFromSO(soId: number): Promise<InvoiceDetailedRecord> {
     return invoiceClient.generateFromSO(soId)
   },

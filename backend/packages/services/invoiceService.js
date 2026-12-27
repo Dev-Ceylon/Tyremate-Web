@@ -1008,6 +1008,18 @@ exports.getInvoiceBySource = (sourceType, sourceId) => {
   return exports.getInvoiceById(invoice.InvoiceID)
 }
 
+exports.getInvoicesBySourceIds = (sourceType, sourceIds = []) => {
+  if (!sourceType || !Array.isArray(sourceIds) || sourceIds.length === 0) {
+    return []
+  }
+  const sourceTypeId = getInvoiceSourceIdByCode(sourceType)
+  if (!sourceTypeId) return []
+  const today = localToday()
+  return invoiceRepo
+    .getInvoicesBySourceIds(sourceTypeId, sourceIds)
+    .map((invoice) => withOverdue(invoice, today))
+}
+
 // ─────────────────────────────────────────────
 // Mutations
 // ─────────────────────────────────────────────

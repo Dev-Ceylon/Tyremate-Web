@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { INVOICE_STATUS_CODES, type InvoiceDetailedRecord, type InvoiceRecord } from "../../invoice/models/invoice"
 import { invoiceService } from "../../invoice/services/invoiceService"
 import { useInvoicePaymentForm } from "../../invoice/hooks/useInvoicePaymentForm"
@@ -36,32 +36,39 @@ export function useRecordDeliveryInvoice({
   const [deliveryInvoices, setDeliveryInvoices] = useState<Map<number, InvoiceRecord>>(new Map())
   const [invoice, setInvoice] = useState<InvoiceDetailedRecord | null>(null)
   const paymentForm = useInvoicePaymentForm({ totalAmount: invoice?.BalanceDue ?? 0 })
+  const fetchSeqRef = useRef(0)
+
+  const deliveryIdKey = useMemo(
+    () => deliveries.map((d) => d.ID).join(","),
+    [deliveries],
+  )
 
   const refreshDeliveryInvoices = useCallback(async () => {
-    const deliveryIds = new Set(deliveries.map((delivery) => delivery.ID))
-    if (deliveryIds.size === 0) {
+    const seq = ++fetchSeqRef.current
+    const deliveryIds = deliveryIdKey
+      ? deliveryIdKey.split(",").map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0)
+      : []
+    if (deliveryIds.length === 0) {
       setDeliveryInvoices(new Map())
       return
     }
 
     try {
-      const invoices = await invoiceService.getAll()
+      const invoices = await invoiceService.getBySourceIds("delivery", deliveryIds)
+      if (seq !== fetchSeqRef.current) return
       const invoicesByDelivery = new Map<number, InvoiceRecord>()
       invoices.forEach((row) => {
-        if (
-          row.SourceType === "delivery" &&
-          row.SourceID !== null &&
-          deliveryIds.has(row.SourceID) &&
-          !invoicesByDelivery.has(row.SourceID)
-        ) {
+        if (row.SourceID !== null && !invoicesByDelivery.has(row.SourceID)) {
           invoicesByDelivery.set(row.SourceID, row)
         }
       })
       setDeliveryInvoices(invoicesByDelivery)
     } catch {
-      setDeliveryInvoices(new Map())
+      if (seq === fetchSeqRef.current) {
+        setDeliveryInvoices(new Map())
+      }
     }
-  }, [deliveries])
+  }, [deliveryIdKey])
 
   useEffect(() => {
     void refreshDeliveryInvoices()

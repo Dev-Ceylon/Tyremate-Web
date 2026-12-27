@@ -25,8 +25,10 @@ export function useSalesOrderList() {
   })
 
   const paramsRef = useRef<ListParams>({ category: "all", page: 1, limit: 25 })
+  const fetchSeqRef = useRef(0)
 
   const fetchSOs = useCallback(async (options?: FetchSOsOptions) => {
+    const seq = ++fetchSeqRef.current
     const silent = Boolean(options?.silent)
     const merged = { ...paramsRef.current, ...(options?.params ?? {}) }
     const next: ListParams = {
@@ -47,16 +49,17 @@ export function useSalesOrderList() {
         sortBy: "SoID",
         sortOrder: "DESC",
       })
+      if (seq !== fetchSeqRef.current) return
       setSalesOrders(data.items ?? [])
       setTotalCount(data.totalCount ?? 0)
       setCategoryCounts(data.categoryCounts ?? { all: 0, tyre: 0, battery: 0 })
       setError(null)
     } catch (err) {
-      if (!silent) {
+      if (seq === fetchSeqRef.current && !silent) {
         setError(err instanceof Error ? err.message : "Failed to fetch sales orders")
       }
     } finally {
-      if (!silent) {
+      if (seq === fetchSeqRef.current && !silent) {
         setLoading(false)
       }
     }
