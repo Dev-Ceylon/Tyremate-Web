@@ -29,6 +29,8 @@ export interface CloudinaryConfig {
   uploadPreset: string
   folder: string
   configured: boolean
+  source?: "env" | "database" | "none"
+  locked?: boolean
 }
 
 export interface BusinessConfig {

@@ -88,11 +88,27 @@ jobs:
         env:
           NEXT_PUBLIC_PROD_DB_URL: ${{ secrets.TURSO_DB_URL || vars.TURSO_DB_URL }}
           NEXT_PUBLIC_PROD_DB_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+      - name: Verify production Cloudinary credentials
+        run: |
+          if [ -z "$NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME" ]; then
+            echo "::error title=Missing CLOUDINARY_CLOUD_NAME::Set CLOUDINARY_CLOUD_NAME in GitHub Secrets (or Variables) before deploying main."
+            exit 1
+          fi
+          if [ -z "$NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET" ]; then
+            echo "::error title=Missing CLOUDINARY_UPLOAD_PRESET::Set CLOUDINARY_UPLOAD_PRESET in GitHub Secrets before deploying main so uploaded images and documents are stored in Cloudinary."
+            exit 1
+          fi
+        env:
+          NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME || vars.CLOUDINARY_CLOUD_NAME }}
+          NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET: ${{ secrets.CLOUDINARY_UPLOAD_PRESET }}
       - name: Build
         run: npm run build
         env:
           NEXT_PUBLIC_PROD_DB_URL: ${{ secrets.TURSO_DB_URL || vars.TURSO_DB_URL }}
           NEXT_PUBLIC_PROD_DB_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+          NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME || vars.CLOUDINARY_CLOUD_NAME }}
+          NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET: ${{ secrets.CLOUDINARY_UPLOAD_PRESET }}
+          NEXT_PUBLIC_CLOUDINARY_FOLDER: ${{ secrets.CLOUDINARY_FOLDER || vars.CLOUDINARY_FOLDER || 'tyremate/receipts' }}
       - run: touch out/.nojekyll
       - name: Configure Pages
         id: pages
