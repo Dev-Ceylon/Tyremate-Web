@@ -1,6 +1,11 @@
 // Web edition: application-wide settings persisted in the AppSettings table.
 const db = require("../database/connection")
 const repo = require("../repositories/appSettingsRepository")
+const {
+  DEFAULT_CLOUDINARY_FOLDER,
+  getEnvCloudinaryConfig,
+  isProductionEnvironment,
+} = require("../config/cloudinaryConfig")
 
 let businessConfigCache = null
 let cloudinaryConfigCache = null
@@ -165,18 +170,68 @@ exports.getCloudinaryConfig = () => {
   if (cloudinaryConfigCache) {
     return { ...cloudinaryConfigCache }
   }
-  const cloudName = repo.get(CLOUDINARY_KEYS.cloudName) || ""
-  const uploadPreset = repo.get(CLOUDINARY_KEYS.uploadPreset) || ""
-  const folder = repo.get(CLOUDINARY_KEYS.folder) || "tyremate/receipts"
-  const result = { cloudName, uploadPreset, folder, configured: Boolean(cloudName && uploadPreset) }
+  const envCfg = getEnvCloudinaryConfig()
+  const isProd = isProductionEnvironment()
+
+  if (isProd && envCfg.configured) {
+    const result = {
+      cloudName: envCfg.cloudName,
+      uploadPreset: envCfg.uploadPreset,
+      folder: envCfg.folder,
+      configured: true,
+      source: "env",
+      locked: true,
+    }
+    cloudinaryConfigCache = result
+    return { ...result }
+  }
+
+  const dbCloudName = trimOrEmpty(repo.get(CLOUDINARY_KEYS.cloudName))
+  const dbUploadPreset = trimOrEmpty(repo.get(CLOUDINARY_KEYS.uploadPreset))
+  const dbFolder = trimOrEmpty(repo.get(CLOUDINARY_KEYS.folder))
+
+  let result
+  if (dbCloudName && dbUploadPreset) {
+    result = {
+      cloudName: dbCloudName,
+      uploadPreset: dbUploadPreset,
+      folder: dbFolder || DEFAULT_CLOUDINARY_FOLDER,
+      configured: true,
+      source: "database",
+      locked: false,
+    }
+  } else if (envCfg.configured) {
+    result = {
+      cloudName: envCfg.cloudName,
+      uploadPreset: envCfg.uploadPreset,
+      folder: dbFolder || envCfg.folder,
+      configured: true,
+      source: "env",
+      locked: false,
+    }
+  } else {
+    result = {
+      cloudName: dbCloudName || envCfg.cloudName,
+      uploadPreset: dbUploadPreset || envCfg.uploadPreset,
+      folder: dbFolder || envCfg.folder || DEFAULT_CLOUDINARY_FOLDER,
+      configured: false,
+      source: "none",
+      locked: false,
+    }
+  }
+
   cloudinaryConfigCache = result
   return { ...result }
 }
 
 exports.setCloudinaryConfig = (config = {}, ctx = {}) => {
+  const envCfg = getEnvCloudinaryConfig()
+  if (isProductionEnvironment() && envCfg.configured) {
+    throw new Error("Cloudinary settings are managed by GitHub Secrets in production")
+  }
   const cloudName = trimOrEmpty(config.cloudName)
   const uploadPreset = trimOrEmpty(config.uploadPreset)
-  const folder = trimOrEmpty(config.folder) || "tyremate/receipts"
+  const folder = trimOrEmpty(config.folder) || DEFAULT_CLOUDINARY_FOLDER
   if (cloudName && !/^[a-z0-9_-]+$/i.test(cloudName)) {
     throw new Error("Cloud name may only contain letters, numbers, '-' and '_'")
   }

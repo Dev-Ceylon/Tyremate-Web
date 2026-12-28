@@ -28,6 +28,10 @@ CREATE TABLE IF NOT EXISTS SODelivery (
   GatePassIssuedBy INTEGER,
   GatePassPaymentOverride INTEGER NOT NULL DEFAULT 0,
   GatePassPaymentOverrideShortfall REAL NOT NULL DEFAULT 0,
+  IsCompleted INTEGER NOT NULL DEFAULT 1 CHECK (IsCompleted IN (0, 1)),
+  CompletedAt DATETIME,
+  CompletedBy INTEGER,
+  CompletedByName TEXT,
   CreatedDateTime DATETIME DEFAULT (datetime('now', 'localtime')),
   FOREIGN KEY (SoID) REFERENCES SO(SoID)
 );
@@ -74,3 +78,6 @@ CREATE INDEX IF NOT EXISTS idx_so_delivery_line_delivery
 
 CREATE INDEX IF NOT EXISTS idx_so_delivery_line_sotyre
   ON SODeliveryLine (SoTyreID);
+
+CREATE INDEX IF NOT EXISTS idx_so_delivery_completed
+  ON SODelivery (SoID, IsCompleted);

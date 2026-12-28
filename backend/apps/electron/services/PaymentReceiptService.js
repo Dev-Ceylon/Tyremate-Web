@@ -17,82 +17,15 @@
  *   ReceiptEncKey      -> base64 (masterIv | keyTag | wrappedDataKey)
  */
 const { getFile, getHost } = require("../../../platform/runtime")
-const appSettingsService = require("../../../packages/services/appSettingsService")
+const {
+  extname,
+  toBase64,
+  encryptAndStoreBytes,
+  decryptStoredBytes,
+} = require("./cloudinaryFileService")
 
-const KEY_LENGTH = 32 // AES-256
-const IV_LENGTH = 12 // GCM recommended nonce
-const TAG_LENGTH = 16
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024 // 5 MB
-const INLINE_PREFIX = "inline:"
-
 const ALLOWED_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".webp", ".pdf"])
-const MIME_BY_EXTENSION = {
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".png": "image/png",
-  ".webp": "image/webp",
-  ".pdf": "application/pdf",
-}
-
-const subtle = () => globalThis.crypto.subtle
-
-function toBase64(bytes) {
-  let binary = ""
-  for (let i = 0; i < bytes.length; i += 0x8000) {
-    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000))
-  }
-  return btoa(binary)
-}
-
-function fromBase64(b64) {
-  const binary = atob(b64)
-  const out = new Uint8Array(binary.length)
-  for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i)
-  return out
-}
-
-function concat(...parts) {
-  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0))
-  let offset = 0
-  for (const p of parts) {
-    out.set(p, offset)
-    offset += p.length
-  }
-  return out
-}
-
-function randomBytes(n) {
-  const bytes = new Uint8Array(n)
-  globalThis.crypto.getRandomValues(bytes)
-  return bytes
-}
-
-function extname(name) {
-  const clean = String(name || "").replace(/\.enc$/i, "")
-  const idx = clean.lastIndexOf(".")
-  return idx === -1 ? "" : clean.slice(idx).toLowerCase()
-}
-
-async function importKey(raw) {
-  return subtle().importKey("raw", raw, { name: "AES-GCM" }, false, ["encrypt", "decrypt"])
-}
-
-/** AES-GCM encrypt; returns { ciphertext, tag } like Node's cipher API. */
-async function gcmEncrypt(keyBytes, iv, plaintext) {
-  const key = await importKey(keyBytes)
-  const out = new Uint8Array(await subtle().encrypt({ name: "AES-GCM", iv, tagLength: 128 }, key, plaintext))
-  return { ciphertext: out.subarray(0, out.length - TAG_LENGTH), tag: out.subarray(out.length - TAG_LENGTH) }
-}
-
-async function gcmDecrypt(keyBytes, iv, ciphertext, tag) {
-  const key = await importKey(keyBytes)
-  const out = await subtle().decrypt({ name: "AES-GCM", iv, tagLength: 128 }, key, concat(ciphertext, tag))
-  return new Uint8Array(out)
-}
-
-function getMasterKey() {
-  return fromBase64(appSettingsService.getOrCreateReceiptMasterKey())
-}
 
 function resolveFile(sourcePath) {
   const file = getFile(sourcePath)
@@ -113,28 +46,6 @@ function assertValidFile(file) {
   return ext
 }
 
-async function uploadToCloudinary(ciphertext, fileName, config) {
-  const form = new FormData()
-  form.append("file", new Blob([ciphertext], { type: "application/octet-stream" }), fileName)
-  form.append("upload_preset", config.uploadPreset)
-  form.append("folder", config.folder)
-  form.append("tags", "tyremate,receipt")
-
-  const url = `https://api.cloudinary.com/v1_1/${encodeURIComponent(config.cloudName)}/raw/upload`
-  let response
-  try {
-    response = await fetch(url, { method: "POST", body: form })
-  } catch (error) {
-    throw new Error(`Could not reach Cloudinary: ${error.message || error}`)
-  }
-  const body = await response.json().catch(() => ({}))
-  if (!response.ok || !body.secure_url) {
-    const reason = (body && body.error && body.error.message) || `HTTP ${response.status}`
-    throw new Error(`Cloudinary upload failed: ${reason}`)
-  }
-  return body
-}
-
 /**
  * Encrypts a chosen receipt file and stores it on Cloudinary.
  * Returns the metadata to persist on the CashPayments / BankTransferPayments row.
@@ -143,50 +54,16 @@ async function saveReceiptFromPath(sourcePath) {
   const file = resolveFile(sourcePath)
   const ext = assertValidFile(file)
   const plaintext = new Uint8Array(await file.arrayBuffer())
-  const masterKey = getMasterKey()
 
-  // Per-file data key + IV (independent of the master key).
-  const dataKey = randomBytes(KEY_LENGTH)
-  const iv = randomBytes(IV_LENGTH)
-  const { ciphertext, tag } = await gcmEncrypt(dataKey, iv, plaintext)
-
-  // Wrap the data key with the master key.
-  const masterIv = randomBytes(IV_LENGTH)
-  const wrapped = await gcmEncrypt(masterKey, masterIv, dataKey)
-  const wrappedKey = concat(masterIv, wrapped.tag, wrapped.ciphertext)
-
-  const config = appSettingsService.getCloudinaryConfig()
-  const storedName = `${globalThis.crypto.randomUUID()}${ext}.enc`
-  let receiptPath
-  if (config.configured) {
-    const uploaded = await uploadToCloudinary(ciphertext, storedName, config)
-    receiptPath = uploaded.secure_url
-  } else {
-    // Fallback so the app still works before Cloudinary is configured.
-    receiptPath = `${INLINE_PREFIX}${ext}:${toBase64(ciphertext)}`
-  }
+  const stored = await encryptAndStoreBytes(plaintext, ext, { tags: "tyremate,receipt" })
 
   return {
-    ReceiptPath: receiptPath,
-    ReceiptEncIV: toBase64(iv),
-    ReceiptEncAuthTag: toBase64(tag),
-    ReceiptEncKey: toBase64(wrappedKey),
+    ReceiptPath: stored.pathOrUrl,
+    ReceiptEncIV: stored.ivBase64,
+    ReceiptEncAuthTag: stored.tagBase64,
+    ReceiptEncKey: stored.wrappedKeyBase64,
     OriginalFileName: file.name,
   }
-}
-
-async function loadCiphertext(receiptPath) {
-  if (receiptPath.startsWith(INLINE_PREFIX)) {
-    const rest = receiptPath.slice(INLINE_PREFIX.length)
-    const sep = rest.indexOf(":")
-    return { bytes: fromBase64(rest.slice(sep + 1)), ext: rest.slice(0, sep) }
-  }
-  if (/^https:\/\//i.test(receiptPath)) {
-    const response = await fetch(receiptPath)
-    if (!response.ok) throw new Error(`Could not download the receipt (HTTP ${response.status})`)
-    return { bytes: new Uint8Array(await response.arrayBuffer()), ext: extname(receiptPath) }
-  }
-  throw new Error("This receipt was stored on a desktop installation and is not available in the web app")
 }
 
 /**
@@ -198,29 +75,12 @@ async function decryptReceipt(receiptMeta) {
     throw new Error("Receipt metadata is incomplete")
   }
 
-  const { bytes: ciphertext, ext } = await loadCiphertext(receiptMeta.ReceiptPath)
-  const masterKey = getMasterKey()
-
-  const wrappedKey = fromBase64(receiptMeta.ReceiptEncKey)
-  const masterIv = wrappedKey.subarray(0, IV_LENGTH)
-  const keyAuthTag = wrappedKey.subarray(IV_LENGTH, IV_LENGTH + TAG_LENGTH)
-  const keyCiphertext = wrappedKey.subarray(IV_LENGTH + TAG_LENGTH)
-
-  let plaintext
-  try {
-    const dataKey = await gcmDecrypt(masterKey, masterIv, keyCiphertext, keyAuthTag)
-    plaintext = await gcmDecrypt(
-      dataKey,
-      fromBase64(receiptMeta.ReceiptEncIV),
-      ciphertext,
-      fromBase64(receiptMeta.ReceiptEncAuthTag),
-    )
-  } catch {
-    throw new Error("Unable to decrypt the receipt (the encryption key does not match)")
-  }
-
-  const mime = MIME_BY_EXTENSION[ext] || "application/octet-stream"
-  return { plaintext, ext, mime }
+  return decryptStoredBytes({
+    storedPath: receiptMeta.ReceiptPath,
+    ivBase64: receiptMeta.ReceiptEncIV,
+    tagBase64: receiptMeta.ReceiptEncAuthTag,
+    wrappedKeyBase64: receiptMeta.ReceiptEncKey,
+  })
 }
 
 /** Decrypts a stored receipt and returns it as a data URL for display. */
@@ -249,6 +109,5 @@ module.exports = {
   readReceipt,
   openReceipt,
   deleteReceipt,
-  decryptReceipt,
-  MAX_IMAGE_BYTES,
+  deleteReceiptByPath: deleteReceipt,
 }

@@ -94,7 +94,10 @@ export function CloudinarySettingsCard() {
           {config === null ? (
             "Loading…"
           ) : config.configured ? (
-            <span className="tm-status tm-status-ok">Cloudinary ({config.cloudName})</span>
+            <span className="tm-status tm-status-ok">
+              Cloudinary ({config.cloudName}) —{" "}
+              {config.source === "env" ? "Managed by GitHub Secrets" : "Saved in database"}
+            </span>
           ) : (
             <span className="tm-status tm-status-warn">In the database (Cloudinary not configured)</span>
           )}
@@ -102,6 +105,13 @@ export function CloudinarySettingsCard() {
         <dt>Static assets</dt>
         <dd>{cloudinaryCloudName ? `Cloudinary (${cloudinaryCloudName})` : "Bundled with the site"}</dd>
       </dl>
+
+      {config?.locked ? (
+        <p className="tm-note">
+          Production Cloudinary credentials are injected from GitHub Secrets and locked in the UI. You can still run
+          &ldquo;Test upload&rdquo; below to verify connectivity.
+        </p>
+      ) : null}
 
       <div className="tm-grid">
         <div className="tm-form-row">
@@ -113,6 +123,7 @@ export function CloudinarySettingsCard() {
             className="text-input"
             value={cloudName}
             spellCheck={false}
+            disabled={Boolean(config?.locked)}
             onChange={(e) => setCloudName(e.target.value)}
           />
         </div>
@@ -126,6 +137,7 @@ export function CloudinarySettingsCard() {
             value={uploadPreset}
             placeholder="e.g. tyremate_receipts"
             spellCheck={false}
+            disabled={Boolean(config?.locked)}
             onChange={(e) => setUploadPreset(e.target.value)}
           />
         </div>
@@ -138,6 +150,7 @@ export function CloudinarySettingsCard() {
             className="text-input"
             value={folder}
             spellCheck={false}
+            disabled={Boolean(config?.locked)}
             onChange={(e) => setFolder(e.target.value)}
           />
         </div>
@@ -145,18 +158,20 @@ export function CloudinarySettingsCard() {
 
       <details>
         <summary>How to create an unsigned upload preset</summary>
-        <ol className="tm-note" style={{ marginTop: "0.5rem" }}>
+        <ol className="tm-note">
           <li>Open the Cloudinary console → Settings → Upload → Upload presets → Add upload preset.</li>
           <li>Set <strong>Signing mode</strong> to <em>Unsigned</em> and the folder to the value above.</li>
           <li>Recommended: allowed formats empty, &ldquo;Use filename&rdquo; off, &ldquo;Unique filename&rdquo; on.</li>
-          <li>Save, then enter the preset name here. The API secret is never needed (or stored) by this app.</li>
+          <li>Save, then enter the preset name here or store it in the <code>CLOUDINARY_UPLOAD_PRESET</code> GitHub Secret.</li>
         </ol>
       </details>
 
       <div className="tm-inline">
-        <button type="button" className="primary-action" onClick={save} disabled={saving}>
-          {saving ? "Saving…" : "Save settings"}
-        </button>
+        {!config?.locked && (
+          <button type="button" className="primary-action" onClick={save} disabled={saving}>
+            {saving ? "Saving…" : "Save settings"}
+          </button>
+        )}
         <button
           type="button"
           className="secondary-action"
