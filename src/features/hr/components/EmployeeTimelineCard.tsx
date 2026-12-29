@@ -1,3 +1,4 @@
+import { Icons } from "../../../shared/ui/icons/icon"
 import type { HrEmployeeEventRecord } from "../models/hr"
 
 type EmployeeTimelineCardProps = {
@@ -9,16 +10,25 @@ type EmployeeTimelineCardProps = {
 export function EmployeeTimelineCard({ events, canManage, onAddEvent }: EmployeeTimelineCardProps) {
   return (
     <section className="table-panel panel panel-strong">
-      <div className="table-panel-header">
-        <div>
-          <p className="section-label">HR History</p>
-          <h2>Lifecycle &amp; Notes Timeline</h2>
+      <div className="tm-profile-card-header">
+        <div className="tm-profile-card-title-group">
+          <span className="tm-profile-card-icon" aria-hidden="true">
+            <Icons.Calendar size={18} />
+          </span>
+          <div>
+            <p className="section-label">HR History</p>
+            <h2>Lifecycle &amp; Notes Timeline</h2>
+          </div>
         </div>
-        {canManage && (
-          <button type="button" className="secondary-action" onClick={onAddEvent}>
-            Add HR Event
-          </button>
-        )}
+        <div className="header-actions">
+          <span className="opex-kpi-tag">{events.length} events</span>
+          {canManage && (
+            <button type="button" className="secondary-action" onClick={onAddEvent}>
+              <Icons.Plus size={16} />
+              <span>Add HR Event</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {events.length === 0 ? (

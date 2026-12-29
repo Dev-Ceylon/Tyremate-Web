@@ -1,3 +1,4 @@
+import { Icons } from "../../../shared/ui/icons/icon"
 import type { HrDocumentRecord } from "../models/hr"
 
 type EmployeeDocumentsCardProps = {
@@ -19,16 +20,25 @@ export function EmployeeDocumentsCard({
 }: EmployeeDocumentsCardProps) {
   return (
     <section className="table-panel panel panel-strong">
-      <div className="table-panel-header">
-        <div>
-          <p className="section-label">Encrypted Vault</p>
-          <h2>Employee Documents</h2>
+      <div className="tm-profile-card-header">
+        <div className="tm-profile-card-title-group">
+          <span className="tm-profile-card-icon" aria-hidden="true">
+            <Icons.FileText size={18} />
+          </span>
+          <div>
+            <p className="section-label">Encrypted Vault</p>
+            <h2>Employee Documents</h2>
+          </div>
         </div>
-        {canManageDocs && (
-          <button type="button" className="primary-action" onClick={onOpenUpload}>
-            Upload Document
-          </button>
-        )}
+        <div className="header-actions">
+          <span className="opex-kpi-tag">{documents.length} files</span>
+          {canManageDocs && (
+            <button type="button" className="primary-action" onClick={onOpenUpload}>
+              <Icons.Plus size={16} />
+              <span>Upload Document</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {documents.length === 0 ? (
