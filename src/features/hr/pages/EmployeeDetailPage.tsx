@@ -1,7 +1,6 @@
 import { lazy, Suspense, useCallback, useMemo, useState } from "react"
 import { useNavigate, useParams } from "@/lib/router"
 import { useAuthorization } from "../../../shared/hooks/auth/useAuthorization"
-import { AppModal } from "../../../shared/ui/modal/AppModal"
 import { FilterTabs } from "../../../shared/ui/filterTabs/FilterTabs"
 import { LoadingState } from "../../../shared/ui/progress"
 import { useEmployeeDetail } from "../hooks/useEmployeeDetail"
@@ -12,12 +11,16 @@ import { EmployeeLeaveBalancesCard } from "../components/EmployeeLeaveBalancesCa
 import { EmployeeDocumentsCard } from "../components/EmployeeDocumentsCard"
 import { EmployeeTimelineCard } from "../components/EmployeeTimelineCard"
 import { EmployeeAttendanceCard } from "../components/EmployeeAttendanceCard"
+import type { HrDocumentRecord } from "../models/hr"
 
 const UploadDocumentDialog = lazy(() =>
   import("../components/UploadDocumentDialog").then((m) => ({ default: m.UploadDocumentDialog })),
 )
 const AddLifecycleEventDialog = lazy(() =>
   import("../components/AddLifecycleEventDialog").then((m) => ({ default: m.AddLifecycleEventDialog })),
+)
+const DocumentPreviewModal = lazy(() =>
+  import("../components/DocumentPreviewModal").then((m) => ({ default: m.DocumentPreviewModal })),
 )
 
 type DetailSection = "all" | "profile" | "documents" | "timeline" | "attendance"
@@ -70,6 +73,27 @@ export default function EmployeeDetailPage() {
     detail.setEventOpen(false)
   }, [detail])
 
+  const handlePreviewDocument = useCallback(
+    (doc: HrDocumentRecord) => {
+      void detail.handlePreviewDocument(doc)
+    },
+    [detail],
+  )
+
+  const handleDownloadDocument = useCallback(
+    (doc: HrDocumentRecord) => {
+      void detail.handleDownloadDocument(doc)
+    },
+    [detail],
+  )
+
+  const handleDeleteDocument = useCallback(
+    (doc: HrDocumentRecord) => {
+      void detail.handleDeleteDocument(doc)
+    },
+    [detail],
+  )
+
   const handleRefresh = useCallback(() => {
     void detail.refresh()
   }, [detail])
@@ -115,7 +139,14 @@ export default function EmployeeDetailPage() {
 
   return (
     <main className="app-shell">
-      <EmployeeProfileHero employee={emp} onBack={handleBack} />
+      <EmployeeProfileHero
+        employee={emp}
+        canManage={canManage}
+        canManageDocs={canManageDocs}
+        onBack={handleBack}
+        onOpenUpload={handleOpenUpload}
+        onOpenEvent={handleOpenEvent}
+      />
 
       <EmployeeDetailKpiStrip
         employee={emp}
@@ -130,10 +161,10 @@ export default function EmployeeDetailPage() {
       </div>
 
       {showProfile && (
-        <>
+        <div className="hr-emp-overview-grid">
           <EmployeeProfileInfoCard employee={emp} />
           <EmployeeLeaveBalancesCard balances={detail.balances} />
-        </>
+        </div>
       )}
 
       {showDocuments && (
@@ -141,9 +172,9 @@ export default function EmployeeDetailPage() {
           documents={detail.documents}
           canManageDocs={canManageDocs}
           onOpenUpload={handleOpenUpload}
-          onPreview={(doc) => void detail.handlePreviewDocument(doc)}
-          onDownload={(doc) => void detail.handleDownloadDocument(doc)}
-          onDelete={(doc) => void detail.handleDeleteDocument(doc)}
+          onPreview={handlePreviewDocument}
+          onDownload={handleDownloadDocument}
+          onDelete={handleDeleteDocument}
         />
       )}
 
@@ -175,17 +206,11 @@ export default function EmployeeDetailPage() {
             onAdded={handleRefresh}
           />
         )}
-      </Suspense>
 
-      {detail.previewDoc && (
-        <AppModal isOpen={Boolean(detail.previewDoc)} onClose={detail.handleClosePreview} title={detail.previewDoc.title}>
-          {detail.previewDoc.mime === "application/pdf" ? (
-            <iframe title={detail.previewDoc.title} src={detail.previewDoc.dataUrl} className="receipt-preview-frame" />
-          ) : (
-            <img src={detail.previewDoc.dataUrl} alt={detail.previewDoc.title} className="receipt-preview-image" />
-          )}
-        </AppModal>
-      )}
+        {detail.previewDoc && (
+          <DocumentPreviewModal previewDoc={detail.previewDoc} onClose={detail.handleClosePreview} />
+        )}
+      </Suspense>
     </main>
   )
 }

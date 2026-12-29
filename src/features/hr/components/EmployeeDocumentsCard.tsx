@@ -1,5 +1,6 @@
 import { Icons } from "../../../shared/ui/icons/icon"
 import type { HrDocumentRecord } from "../models/hr"
+import { getDocumentExpiryBadge } from "../utils/hrDisplay"
 
 type EmployeeDocumentsCardProps = {
   documents: HrDocumentRecord[]
@@ -19,7 +20,7 @@ export function EmployeeDocumentsCard({
   onDelete,
 }: EmployeeDocumentsCardProps) {
   return (
-    <section className="table-panel panel panel-strong">
+    <section className="table-panel panel panel-strong hr-emp-card">
       <div className="tm-profile-card-header">
         <div className="tm-profile-card-title-group">
           <span className="tm-profile-card-icon" aria-hidden="true">
@@ -42,7 +43,16 @@ export function EmployeeDocumentsCard({
       </div>
 
       {documents.length === 0 ? (
-        <p className="hero-text">No documents uploaded yet.</p>
+        <div className="hr-empty-state">
+          <Icons.FileText size={24} />
+          <p>No encrypted documents uploaded yet.</p>
+          {canManageDocs && (
+            <button type="button" className="secondary-action" onClick={onOpenUpload}>
+              <Icons.Plus size={16} />
+              <span>Upload First Document</span>
+            </button>
+          )}
+        </div>
       ) : (
         <div className="table-scroll">
           <table className="product-table">
@@ -51,40 +61,59 @@ export function EmployeeDocumentsCard({
                 <th>Type</th>
                 <th>Title</th>
                 <th>File</th>
-                <th>Expiry Date</th>
+                <th>Expiry</th>
                 <th>Uploaded</th>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody>
-              {documents.map((doc) => (
-                <tr key={doc.Id}>
-                  <td>
-                    <span className="status-badge">{doc.DocType}</span>
-                  </td>
-                  <td>
-                    <strong>{doc.Title}</strong>
-                  </td>
-                  <td>{doc.OriginalFileName || "—"}</td>
-                  <td>{doc.ExpiryDate || "—"}</td>
-                  <td>{doc.UploadedAt}</td>
-                  <td>
-                    <div className="table-actions">
-                      <button type="button" className="secondary-action table-action" onClick={() => onPreview(doc)}>
-                        Preview
-                      </button>
-                      <button type="button" className="secondary-action table-action" onClick={() => onDownload(doc)}>
-                        Open
-                      </button>
-                      {canManageDocs && (
-                        <button type="button" className="danger-action table-action" onClick={() => onDelete(doc)}>
-                          Delete
+              {documents.map((doc) => {
+                const expiry = getDocumentExpiryBadge(doc.ExpiryDate)
+                return (
+                  <tr key={doc.Id}>
+                    <td>
+                      <span className="status-badge status-badge--info">{doc.DocType}</span>
+                    </td>
+                    <td>
+                      <strong>{doc.Title}</strong>
+                    </td>
+                    <td>{doc.OriginalFileName || "—"}</td>
+                    <td>{expiry ? <span className={expiry.className}>{expiry.label}</span> : "—"}</td>
+                    <td>{doc.UploadedAt}</td>
+                    <td>
+                      <div className="table-actions">
+                        <button
+                          type="button"
+                          className="secondary-action table-action"
+                          aria-label={`Preview ${doc.Title}`}
+                          onClick={() => onPreview(doc)}
+                        >
+                          Preview
                         </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                        <button
+                          type="button"
+                          className="secondary-action table-action"
+                          aria-label={`Open ${doc.Title}`}
+                          onClick={() => onDownload(doc)}
+                        >
+                          Open
+                        </button>
+                        {canManageDocs && (
+                          <button
+                            type="button"
+                            className="danger-action table-action"
+                            aria-label={`Delete ${doc.Title}`}
+                            onClick={() => onDelete(doc)}
+                          >
+                            <Icons.Trash size={14} />
+                            <span>Delete</span>
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         </div>

@@ -1,5 +1,6 @@
 import { Icons } from "../../../shared/ui/icons/icon"
 import type { HrEmployeeEventRecord } from "../models/hr"
+import { getTimelineEventBadgeClass } from "../utils/hrDisplay"
 
 type EmployeeTimelineCardProps = {
   events: HrEmployeeEventRecord[]
@@ -9,7 +10,7 @@ type EmployeeTimelineCardProps = {
 
 export function EmployeeTimelineCard({ events, canManage, onAddEvent }: EmployeeTimelineCardProps) {
   return (
-    <section className="table-panel panel panel-strong">
+    <section className="table-panel panel panel-strong hr-emp-card">
       <div className="tm-profile-card-header">
         <div className="tm-profile-card-title-group">
           <span className="tm-profile-card-icon" aria-hidden="true">
@@ -32,36 +33,39 @@ export function EmployeeTimelineCard({ events, canManage, onAddEvent }: Employee
       </div>
 
       {events.length === 0 ? (
-        <p className="hero-text">No lifecycle events recorded yet.</p>
-      ) : (
-        <div className="table-scroll">
-          <table className="product-table">
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Type</th>
-                <th>Title</th>
-                <th>Details</th>
-                <th>Recorded By</th>
-              </tr>
-            </thead>
-            <tbody>
-              {events.map((ev) => (
-                <tr key={ev.Id}>
-                  <td>{ev.EventDate}</td>
-                  <td>
-                    <span className="status-badge">{ev.EventType.replace(/_/g, " ")}</span>
-                  </td>
-                  <td>
-                    <strong>{ev.Title}</strong>
-                  </td>
-                  <td>{ev.Details || "—"}</td>
-                  <td>{ev.RecordedBy || "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="hr-empty-state">
+          <Icons.Calendar size={24} />
+          <p>No lifecycle events recorded yet.</p>
+          {canManage && (
+            <button type="button" className="secondary-action" onClick={onAddEvent}>
+              <Icons.Plus size={16} />
+              <span>Record First Event</span>
+            </button>
+          )}
         </div>
+      ) : (
+        <ol className="hr-timeline-list">
+          {events.map((ev) => (
+            <li key={ev.Id} className="hr-timeline-item">
+              <span className="hr-timeline-dot" aria-hidden="true" />
+              <div className="hr-timeline-card">
+                <div className="hr-timeline-head">
+                  <div className="hr-timeline-title-row">
+                    <strong>{ev.Title}</strong>
+                    <span className={getTimelineEventBadgeClass(ev.EventType)}>
+                      {ev.EventType.replace(/_/g, " ")}
+                    </span>
+                  </div>
+                  <span className="opex-kpi-tag">{ev.EventDate}</span>
+                </div>
+                {ev.Details ? <p className="hr-timeline-details">{ev.Details}</p> : null}
+                <p className="hr-timeline-meta">
+                  Recorded by {ev.RecordedBy || "System"}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ol>
       )}
     </section>
   )

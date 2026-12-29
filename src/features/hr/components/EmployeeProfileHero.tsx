@@ -1,6 +1,7 @@
 import { Icons } from "../../../shared/ui/icons/icon"
 import type { HrEmployeeRecord } from "../models/hr"
 import {
+  formatTenureLabel,
   getEmployeeAvatarSwatchClass,
   getEmployeeHeroAccentClass,
   getEmployeeInitials,
@@ -9,10 +10,21 @@ import {
 
 type EmployeeProfileHeroProps = {
   employee: HrEmployeeRecord
+  canManage: boolean
+  canManageDocs: boolean
   onBack: () => void
+  onOpenUpload: () => void
+  onOpenEvent: () => void
 }
 
-export function EmployeeProfileHero({ employee, onBack }: EmployeeProfileHeroProps) {
+export function EmployeeProfileHero({
+  employee,
+  canManage,
+  canManageDocs,
+  onBack,
+  onOpenUpload,
+  onOpenEvent,
+}: EmployeeProfileHeroProps) {
   const initials = getEmployeeInitials(employee.FullName)
   const heroAccent = getEmployeeHeroAccentClass(employee.Status)
   const avatarSwatch = getEmployeeAvatarSwatchClass(employee.Status)
@@ -48,8 +60,31 @@ export function EmployeeProfileHero({ employee, onBack }: EmployeeProfileHeroPro
         </div>
       </div>
 
+      <div className="tm-profile-hero-meta">
+        <div className="tm-profile-meta-pill">
+          <span className="section-label">Tenure</span>
+          <p>{formatTenureLabel(employee.JoinDate)}</p>
+        </div>
+        <div className="tm-profile-meta-pill">
+          <span className="section-label">Probation End</span>
+          <p>{employee.ProbationEndDate || "Confirmed"}</p>
+        </div>
+      </div>
+
       <div className="header-actions">
-        <button type="button" className="secondary-action" onClick={onBack}>
+        {canManageDocs && (
+          <button type="button" className="secondary-action" onClick={onOpenUpload}>
+            <Icons.FileText size={16} />
+            <span>Upload Document</span>
+          </button>
+        )}
+        {canManage && (
+          <button type="button" className="secondary-action" onClick={onOpenEvent}>
+            <Icons.Plus size={16} />
+            <span>Add HR Event</span>
+          </button>
+        )}
+        <button type="button" className="primary-action" onClick={onBack}>
           <Icons.User size={16} />
           <span>Back to People &amp; HR</span>
         </button>
