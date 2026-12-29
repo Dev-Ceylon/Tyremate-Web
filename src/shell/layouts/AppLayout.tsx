@@ -206,6 +206,17 @@ export default function AppLayout() {
               </NavLink>
             </PermissionGate>
           )}
+          {isEnabled("hr") && (
+            <PermissionGate anyPermission={["hr.view", "hr.leave.request"]}>
+              <NavDropdown
+                label="HR"
+                items={[
+                  hasPermission("hr.view") && { label: "People & HR", to: "/hr" },
+                  hasPermission("hr.leave.request") && { label: "My Leave", to: "/hr/my-leave" },
+                ].filter(Boolean) as any[]}
+              />
+            </PermissionGate>
+          )}
           {isEnabled("other_services") && (
             <PermissionGate permission="other.view">
               <NavDropdown

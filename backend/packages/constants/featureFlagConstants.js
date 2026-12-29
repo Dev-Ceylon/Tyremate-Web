@@ -142,6 +142,16 @@ const FEATURE_DEFINITIONS = [
     routes: ["/reports"],
     ipcPrefixes: ["reports:"],
   },
+
+  // People & HR
+  {
+    key: "hr",
+    label: "People & HR",
+    group: "People & HR",
+    description: "Employee directory, attendance, leave approvals, and encrypted HR documents",
+    routes: ["/hr"],
+    ipcPrefixes: ["hr:"],
+  },
 ]
 
 const FEATURE_KEY_SET = new Set(FEATURE_DEFINITIONS.map((f) => f.key))

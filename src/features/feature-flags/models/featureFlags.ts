@@ -16,6 +16,7 @@ export type FeatureKey =
   | "invoices"
   | "opex_capex"
   | "reports"
+  | "hr"
 
 export interface FeatureDefinition {
   key: FeatureKey

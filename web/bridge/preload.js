@@ -1028,6 +1028,43 @@ const api = {
     },
   },
 
+  hr: {
+    getSummary: () => ipcRenderer.invoke("hr:getSummary"),
+    listDepartments: (options) => ipcRenderer.invoke("hr:departments:list", options ?? {}),
+    saveDepartment: (payload) => ipcRenderer.invoke("hr:departments:save", payload),
+    listUsersForLinking: () => ipcRenderer.invoke("hr:users:listForLinking"),
+    getEmployeesPaged: (filters) => ipcRenderer.invoke("hr:employees:getPaged", filters ?? {}),
+    getEmployeeById: (id) => ipcRenderer.invoke("hr:employees:getById", id),
+    getMyEmployee: () => ipcRenderer.invoke("hr:employees:getMine"),
+    createEmployee: (payload) => ipcRenderer.invoke("hr:employees:create", payload),
+    updateEmployee: (id, payload) => ipcRenderer.invoke("hr:employees:update", id, payload),
+    listEmployeeEvents: (employeeId) => ipcRenderer.invoke("hr:employees:listEvents", employeeId),
+    addEmployeeEvent: (payload) => ipcRenderer.invoke("hr:employees:addEvent", payload),
+    exportEmployeesCsv: (filters) => ipcRenderer.invoke("hr:employees:exportCsv", filters ?? {}),
+    getDailyAttendance: (params) => ipcRenderer.invoke("hr:attendance:getDaily", params ?? {}),
+    markBulkAttendance: (payload) => ipcRenderer.invoke("hr:attendance:markBulk", payload),
+    getEmployeeAttendanceHistory: (employeeId) => ipcRenderer.invoke("hr:attendance:getEmployeeHistory", employeeId),
+    getMonthlyAttendanceSummary: (params) => ipcRenderer.invoke("hr:attendance:getMonthlySummary", params ?? {}),
+    getLeaveTypes: (options) => ipcRenderer.invoke("hr:leaves:getTypes", options ?? {}),
+    saveLeaveType: (payload) => ipcRenderer.invoke("hr:leaves:saveType", payload),
+    getLeaveBalances: (params) => ipcRenderer.invoke("hr:leaves:getBalances", params ?? {}),
+    setLeaveBalance: (payload) => ipcRenderer.invoke("hr:leaves:setBalance", payload),
+    getLeaveRequestsPaged: (filters) => ipcRenderer.invoke("hr:leaves:getPaged", filters ?? {}),
+    createLeaveRequest: (payload) => ipcRenderer.invoke("hr:leaves:create", payload),
+    reviewLeaveRequest: (id, payload) => ipcRenderer.invoke("hr:leaves:review", id, payload),
+    cancelLeaveRequest: (id) => ipcRenderer.invoke("hr:leaves:cancel", id),
+    listDocuments: (employeeId) => ipcRenderer.invoke("hr:documents:list", employeeId),
+    pickFile: async () => {
+      const [file] = await pickFiles({ multiple: false, accept: RECEIPT_ACCEPT })
+      if (!file) return null
+      return { sourcePath: webUtils.getPathForFile(file), fileName: file.name, size: file.size }
+    },
+    uploadDocument: (payload) => ipcRenderer.invoke("hr:documents:upload", payload),
+    readDocument: (id) => ipcRenderer.invoke("hr:documents:read", id),
+    openDocument: (id) => ipcRenderer.invoke("hr:documents:open", id),
+    deleteDocument: (id) => ipcRenderer.invoke("hr:documents:delete", id),
+  },
+
   onError: registerErrorListener
 }
 

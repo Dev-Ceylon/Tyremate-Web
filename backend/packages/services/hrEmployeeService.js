@@ -1,0 +1,332 @@
+const db = require("../database/connection")
+const hrEmployeeRepo = require("../repositories/hrEmployeeRepository")
+
+const VALID_EMPLOYMENT_TYPES = new Set(["FULL_TIME", "PART_TIME", "CONTRACT", "PROBATION", "INTERN"])
+const VALID_STATUSES = new Set(["ACTIVE", "ON_LEAVE", "SUSPENDED", "RESIGNED", "TERMINATED"])
+const VALID_EVENT_TYPES = new Set([
+  "JOINED",
+  "CONFIRMED",
+  "PROMOTION",
+  "BRANCH_TRANSFER",
+  "WARNING",
+  "COMMENDATION",
+  "EXIT",
+  "NOTE",
+])
+
+let departmentCache = null
+
+function resetCache() {
+  departmentCache = null
+}
+
+function localToday() {
+  const now = new Date()
+  return [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, "0"),
+    String(now.getDate()).padStart(2, "0"),
+  ].join("-")
+}
+
+function addDaysIso(isoDate, days) {
+  const [y, m, d] = isoDate.split("-").map(Number)
+  const dt = new Date(Date.UTC(y, m - 1, d + days))
+  return [
+    dt.getUTCFullYear(),
+    String(dt.getUTCMonth() + 1).padStart(2, "0"),
+    String(dt.getUTCDate()).padStart(2, "0"),
+  ].join("-")
+}
+
+function trimOrNull(val) {
+  if (val === undefined || val === null) return null
+  const s = String(val).trim()
+  return s === "" ? null : s
+}
+
+function normalizeDate(val, label, required = false) {
+  const s = trimOrNull(val)
+  if (!s) {
+    if (required) throw new Error(`${label} is required`)
+    return null
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+    throw new Error(`${label} must be in YYYY-MM-DD format`)
+  }
+  return s
+}
+
+function actorName(ctx) {
+  return ctx?.user?.username || ctx?.changedBy || "system"
+}
+
+exports.resetCache = resetCache
+
+exports.getSummary = () => {
+  const today = localToday()
+  const expiryCutoff = addDaysIso(today, 30)
+  return hrEmployeeRepo.getSummaryCounts({ today, expiryCutoff })
+}
+
+exports.listDepartments = (options = {}) => {
+  if (!departmentCache) {
+    departmentCache = hrEmployeeRepo.listDepartments({ activeOnly: false })
+  }
+  const rows = departmentCache.map((d) => ({ ...d }))
+  return options.activeOnly ? rows.filter((d) => Number(d.IsActive) === 1) : rows
+}
+
+exports.saveDepartment = (payload = {}) => {
+  const id = payload.Id ? Number(payload.Id) : null
+  const code = String(payload.Code || "").trim().toUpperCase()
+  const name = String(payload.Name || "").trim()
+  if (!code) throw new Error("Department code is required")
+  if (!name) throw new Error("Department name is required")
+  const saved = hrEmployeeRepo.saveDepartment({
+    id,
+    code,
+    name,
+    description: trimOrNull(payload.Description),
+    isActive: payload.IsActive === undefined ? true : Boolean(payload.IsActive),
+  })
+  departmentCache = null
+  return saved
+}
+
+exports.listUsersForLinking = () => {
+  return hrEmployeeRepo.listUsersForLinking()
+}
+
+exports.getPagedEmployees = (filters = {}) => {
+  return hrEmployeeRepo.getPagedEmployees(filters)
+}
+
+exports.getEmployeeById = (id) => {
+  const numericId = Number(id)
+  if (!Number.isInteger(numericId) || numericId <= 0) {
+    throw new Error("Employee ID must be a valid positive integer")
+  }
+  const emp = hrEmployeeRepo.getEmployeeById(numericId)
+  if (!emp) {
+    throw new Error("Employee not found")
+  }
+  return emp
+}
+
+exports.getMyEmployee = (ctx) => {
+  const userId = Number(ctx?.user?.id)
+  if (!Number.isInteger(userId) || userId <= 0) {
+    return null
+  }
+  return hrEmployeeRepo.getEmployeeByUserId(userId) || null
+}
+
+exports.createEmployee = (payload = {}, ctx = {}) => {
+  const fullName = String(payload.FullName || "").trim()
+  if (!fullName) throw new Error("Full name is required")
+
+  const employmentType = String(payload.EmploymentType || "FULL_TIME").toUpperCase()
+  if (!VALID_EMPLOYMENT_TYPES.has(employmentType)) {
+    throw new Error("Invalid employment type")
+  }
+
+  const status = String(payload.Status || "ACTIVE").toUpperCase()
+  if (!VALID_STATUSES.has(status)) {
+    throw new Error("Invalid employee status")
+  }
+
+  const joinDate = normalizeDate(payload.JoinDate || localToday(), "Join date", true)
+  const userId = payload.UserId ? Number(payload.UserId) : null
+  if (userId !== null) {
+    const existingLinked = hrEmployeeRepo.getEmployeeByUserId(userId)
+    if (existingLinked) {
+      throw new Error(`That ERP user is already linked to ${existingLinked.FullName} (${existingLinked.EmployeeCode})`)
+    }
+  }
+
+  const by = actorName(ctx)
+  const runTx = db.transaction(() => {
+    const employeeCode = trimOrNull(payload.EmployeeCode) || hrEmployeeRepo.getNextEmployeeCode()
+    const newId = hrEmployeeRepo.createEmployee({
+      EmployeeCode: employeeCode,
+      UserId: userId,
+      FullName: fullName,
+      NicOrIdNo: trimOrNull(payload.NicOrIdNo),
+      DateOfBirth: normalizeDate(payload.DateOfBirth, "Date of birth"),
+      Gender: trimOrNull(payload.Gender),
+      Phone: trimOrNull(payload.Phone),
+      SecondaryPhone: trimOrNull(payload.SecondaryPhone),
+      Email: trimOrNull(payload.Email),
+      Address: trimOrNull(payload.Address),
+      EmergencyContactName: trimOrNull(payload.EmergencyContactName),
+      EmergencyContactPhone: trimOrNull(payload.EmergencyContactPhone),
+      BranchId: payload.BranchId ? Number(payload.BranchId) : null,
+      DepartmentId: payload.DepartmentId ? Number(payload.DepartmentId) : null,
+      Designation: trimOrNull(payload.Designation),
+      EmploymentType: employmentType,
+      Status: status,
+      JoinDate: joinDate,
+      ProbationEndDate: normalizeDate(payload.ProbationEndDate, "Probation end date"),
+      ConfirmationDate: normalizeDate(payload.ConfirmationDate, "Confirmation date"),
+      ExitDate: normalizeDate(payload.ExitDate, "Exit date"),
+      ExitReason: trimOrNull(payload.ExitReason),
+      ReportingManagerId: payload.ReportingManagerId ? Number(payload.ReportingManagerId) : null,
+      Notes: trimOrNull(payload.Notes),
+      CreatedBy: by,
+    })
+
+    hrEmployeeRepo.addEvent({
+      EmployeeId: newId,
+      EventType: "JOINED",
+      EventDate: joinDate,
+      Title: "Employee onboarded",
+      Details: payload.Designation ? `Joined as ${String(payload.Designation).trim()}` : null,
+      RecordedBy: by,
+    })
+
+    return hrEmployeeRepo.getEmployeeById(newId)
+  })
+
+  return runTx()
+}
+
+exports.updateEmployee = (id, payload = {}, ctx = {}) => {
+  const existing = exports.getEmployeeById(id)
+  const fullName = String(payload.FullName ?? existing.FullName).trim()
+  if (!fullName) throw new Error("Full name is required")
+
+  const employmentType = String(payload.EmploymentType ?? existing.EmploymentType).toUpperCase()
+  if (!VALID_EMPLOYMENT_TYPES.has(employmentType)) {
+    throw new Error("Invalid employment type")
+  }
+
+  const status = String(payload.Status ?? existing.Status).toUpperCase()
+  if (!VALID_STATUSES.has(status)) {
+    throw new Error("Invalid employee status")
+  }
+
+  const joinDate = normalizeDate(payload.JoinDate ?? existing.JoinDate, "Join date", true)
+  const userId = payload.UserId === undefined ? existing.UserId : payload.UserId ? Number(payload.UserId) : null
+  if (userId !== null && userId !== existing.UserId) {
+    const other = hrEmployeeRepo.getEmployeeByUserId(userId)
+    if (other && other.Id !== existing.Id) {
+      throw new Error(`That ERP user is already linked to ${other.FullName} (${other.EmployeeCode})`)
+    }
+  }
+
+  const nextBranchId = payload.BranchId === undefined ? existing.BranchId : payload.BranchId ? Number(payload.BranchId) : null
+  const by = actorName(ctx)
+  const today = localToday()
+
+  const runTx = db.transaction(() => {
+    const updated = hrEmployeeRepo.updateEmployee(existing.Id, {
+      UserId: userId,
+      FullName: fullName,
+      NicOrIdNo: payload.NicOrIdNo !== undefined ? trimOrNull(payload.NicOrIdNo) : existing.NicOrIdNo,
+      DateOfBirth: payload.DateOfBirth !== undefined ? normalizeDate(payload.DateOfBirth, "Date of birth") : existing.DateOfBirth,
+      Gender: payload.Gender !== undefined ? trimOrNull(payload.Gender) : existing.Gender,
+      Phone: payload.Phone !== undefined ? trimOrNull(payload.Phone) : existing.Phone,
+      SecondaryPhone: payload.SecondaryPhone !== undefined ? trimOrNull(payload.SecondaryPhone) : existing.SecondaryPhone,
+      Email: payload.Email !== undefined ? trimOrNull(payload.Email) : existing.Email,
+      Address: payload.Address !== undefined ? trimOrNull(payload.Address) : existing.Address,
+      EmergencyContactName: payload.EmergencyContactName !== undefined ? trimOrNull(payload.EmergencyContactName) : existing.EmergencyContactName,
+      EmergencyContactPhone: payload.EmergencyContactPhone !== undefined ? trimOrNull(payload.EmergencyContactPhone) : existing.EmergencyContactPhone,
+      BranchId: nextBranchId,
+      DepartmentId: payload.DepartmentId === undefined ? existing.DepartmentId : payload.DepartmentId ? Number(payload.DepartmentId) : null,
+      Designation: payload.Designation !== undefined ? trimOrNull(payload.Designation) : existing.Designation,
+      EmploymentType: employmentType,
+      Status: status,
+      JoinDate: joinDate,
+      ProbationEndDate: payload.ProbationEndDate !== undefined ? normalizeDate(payload.ProbationEndDate, "Probation end date") : existing.ProbationEndDate,
+      ConfirmationDate: payload.ConfirmationDate !== undefined ? normalizeDate(payload.ConfirmationDate, "Confirmation date") : existing.ConfirmationDate,
+      ExitDate: payload.ExitDate !== undefined ? normalizeDate(payload.ExitDate, "Exit date") : existing.ExitDate,
+      ExitReason: payload.ExitReason !== undefined ? trimOrNull(payload.ExitReason) : existing.ExitReason,
+      ReportingManagerId: payload.ReportingManagerId === undefined ? existing.ReportingManagerId : payload.ReportingManagerId ? Number(payload.ReportingManagerId) : null,
+      Notes: payload.Notes !== undefined ? trimOrNull(payload.Notes) : existing.Notes,
+    })
+
+    if (nextBranchId && existing.BranchId && nextBranchId !== existing.BranchId) {
+      hrEmployeeRepo.addEvent({
+        EmployeeId: existing.Id,
+        EventType: "BRANCH_TRANSFER",
+        EventDate: today,
+        Title: `Transferred to ${updated.BranchName || "new branch"}`,
+        Details: `Previous branch: ${existing.BranchName || existing.BranchId}`,
+        RecordedBy: by,
+      })
+    }
+
+    if ((status === "RESIGNED" || status === "TERMINATED") && existing.Status !== status) {
+      hrEmployeeRepo.addEvent({
+        EmployeeId: existing.Id,
+        EventType: "EXIT",
+        EventDate: updated.ExitDate || today,
+        Title: status === "RESIGNED" ? "Employee resigned" : "Employment terminated",
+        Details: updated.ExitReason || null,
+        RecordedBy: by,
+      })
+    }
+
+    return updated
+  })
+
+  return runTx()
+}
+
+exports.listEvents = (employeeId) => {
+  const emp = exports.getEmployeeById(employeeId)
+  return hrEmployeeRepo.listEventsByEmployeeId(emp.Id)
+}
+
+exports.addEvent = (payload = {}, ctx = {}) => {
+  const emp = exports.getEmployeeById(payload.EmployeeId)
+  const eventType = String(payload.EventType || "NOTE").toUpperCase()
+  if (!VALID_EVENT_TYPES.has(eventType)) {
+    throw new Error("Invalid lifecycle event type")
+  }
+  const title = String(payload.Title || "").trim()
+  if (!title) throw new Error("Event title is required")
+  const eventDate = normalizeDate(payload.EventDate || localToday(), "Event date", true)
+
+  return hrEmployeeRepo.addEvent({
+    EmployeeId: emp.Id,
+    EventType: eventType,
+    EventDate: eventDate,
+    Title: title,
+    Details: trimOrNull(payload.Details),
+    RecordedBy: actorName(ctx),
+  })
+}
+
+exports.exportCsv = (filters = {}) => {
+  const result = hrEmployeeRepo.getPagedEmployees({ ...filters, page: 1, limit: 100 })
+  const headers = [
+    "Employee Code",
+    "Full Name",
+    "Branch",
+    "Department",
+    "Designation",
+    "Employment Type",
+    "Status",
+    "Phone",
+    "Join Date",
+  ]
+  const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`
+  const rows = result.items.map((e) =>
+    [
+      e.EmployeeCode,
+      e.FullName,
+      e.BranchName || "",
+      e.DepartmentName || "",
+      e.Designation || "",
+      e.EmploymentType,
+      e.Status,
+      e.Phone || "",
+      e.JoinDate,
+    ]
+      .map(esc)
+      .join(","),
+  )
+  return [headers.map(esc).join(","), ...rows].join("\n")
+}

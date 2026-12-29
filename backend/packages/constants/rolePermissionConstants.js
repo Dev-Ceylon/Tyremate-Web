@@ -67,6 +67,12 @@ const PERMISSIONS_SEED = [
   ['expense.delete',            'Void or delete expense entries'],
   ['expense.approve',           'Approve or reject OPEX and CAPEX expenses'],
   ['expense.manage_categories', 'Create, update, and toggle OPEX and CAPEX categories'],
+  ['hr.view',                   'View employee directory, attendance, and leave logs'],
+  ['hr.manage',                 'Create and edit employees, departments, leave balances, and lifecycle events'],
+  ['hr.attendance',             'Mark and update daily employee attendance'],
+  ['hr.leave.request',          'Submit and cancel own leave requests'],
+  ['hr.leave.approve',          'Approve or reject employee leave requests'],
+  ['hr.documents',              'Upload, view, and delete encrypted employee documents'],
   ['god',              'Super access - bypasses all permission checks'],
 ]
 
@@ -90,6 +96,7 @@ const ROLE_PERMISSIONS = {
     'targets.manage', 'targets.view_own',
     'products.view', 'products.manage',
     'expense.view', 'expense.create', 'expense.edit', 'expense.approve',
+    'hr.view', 'hr.attendance', 'hr.leave.request', 'hr.leave.approve',
   ],
   3: [
     'so.view', 'so.create',
@@ -100,6 +107,7 @@ const ROLE_PERMISSIONS = {
     'inventory.view',
     'violations.view',
     'products.view',
+    'hr.leave.request',
   ],
   4: [
     'inquiry.view',
@@ -112,6 +120,7 @@ const ROLE_PERMISSIONS = {
     'presale.delete',
     'targets.view_own',
     'products.view',
+    'hr.leave.request',
   ],
 }
 
