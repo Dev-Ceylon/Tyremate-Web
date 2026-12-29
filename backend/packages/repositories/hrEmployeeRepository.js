@@ -343,3 +343,84 @@ exports.listUsersForLinking = () => {
     `)
     .all()
 }
+
+exports.isEmployeeCodeTaken = (employeeCode) => {
+  if (!employeeCode) return false
+  return Boolean(db.prepare("SELECT 1 FROM HREmployee WHERE EmployeeCode = ? LIMIT 1").get(employeeCode))
+}
+
+exports.getUserWithProfileForHr = (userId) => {
+  return db
+    .prepare(`
+      SELECT
+        u.id AS UserId,
+        u.username AS Username,
+        u.displayName AS DisplayName,
+        u.isActive AS IsActive,
+        u.createdAt AS CreatedAt,
+        up.Email,
+        up.Phone,
+        up.SecondaryPhone,
+        up.JobTitle,
+        up.EmployeeCode AS ProfileEmployeeCode,
+        up.BranchId,
+        up.Address,
+        up.NicOrIdNo,
+        up.EmergencyContactName,
+        up.EmergencyContactPhone,
+        up.Bio,
+        (
+          SELECT r.roleName
+          FROM userRoles ur
+          INNER JOIN roles r ON r.roleId = ur.roleId
+          WHERE ur.userId = u.id
+          ORDER BY ur.roleId ASC
+          LIMIT 1
+        ) AS PrimaryRoleName
+      FROM users u
+      LEFT JOIN UserProfile up ON up.UserId = u.id
+      WHERE u.id = ?
+    `)
+    .get(userId)
+}
+
+exports.listUnlinkedNonAdminUsers = () => {
+  return db
+    .prepare(`
+      SELECT
+        u.id AS UserId,
+        u.username AS Username,
+        u.displayName AS DisplayName,
+        u.isActive AS IsActive,
+        u.createdAt AS CreatedAt,
+        up.Email,
+        up.Phone,
+        up.SecondaryPhone,
+        up.JobTitle,
+        up.EmployeeCode AS ProfileEmployeeCode,
+        up.BranchId,
+        up.Address,
+        up.NicOrIdNo,
+        up.EmergencyContactName,
+        up.EmergencyContactPhone,
+        up.Bio,
+        (
+          SELECT r.roleName
+          FROM userRoles ur
+          INNER JOIN roles r ON r.roleId = ur.roleId
+          WHERE ur.userId = u.id
+          ORDER BY ur.roleId ASC
+          LIMIT 1
+        ) AS PrimaryRoleName
+      FROM users u
+      LEFT JOIN UserProfile up ON up.UserId = u.id
+      WHERE NOT EXISTS (SELECT 1 FROM HREmployee e WHERE e.UserId = u.id)
+        AND EXISTS (SELECT 1 FROM userRoles ur WHERE ur.userId = u.id)
+        AND NOT EXISTS (
+          SELECT 1 FROM userRoles urAdmin
+          WHERE urAdmin.userId = u.id AND urAdmin.roleId IN (0, 1)
+        )
+      ORDER BY u.id ASC
+    `)
+    .all()
+}

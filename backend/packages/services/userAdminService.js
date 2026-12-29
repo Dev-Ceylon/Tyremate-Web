@@ -4,6 +4,7 @@
 const bcrypt = require("bcryptjs")
 const db = require("../database/connection")
 const authRepo = require("../repositories/authRepository")
+const hrEmployeeService = require("./hrEmployeeService")
 
 const MIN_PASSWORD_LENGTH = 6
 
@@ -60,9 +61,13 @@ exports.createUser = async (payload = {}, ctx = {}) => {
   if (authRepo.findByUsername(username)) throw new Error("Username already exists")
 
   const hash = await bcrypt.hash(payload.password, 10)
+  const actor = (ctx && (ctx.changedBy || (ctx.user && ctx.user.username))) || "system"
   const create = db.transaction(() => {
     const userId = authRepo.createUserRecord(username, hash, String(payload.displayName || "").trim() || null)
     roleIds.forEach((roleId) => authRepo.assignRole(userId, roleId))
+    if (!hrEmployeeService.isAdminOrSuperAdminRoleIds(roleIds)) {
+      hrEmployeeService.ensureEmployeeForUserInTx(userId, { createdBy: actor })
+    }
     return userId
   })
   return { id: create() }
@@ -86,6 +91,7 @@ exports.updateUser = (userId, payload = {}, ctx = {}) => {
     throw new Error("You cannot deactivate your own account")
   }
 
+  const actor = (ctx && (ctx.changedBy || (ctx.user && ctx.user.username))) || "system"
   const update = db.transaction(() => {
     if (payload.displayName !== undefined || payload.isActive !== undefined) {
       authRepo.updateUserRecord(id, {
@@ -95,6 +101,9 @@ exports.updateUser = (userId, payload = {}, ctx = {}) => {
     }
     if (roleIds) {
       authRepo.replaceUserRoles(id, roleIds)
+      if (!hrEmployeeService.isAdminOrSuperAdminRoleIds(roleIds)) {
+        hrEmployeeService.ensureEmployeeForUserInTx(id, { createdBy: actor })
+      }
     }
   })
   update()

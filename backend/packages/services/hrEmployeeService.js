@@ -330,3 +330,83 @@ exports.exportCsv = (filters = {}) => {
   )
   return [headers.map(esc).join(","), ...rows].join("\n")
 }
+
+exports.isAdminOrSuperAdminRoleIds = (roleIds = []) => {
+  if (!Array.isArray(roleIds)) return false
+  return roleIds.some((id) => {
+    const n = Number(id)
+    return n === 0 || n === 1
+  })
+}
+
+function createEmployeeFromUserRow(row, createdBy) {
+  const fullName = trimOrNull(row.DisplayName) || trimOrNull(row.Username) || `User ${row.UserId}`
+  const profileCode = trimOrNull(row.ProfileEmployeeCode)
+  const employeeCode =
+    profileCode && !hrEmployeeRepo.isEmployeeCodeTaken(profileCode)
+      ? profileCode
+      : hrEmployeeRepo.getNextEmployeeCode()
+
+  const rawCreated = trimOrNull(row.CreatedAt)
+  const joinDate = rawCreated && /^\d{4}-\d{2}-\d{2}/.test(rawCreated) ? rawCreated.slice(0, 10) : localToday()
+  const designation = trimOrNull(row.JobTitle) || trimOrNull(row.PrimaryRoleName) || "Staff"
+
+  const newId = hrEmployeeRepo.createEmployee({
+    EmployeeCode: employeeCode,
+    UserId: Number(row.UserId),
+    FullName: fullName,
+    NicOrIdNo: trimOrNull(row.NicOrIdNo),
+    Phone: trimOrNull(row.Phone),
+    SecondaryPhone: trimOrNull(row.SecondaryPhone),
+    Email: trimOrNull(row.Email),
+    Address: trimOrNull(row.Address),
+    EmergencyContactName: trimOrNull(row.EmergencyContactName),
+    EmergencyContactPhone: trimOrNull(row.EmergencyContactPhone),
+    BranchId: row.BranchId ? Number(row.BranchId) : null,
+    Designation: designation,
+    EmploymentType: "FULL_TIME",
+    Status: "ACTIVE",
+    JoinDate: joinDate,
+    Notes: trimOrNull(row.Bio),
+    CreatedBy: createdBy || "system",
+  })
+
+  hrEmployeeRepo.addEvent({
+    EmployeeId: newId,
+    EventType: "JOINED",
+    EventDate: joinDate,
+    Title: "Employee onboarded",
+    Details: `Auto-created from ERP user "${row.Username}" (${designation})`,
+    RecordedBy: createdBy || "system",
+  })
+
+  return newId
+}
+
+exports.ensureEmployeeForUserInTx = (userId, options = {}) => {
+  const numericUserId = Number(userId)
+  if (!Number.isInteger(numericUserId) || numericUserId <= 0) return null
+  const existing = hrEmployeeRepo.getEmployeeByUserId(numericUserId)
+  if (existing) return existing.Id
+
+  const row = hrEmployeeRepo.getUserWithProfileForHr(numericUserId)
+  if (!row) return null
+  return createEmployeeFromUserRow(row, options.createdBy || "system")
+}
+
+exports.syncNonAdminUsersToEmployees = (ctx = {}) => {
+  const pending = hrEmployeeRepo.listUnlinkedNonAdminUsers()
+  if (!pending || pending.length === 0) {
+    return { created: 0 }
+  }
+  const by = actorName(ctx)
+  const runTx = db.transaction(() => {
+    let created = 0
+    for (const row of pending) {
+      createEmployeeFromUserRow(row, by)
+      created += 1
+    }
+    return { created }
+  })
+  return runTx()
+}

@@ -20,16 +20,41 @@ describe.each([
     expect(leaveTypes.length).toBeGreaterThanOrEqual(4)
     const annualLeave = leaveTypes.find((lt) => lt.Code === "ANNUAL")!
 
-    // 2. Create branches for transfer test
+    // 2. Startup backfill: seeded salesrep is auto-added to HREmployee; admin/superadmin are excluded
+    const initialEmployees = (await backend.invoke("hr:employees:getPaged", { page: 1, limit: 25 })) as {
+      items: Array<{ EmployeeCode: string; LinkedUsername: string | null }>
+    }
+    expect(initialEmployees.items.some((e) => e.LinkedUsername === "salesrep")).toBe(true)
+    expect(initialEmployees.items.some((e) => e.LinkedUsername === "admin" || e.LinkedUsername === "superadmin")).toBe(false)
+
+    // Calling sync again is a no-op
+    const hrEmployeeService = require("../../backend/packages/services/hrEmployeeService")
+    expect(hrEmployeeService.syncNonAdminUsersToEmployees()).toEqual({ created: 0 })
+
+    // Creating a new non-admin user auto-creates a linked employee; creating an Admin does not
+    await backend.invoke("admin:createUser", {
+      username: "cashier_one",
+      displayName: "Cashier One",
+      password: "password123",
+      roleIds: [3],
+    })
+    await backend.invoke("admin:createUser", {
+      username: "admin_two",
+      displayName: "Admin Two",
+      password: "password123",
+      roleIds: [1],
+    })
+    const afterCreate = (await backend.invoke("hr:employees:getPaged", { page: 1, limit: 25 })) as {
+      items: Array<{ LinkedUsername: string | null }>
+    }
+    expect(afterCreate.items.some((e) => e.LinkedUsername === "cashier_one")).toBe(true)
+    expect(afterCreate.items.some((e) => e.LinkedUsername === "admin_two")).toBe(false)
+
+    // 3. Create branches for transfer test
     const b1 = (await backend.invoke("branches:create", { BranchCode: "HR-B1", BranchName: "Kandy Branch" })) as { Id: number }
     const b2 = (await backend.invoke("branches:create", { BranchCode: "HR-B2", BranchName: "Colombo Branch" })) as { Id: number }
 
-    // Linkable users includes salesrep
-    const linkable = (await backend.invoke("hr:users:listForLinking")) as Array<{ Id: number; Username: string }>
-    const salesRepUser = linkable.find((u) => u.Username === "salesrep")!
-    expect(salesRepUser).toBeDefined()
-
-    // 3. Create Employee & verify auto EmployeeCode + JOINED event
+    // 4. Create unlinked staff Employee & verify auto EmployeeCode + JOINED event
     const emp = (await backend.invoke("hr:employees:create", {
       FullName: "Kamal Perera",
       NicOrIdNo: "199512345678",
@@ -39,10 +64,9 @@ describe.each([
       Designation: "Senior Tyre Fitter",
       EmploymentType: "FULL_TIME",
       JoinDate: "2026-01-10",
-      UserId: salesRepUser.Id,
     })) as any
 
-    expect(emp.EmployeeCode).toBe("EMP-0001")
+    expect(emp.EmployeeCode).toMatch(/^EMP-\d{4}$/)
     expect(emp.BranchName).toBe("Kandy Branch")
 
     // Update branch -> logs BRANCH_TRANSFER event
@@ -63,13 +87,13 @@ describe.each([
     })) as Array<{ Status: string }>
     expect(daily[0].Status).toBe("PRESENT")
 
-    const monthly = (await backend.invoke("hr:attendance:getMonthlySummary", { yearMonth: "2026-12" })) as Array<{ PresentDays: number }>
-    expect(monthly[0].PresentDays).toBe(1)
+    const monthly = (await backend.invoke("hr:attendance:getMonthlySummary", { yearMonth: "2026-12" })) as Array<{ EmployeeId: number; PresentDays: number }>
+    expect(monthly.find((m) => m.EmployeeId === emp.Id)?.PresentDays).toBe(1)
 
     // 5. SalesRep self-service leave request + Admin approval -> balance + attendance sync
     await backend.login("salesrep", "1234")
     const mine = (await backend.invoke("hr:employees:getMine")) as { Id: number }
-    expect(mine.Id).toBe(emp.Id)
+    expect(mine.Id).toBeGreaterThan(0)
 
     // RBAC: SalesRep cannot create employees or approve leaves
     await expect(backend.invoke("hr:employees:create", { FullName: "Blocked", JoinDate: "2026-01-01" })).rejects.toThrow()
@@ -98,13 +122,13 @@ describe.each([
     const approved = (await backend.invoke("hr:leaves:review", leaveReq.Id, { decision: "APPROVED" })) as { Status: string }
     expect(approved.Status).toBe("APPROVED")
 
-    const balances = (await backend.invoke("hr:leaves:getBalances", { employeeId: emp.Id, year: 2026 })) as Array<{ LeaveTypeId: number; UsedDays: number; RemainingDays: number }>
+    const balances = (await backend.invoke("hr:leaves:getBalances", { employeeId: mine.Id, year: 2026 })) as Array<{ LeaveTypeId: number; UsedDays: number; RemainingDays: number }>
     const annualBal = balances.find((b) => b.LeaveTypeId === annualLeave.Id)!
     expect(annualBal.UsedDays).toBe(2)
     expect(annualBal.RemainingDays).toBe(12)
 
-    const attDec20 = (await backend.invoke("hr:attendance:getDaily", { attendanceDate: "2026-12-20" })) as Array<{ Status: string }>
-    expect(attDec20[0].Status).toBe("ON_LEAVE")
+    const attDec20 = (await backend.invoke("hr:attendance:getDaily", { attendanceDate: "2026-12-20" })) as Array<{ EmployeeId: number; Status: string }>
+    expect(attDec20.find((a) => a.EmployeeId === mine.Id)?.Status).toBe("ON_LEAVE")
 
     // 6. Verify EXPLAIN QUERY PLAN uses HR indexes
     const planText = (sql: string) =>

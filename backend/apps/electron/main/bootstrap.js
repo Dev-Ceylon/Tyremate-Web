@@ -76,6 +76,7 @@ const { runSeed, initializeLookupIds } = require("../../../packages/database/see
 const { runMasterDataSeed, runDevMasterDataFeed } = require("../../../packages/database/masterDataSeeder")
 const { ENABLE_MASTER_DATA_SEED, ENABLE_DEV_MASTER_DATA_FEED } = require("../../../packages/config/seedConfig")
 const appSettingsRepository = require("../../../packages/repositories/appSettingsRepository")
+const hrEmployeeService = require("../../../packages/services/hrEmployeeService")
 const { SCHEMA_HASH } = require("../../../platform/migrations.generated")
 require("../listeners/reminderIpcListener")
 require("../listeners/notificationIpcListener")
@@ -166,6 +167,11 @@ async function start({ startMonitors = true } = {}) {
   let seedResult = null
   if (!isLocked) {
     seedResult = await seedDatabase()
+    try {
+      hrEmployeeService.syncNonAdminUsersToEmployees({ changedBy: "system" })
+    } catch (error) {
+      logError(error, { channel: "hrEmployeeSync:startup" })
+    }
     try {
       if (ENABLE_MASTER_DATA_SEED) {
         await runMasterDataSeed()
