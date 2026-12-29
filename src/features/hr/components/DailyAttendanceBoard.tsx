@@ -46,26 +46,9 @@ export function DailyAttendanceBoard({
   onSaveAll,
 }: DailyAttendanceBoardProps) {
   return (
-    <section className="table-panel panel panel-strong">
-      <div className="table-panel-header">
-        <div>
-          <p className="section-label">Attendance Register</p>
-          <h2>Daily Attendance</h2>
-        </div>
-        {canMark && (
-          <div className="header-actions">
-            <button type="button" className="secondary-action" onClick={onMarkUnmarkedPresent} disabled={saving || loading}>
-              Mark Unmarked Present
-            </button>
-            <button type="button" className="primary-action" onClick={onSaveAll} disabled={saving || loading}>
-              {saving ? "Saving…" : "Save Attendance"}
-            </button>
-          </div>
-        )}
-      </div>
-
-      <div className="table-filter-controls">
-        <label className="table-filter-field">
+    <>
+      <div className="opex-filter-bar">
+        <label className="opex-filter-field">
           <span className="filter-field-label">Date</span>
           <input
             type="date"
@@ -74,7 +57,7 @@ export function DailyAttendanceBoard({
             onChange={(e) => onDateChange(e.target.value)}
           />
         </label>
-        <label className="table-filter-field">
+        <label className="opex-filter-field">
           <span className="filter-field-label">Branch</span>
           <select className="text-input" value={branchId} onChange={(e) => onBranchChange(e.target.value)}>
             <option value="">All Branches</option>
@@ -85,6 +68,16 @@ export function DailyAttendanceBoard({
             ))}
           </select>
         </label>
+        {canMark && (
+          <div className="header-actions">
+            <button type="button" className="secondary-action" onClick={onMarkUnmarkedPresent} disabled={saving || loading}>
+              Mark Unmarked Present
+            </button>
+            <button type="button" className="primary-action" onClick={onSaveAll} disabled={saving || loading}>
+              {saving ? "Saving…" : "Save Attendance"}
+            </button>
+          </div>
+        )}
       </div>
 
       {loading ? (
@@ -169,6 +162,6 @@ export function DailyAttendanceBoard({
           </table>
         </div>
       )}
-    </section>
+    </>
   )
 }
