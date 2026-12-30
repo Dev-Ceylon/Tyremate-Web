@@ -954,6 +954,12 @@ const MASTER_BATTERY_SEED = [
   },
 ]
 
+const MASTER_HR_DESIGNATION_SEED = [
+  { code: "MGR", name: "Manager", description: "Operational access" },
+  { code: "CASH", name: "Cashier", description: "Point of sale access" },
+  { code: "SREP", name: "SalesRep", description: "Sales representative access" },
+]
+
 module.exports = {
   MASTER_BRANCH_SEED,
   MASTER_SUPPLIER_SEED,
@@ -965,4 +971,5 @@ module.exports = {
   MASTER_CONSUMABLE_LOCATION_SEED,
   MASTER_BATTERY_LOCATION_SEED,
   MASTER_BANK_DETAIL_SEED,
+  MASTER_HR_DESIGNATION_SEED,
 }

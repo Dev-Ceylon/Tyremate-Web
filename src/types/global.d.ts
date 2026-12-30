@@ -1312,6 +1312,41 @@ declare global {
         exportApAgingToCsv: (params?: ExportApAgingParams) => Promise<ReportExportResult>
         saveApAgingCsv: (params?: ExportApAgingParams) => Promise<SaveCsvResult>
       }
+
+      hr: {
+        getSummary: () => Promise<import("../features/hr/models/hr").HrSummary>
+        listDepartments: (options?: { activeOnly?: boolean }) => Promise<import("../features/hr/models/hr").HrDepartmentRecord[]>
+        saveDepartment: (payload: Partial<import("../features/hr/models/hr").HrDepartmentRecord>) => Promise<import("../features/hr/models/hr").HrDepartmentRecord>
+        listDesignations: (options?: { activeOnly?: boolean }) => Promise<import("../features/hr/models/hr").HrDesignationRecord[]>
+        saveDesignation: (payload: Partial<import("../features/hr/models/hr").HrDesignationRecord>) => Promise<import("../features/hr/models/hr").HrDesignationRecord>
+        listUsersForLinking: () => Promise<import("../features/hr/models/hr").HrLinkableUser[]>
+        getEmployeesPaged: (filters?: import("../features/hr/models/hr").HrEmployeeFilterParams) => Promise<import("../features/hr/models/hr").HrEmployeePagedResult>
+        getEmployeeById: (id: number) => Promise<import("../features/hr/models/hr").HrEmployeeRecord>
+        getMyEmployee: () => Promise<import("../features/hr/models/hr").HrEmployeeRecord | null>
+        createEmployee: (payload: import("../features/hr/models/hr").HrEmployeePayload) => Promise<import("../features/hr/models/hr").HrEmployeeRecord>
+        updateEmployee: (id: number, payload: Partial<import("../features/hr/models/hr").HrEmployeePayload>) => Promise<import("../features/hr/models/hr").HrEmployeeRecord>
+        listEmployeeEvents: (employeeId: number) => Promise<import("../features/hr/models/hr").HrEmployeeEventRecord[]>
+        addEmployeeEvent: (payload: { EmployeeId: number; EventType: string; EventDate: string; Title: string; Details?: string }) => Promise<import("../features/hr/models/hr").HrEmployeeEventRecord>
+        exportEmployeesCsv: (filters?: import("../features/hr/models/hr").HrEmployeeFilterParams) => Promise<string>
+        getDailyAttendance: (params: { attendanceDate: string; branchId?: number | null }) => Promise<import("../features/hr/models/hr").HrDailyAttendanceRow[]>
+        markBulkAttendance: (payload: { attendanceDate: string; branchId?: number | null; entries: Array<{ EmployeeId: number; BranchId?: number | null; Status: string; CheckInTime?: string | null; CheckOutTime?: string | null; Notes?: string | null }> }) => Promise<import("../features/hr/models/hr").HrDailyAttendanceRow[]>
+        getEmployeeAttendanceHistory: (employeeId: number) => Promise<import("../features/hr/models/hr").HrAttendanceHistoryRow[]>
+        getMonthlyAttendanceSummary: (params: { yearMonth: string; branchId?: number | null }) => Promise<import("../features/hr/models/hr").HrMonthlyAttendanceSummaryRow[]>
+        getLeaveTypes: (options?: { activeOnly?: boolean }) => Promise<import("../features/hr/models/hr").HrLeaveTypeRecord[]>
+        saveLeaveType: (payload: Partial<import("../features/hr/models/hr").HrLeaveTypeRecord>) => Promise<import("../features/hr/models/hr").HrLeaveTypeRecord>
+        getLeaveBalances: (params: { employeeId: number; year?: number }) => Promise<import("../features/hr/models/hr").HrLeaveBalanceRecord[]>
+        setLeaveBalance: (payload: { EmployeeId: number; LeaveTypeId: number; Year?: number; AllocatedDays: number }) => Promise<import("../features/hr/models/hr").HrLeaveBalanceRecord[]>
+        getLeaveRequestsPaged: (filters?: import("../features/hr/models/hr").HrLeaveFilterParams) => Promise<import("../features/hr/models/hr").HrLeaveRequestPagedResult>
+        createLeaveRequest: (payload: import("../features/hr/models/hr").HrLeaveRequestPayload) => Promise<import("../features/hr/models/hr").HrLeaveRequestRecord>
+        reviewLeaveRequest: (id: number, payload: { decision: "APPROVED" | "REJECTED"; reviewNote?: string }) => Promise<import("../features/hr/models/hr").HrLeaveRequestRecord>
+        cancelLeaveRequest: (id: number) => Promise<import("../features/hr/models/hr").HrLeaveRequestRecord>
+        listDocuments: (employeeId: number) => Promise<import("../features/hr/models/hr").HrDocumentRecord[]>
+        pickFile: () => Promise<{ sourcePath: string; fileName: string; size: number } | null>
+        uploadDocument: (payload: { EmployeeId: number; DocType: string; Title: string; ExpiryDate?: string | null; sourcePath: string }) => Promise<import("../features/hr/models/hr").HrDocumentRecord>
+        readDocument: (id: number) => Promise<{ dataUrl: string; mime: string; originalFileName: string }>
+        openDocument: (id: number) => Promise<{ success: boolean; filePath: string }>
+        deleteDocument: (id: number) => Promise<{ success: boolean }>
+      }
     }
   }
 }

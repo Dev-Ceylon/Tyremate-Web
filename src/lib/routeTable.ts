@@ -38,6 +38,7 @@ export const DYNAMIC_ROUTES: DynamicRoute[] = [
   { pattern: "/stock-transfers/:transferId", page: "/stock-transfers/view" },
   { pattern: "/stock-adjustments/:adjustmentId", page: "/stock-adjustments/view" },
   { pattern: "/supplier-payables/bills/:billId", page: "/supplier-payables/bills/view" },
+  { pattern: "/hr/employees/:employeeId", page: "/hr/employees/view" },
   {
     pattern: "/storage-manager/consumables/locations/:locationId/branches/:branchId",
     page: "/storage-manager/consumables/location",
@@ -124,6 +125,8 @@ export const STATIC_PAGES = new Set<string>([
   "/sales-rep-performance",
   "/my-targets",
   "/my-performance",
+  "/hr",
+  "/hr/my-leave",
 ])
 
 interface ParsedTo {
