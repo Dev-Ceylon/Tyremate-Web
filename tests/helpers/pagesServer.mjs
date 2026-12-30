@@ -7,7 +7,7 @@
 import http from "node:http"
 import { existsSync, readFileSync, statSync } from "node:fs"
 import { extname, join, normalize } from "node:path"
-import { SECURITY_HEADERS } from "../../web/shared/securityHeaders.mjs"
+import { HTML_SECURITY_HEADERS, SECURITY_HEADERS } from "../../web/shared/securityHeaders.mjs"
 
 const [, , outDir = "out", portArg = "4321", basePath = ""] = process.argv
 const MIME = {
@@ -25,9 +25,11 @@ const MIME = {
 }
 
 function send(res, status, file) {
+  const ext = extname(file)
+  const headers = ext === ".html" ? HTML_SECURITY_HEADERS : SECURITY_HEADERS
   res.writeHead(status, {
-    ...SECURITY_HEADERS,
-    "Content-Type": MIME[extname(file)] ?? "application/octet-stream",
+    ...headers,
+    "Content-Type": MIME[ext] ?? "application/octet-stream",
     "Cache-Control": "no-store",
   })
   res.end(readFileSync(file))
