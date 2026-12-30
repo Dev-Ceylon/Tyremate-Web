@@ -7,6 +7,7 @@
 import http from "node:http"
 import { existsSync, readFileSync, statSync } from "node:fs"
 import { extname, join, normalize } from "node:path"
+import { SECURITY_HEADERS } from "../../web/shared/securityHeaders.mjs"
 
 const [, , outDir = "out", portArg = "4321", basePath = ""] = process.argv
 const MIME = {
@@ -23,7 +24,11 @@ const MIME = {
 }
 
 function send(res, status, file) {
-  res.writeHead(status, { "Content-Type": MIME[extname(file)] ?? "application/octet-stream", "Cache-Control": "no-store" })
+  res.writeHead(status, {
+    ...SECURITY_HEADERS,
+    "Content-Type": MIME[extname(file)] ?? "application/octet-stream",
+    "Cache-Control": "no-store",
+  })
   res.end(readFileSync(file))
 }
 
@@ -33,7 +38,7 @@ http
     let path = decodeURIComponent(url.pathname)
     if (basePath) {
       if (path === basePath) {
-        res.writeHead(301, { Location: `${basePath}/` }).end()
+        res.writeHead(301, { ...SECURITY_HEADERS, Location: `${basePath}/` }).end()
         return
       }
       if (!path.startsWith(`${basePath}/`)) return send(res, 404, join(outDir, "404.html"))
@@ -44,7 +49,7 @@ http
     if (existsSync(target) && statSync(target).isFile()) return send(res, 200, target)
     if (existsSync(join(target, "index.html"))) {
       if (!path.endsWith("/")) {
-        res.writeHead(301, { Location: `${basePath}${path}/${url.search}` }).end()
+        res.writeHead(301, { ...SECURITY_HEADERS, Location: `${basePath}${path}/${url.search}` }).end()
         return
       }
       return send(res, 200, join(target, "index.html"))
