@@ -1,5 +1,6 @@
 const db = require("../database/connection")
 const hrEmployeeRepo = require("../repositories/hrEmployeeRepository")
+const hrDesignationRepo = require("../repositories/hrDesignationRepository")
 
 const VALID_EMPLOYMENT_TYPES = new Set(["FULL_TIME", "PART_TIME", "CONTRACT", "PROBATION", "INTERN"])
 const VALID_STATUSES = new Set(["ACTIVE", "ON_LEAVE", "SUSPENDED", "RESIGNED", "TERMINATED"])
@@ -15,9 +16,11 @@ const VALID_EVENT_TYPES = new Set([
 ])
 
 let departmentCache = null
+let designationCache = null
 
 function resetCache() {
   departmentCache = null
+  designationCache = null
 }
 
 function localToday() {
@@ -94,6 +97,65 @@ exports.saveDepartment = (payload = {}) => {
   return saved
 }
 
+exports.listDesignations = (options = {}) => {
+  if (!designationCache) {
+    designationCache = hrDesignationRepo.listDesignations({ activeOnly: false })
+  }
+  const rows = designationCache.map((d) => ({ ...d }))
+  return options.activeOnly ? rows.filter((d) => Number(d.IsActive) === 1) : rows
+}
+
+exports.saveDesignation = (payload = {}) => {
+  const id = payload.Id ? Number(payload.Id) : null
+  const code = String(payload.Code || "").trim().toUpperCase()
+  const name = String(payload.Name || "").trim()
+  if (!code) throw new Error("Designation code is required")
+  if (!name) throw new Error("Designation name is required")
+  const runTx = db.transaction(() =>
+    hrDesignationRepo.saveDesignation({
+      id,
+      code,
+      name,
+      description: trimOrNull(payload.Description),
+      isActive: payload.IsActive === undefined ? true : Boolean(payload.IsActive),
+    }),
+  )
+  const saved = runTx()
+  designationCache = null
+  return saved
+}
+
+exports.syncNonAdminRolesToDesignations = () => {
+  const result = hrDesignationRepo.syncNonAdminRolesToDesignations()
+  if (result.created > 0) {
+    designationCache = null
+  }
+  return result
+}
+
+function resolveDesignationFields(designationIdInput, designationTextInput) {
+  if (designationIdInput !== undefined && designationIdInput !== null && designationIdInput !== "") {
+    const numericId = Number(designationIdInput)
+    if (!Number.isInteger(numericId) || numericId <= 0) {
+      throw new Error("Invalid designation ID")
+    }
+    const master = hrDesignationRepo.getDesignationById(numericId)
+    if (!master) {
+      throw new Error("Designation not found")
+    }
+    return { DesignationId: master.Id, Designation: master.Name }
+  }
+  const text = trimOrNull(designationTextInput)
+  if (!text) {
+    return { DesignationId: null, Designation: null }
+  }
+  const matched = hrDesignationRepo.getDesignationByName(text)
+  return {
+    DesignationId: matched ? matched.Id : null,
+    Designation: matched ? matched.Name : text,
+  }
+}
+
 exports.listUsersForLinking = () => {
   return hrEmployeeRepo.listUsersForLinking()
 }
@@ -146,6 +208,7 @@ exports.createEmployee = (payload = {}, ctx = {}) => {
   }
 
   const by = actorName(ctx)
+  const resolvedDesignation = resolveDesignationFields(payload.DesignationId, payload.Designation)
   const runTx = db.transaction(() => {
     const employeeCode = trimOrNull(payload.EmployeeCode) || hrEmployeeRepo.getNextEmployeeCode()
     const newId = hrEmployeeRepo.createEmployee({
@@ -163,7 +226,8 @@ exports.createEmployee = (payload = {}, ctx = {}) => {
       EmergencyContactPhone: trimOrNull(payload.EmergencyContactPhone),
       BranchId: payload.BranchId ? Number(payload.BranchId) : null,
       DepartmentId: payload.DepartmentId ? Number(payload.DepartmentId) : null,
-      Designation: trimOrNull(payload.Designation),
+      DesignationId: resolvedDesignation.DesignationId,
+      Designation: resolvedDesignation.Designation,
       EmploymentType: employmentType,
       Status: status,
       JoinDate: joinDate,
@@ -181,7 +245,7 @@ exports.createEmployee = (payload = {}, ctx = {}) => {
       EventType: "JOINED",
       EventDate: joinDate,
       Title: "Employee onboarded",
-      Details: payload.Designation ? `Joined as ${String(payload.Designation).trim()}` : null,
+      Details: resolvedDesignation.Designation ? `Joined as ${resolvedDesignation.Designation}` : null,
       RecordedBy: by,
     })
 
@@ -216,6 +280,13 @@ exports.updateEmployee = (id, payload = {}, ctx = {}) => {
   }
 
   const nextBranchId = payload.BranchId === undefined ? existing.BranchId : payload.BranchId ? Number(payload.BranchId) : null
+  const resolvedDesignation =
+    payload.DesignationId !== undefined || payload.Designation !== undefined
+      ? resolveDesignationFields(
+          payload.DesignationId === undefined ? null : payload.DesignationId,
+          payload.Designation === undefined ? null : payload.Designation,
+        )
+      : { DesignationId: existing.DesignationId ?? null, Designation: existing.Designation ?? null }
   const by = actorName(ctx)
   const today = localToday()
 
@@ -234,7 +305,8 @@ exports.updateEmployee = (id, payload = {}, ctx = {}) => {
       EmergencyContactPhone: payload.EmergencyContactPhone !== undefined ? trimOrNull(payload.EmergencyContactPhone) : existing.EmergencyContactPhone,
       BranchId: nextBranchId,
       DepartmentId: payload.DepartmentId === undefined ? existing.DepartmentId : payload.DepartmentId ? Number(payload.DepartmentId) : null,
-      Designation: payload.Designation !== undefined ? trimOrNull(payload.Designation) : existing.Designation,
+      DesignationId: resolvedDesignation.DesignationId,
+      Designation: resolvedDesignation.Designation,
       EmploymentType: employmentType,
       Status: status,
       JoinDate: joinDate,
@@ -349,7 +421,8 @@ function createEmployeeFromUserRow(row, createdBy) {
 
   const rawCreated = trimOrNull(row.CreatedAt)
   const joinDate = rawCreated && /^\d{4}-\d{2}-\d{2}/.test(rawCreated) ? rawCreated.slice(0, 10) : localToday()
-  const designation = trimOrNull(row.JobTitle) || trimOrNull(row.PrimaryRoleName) || "Staff"
+  const rawDesignation = trimOrNull(row.JobTitle) || trimOrNull(row.PrimaryRoleName) || "Staff"
+  const resolvedDesignation = resolveDesignationFields(null, rawDesignation)
 
   const newId = hrEmployeeRepo.createEmployee({
     EmployeeCode: employeeCode,
@@ -363,7 +436,8 @@ function createEmployeeFromUserRow(row, createdBy) {
     EmergencyContactName: trimOrNull(row.EmergencyContactName),
     EmergencyContactPhone: trimOrNull(row.EmergencyContactPhone),
     BranchId: row.BranchId ? Number(row.BranchId) : null,
-    Designation: designation,
+    DesignationId: resolvedDesignation.DesignationId,
+    Designation: resolvedDesignation.Designation,
     EmploymentType: "FULL_TIME",
     Status: "ACTIVE",
     JoinDate: joinDate,
@@ -376,7 +450,7 @@ function createEmployeeFromUserRow(row, createdBy) {
     EventType: "JOINED",
     EventDate: joinDate,
     Title: "Employee onboarded",
-    Details: `Auto-created from ERP user "${row.Username}" (${designation})`,
+    Details: `Auto-created from ERP user "${row.Username}" (${resolvedDesignation.Designation || rawDesignation})`,
     RecordedBy: createdBy || "system",
   })
 

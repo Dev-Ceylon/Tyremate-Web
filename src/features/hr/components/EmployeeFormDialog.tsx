@@ -3,6 +3,7 @@ import { useEmployeeFormDialog } from "../hooks/useEmployeeFormDialog"
 import type { BranchRecord } from "../../master-data/branches/models/branch"
 import type {
   HrDepartmentRecord,
+  HrDesignationRecord,
   HrEmployeeRecord,
   HrEmployeeStatus,
   HrEmploymentType,
@@ -14,6 +15,7 @@ type EmployeeFormDialogProps = {
   employee: HrEmployeeRecord | null
   branches: BranchRecord[]
   departments: HrDepartmentRecord[]
+  designations: HrDesignationRecord[]
   linkableUsers: HrLinkableUser[]
   onClose: () => void
   onSaved: () => void
@@ -24,11 +26,13 @@ export function EmployeeFormDialog({
   employee,
   branches,
   departments,
+  designations,
   linkableUsers,
   onClose,
   onSaved,
 }: EmployeeFormDialogProps) {
   const form = useEmployeeFormDialog({ isOpen, employee, onClose, onSaved })
+  const activeDesignations = designations.filter((d) => Number(d.IsActive) === 1 || String(d.Id) === form.designationId)
 
   return (
     <AppModal
@@ -76,13 +80,22 @@ export function EmployeeFormDialog({
           </select>
         </label>
         <label className="field-label">
-          Designation / Role
-          <input
+          Designation
+          <select
             className="text-input"
-            value={form.designation}
-            onChange={(e) => form.setDesignation(e.target.value)}
-            placeholder="e.g. Tyre Technician"
-          />
+            value={form.designationId}
+            onChange={(e) => {
+              form.setDesignationId(e.target.value)
+              if (e.target.value) form.setDesignation("")
+            }}
+          >
+            <option value="">{form.designation ? `Custom: ${form.designation}` : "Unassigned"}</option>
+            {activeDesignations.map((d) => (
+              <option key={d.Id} value={d.Id}>
+                {d.Name}
+              </option>
+            ))}
+          </select>
         </label>
         <label className="field-label">
           Employment Type

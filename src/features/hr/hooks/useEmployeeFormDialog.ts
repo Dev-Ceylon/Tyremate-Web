@@ -25,6 +25,7 @@ export function useEmployeeFormDialog({ isOpen, employee, onClose, onSaved }: Us
   const [address, setAddress] = useState("")
   const [branchId, setBranchId] = useState("")
   const [departmentId, setDepartmentId] = useState("")
+  const [designationId, setDesignationId] = useState("")
   const [designation, setDesignation] = useState("")
   const [employmentType, setEmploymentType] = useState<HrEmploymentType>("FULL_TIME")
   const [status, setStatus] = useState<HrEmployeeStatus>("ACTIVE")
@@ -45,6 +46,7 @@ export function useEmployeeFormDialog({ isOpen, employee, onClose, onSaved }: Us
     setAddress(employee?.Address || "")
     setBranchId(employee?.BranchId ? String(employee.BranchId) : "")
     setDepartmentId(employee?.DepartmentId ? String(employee.DepartmentId) : "")
+    setDesignationId(employee?.DesignationId ? String(employee.DesignationId) : "")
     setDesignation(employee?.Designation || "")
     setEmploymentType(employee?.EmploymentType || "FULL_TIME")
     setStatus(employee?.Status || "ACTIVE")
@@ -69,7 +71,8 @@ export function useEmployeeFormDialog({ isOpen, employee, onClose, onSaved }: Us
           Address: address.trim() || null,
           BranchId: branchId ? Number(branchId) : null,
           DepartmentId: departmentId ? Number(departmentId) : null,
-          Designation: designation.trim() || null,
+          DesignationId: designationId ? Number(designationId) : null,
+          Designation: designationId ? null : designation.trim() || null,
           EmploymentType: employmentType,
           Status: status,
           JoinDate: joinDate,
@@ -137,6 +140,8 @@ export function useEmployeeFormDialog({ isOpen, employee, onClose, onSaved }: Us
     setBranchId,
     departmentId,
     setDepartmentId,
+    designationId,
+    setDesignationId,
     designation,
     setDesignation,
     employmentType,

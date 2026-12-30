@@ -19,7 +19,8 @@ const EMPLOYEE_COLUMNS = `
   b.BranchName,
   e.DepartmentId,
   d.Name AS DepartmentName,
-  e.Designation,
+  e.DesignationId,
+  COALESCE(desig.Name, e.Designation) AS Designation,
   e.EmploymentType,
   e.Status,
   e.JoinDate,
@@ -39,6 +40,7 @@ const EMPLOYEE_JOINS = `
   FROM HREmployee e
   LEFT JOIN BranchM b ON b.Id = e.BranchId
   LEFT JOIN HRDepartmentM d ON d.Id = e.DepartmentId
+  LEFT JOIN HRDesignationM desig ON desig.Id = e.DesignationId
   LEFT JOIN HREmployee mgr ON mgr.Id = e.ReportingManagerId
   LEFT JOIN users u ON u.id = e.UserId
 `
@@ -171,11 +173,11 @@ exports.createEmployee = (data) => {
         EmployeeCode, UserId, FullName, NicOrIdNo, DateOfBirth, Gender,
         Phone, SecondaryPhone, Email, Address,
         EmergencyContactName, EmergencyContactPhone,
-        BranchId, DepartmentId, Designation, EmploymentType, Status,
+        BranchId, DepartmentId, DesignationId, Designation, EmploymentType, Status,
         JoinDate, ProbationEndDate, ConfirmationDate, ExitDate, ExitReason,
         ReportingManagerId, Notes, CreatedBy
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `)
     .run(
       data.EmployeeCode,
@@ -192,6 +194,7 @@ exports.createEmployee = (data) => {
       data.EmergencyContactPhone ?? null,
       data.BranchId ?? null,
       data.DepartmentId ?? null,
+      data.DesignationId ?? null,
       data.Designation ?? null,
       data.EmploymentType || "FULL_TIME",
       data.Status || "ACTIVE",
@@ -224,6 +227,7 @@ exports.updateEmployee = (id, data) => {
       EmergencyContactPhone = ?,
       BranchId = ?,
       DepartmentId = ?,
+      DesignationId = ?,
       Designation = ?,
       EmploymentType = ?,
       Status = ?,
@@ -250,6 +254,7 @@ exports.updateEmployee = (id, data) => {
     data.EmergencyContactPhone ?? null,
     data.BranchId ?? null,
     data.DepartmentId ?? null,
+    data.DesignationId ?? null,
     data.Designation ?? null,
     data.EmploymentType || "FULL_TIME",
     data.Status || "ACTIVE",

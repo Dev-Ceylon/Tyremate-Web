@@ -5,6 +5,7 @@ import { useToast } from "../../../shared/ui/toast/ToastProvider"
 import type { BranchRecord } from "../../master-data/branches/models/branch"
 import type {
   HrDepartmentRecord,
+  HrDesignationRecord,
   HrEmployeeRecord,
   HrEmployeeStatus,
   HrEmploymentType,
@@ -12,7 +13,7 @@ import type {
   HrSummary,
 } from "../models/hr"
 
-export type HrWorkspaceTab = "employees" | "attendance" | "leaves" | "departments"
+export type HrWorkspaceTab = "employees" | "attendance" | "leaves" | "departments" | "designations"
 
 const EMPTY_SUMMARY: HrSummary = {
   activeStaff: 0,
@@ -29,6 +30,7 @@ export function useHrWorkspace(canView: boolean, canManage: boolean) {
   const [summary, setSummary] = useState<HrSummary>(EMPTY_SUMMARY)
   const [branches, setBranches] = useState<BranchRecord[]>([])
   const [departments, setDepartments] = useState<HrDepartmentRecord[]>([])
+  const [designations, setDesignations] = useState<HrDesignationRecord[]>([])
   const [linkableUsers, setLinkableUsers] = useState<HrLinkableUser[]>([])
 
   const [branchFilter, setBranchFilter] = useState<string>("")
@@ -52,6 +54,8 @@ export function useHrWorkspace(canView: boolean, canManage: boolean) {
   const [editingEmployee, setEditingEmployee] = useState<HrEmployeeRecord | null>(null)
   const [isDeptModalOpen, setDeptModalOpen] = useState<boolean>(false)
   const [editingDept, setEditingDept] = useState<HrDepartmentRecord | null>(null)
+  const [isDesignationModalOpen, setDesignationModalOpen] = useState<boolean>(false)
+  const [editingDesignation, setEditingDesignation] = useState<HrDesignationRecord | null>(null)
 
   useEffect(() => {
     setPage(1)
@@ -63,11 +67,13 @@ export function useHrWorkspace(canView: boolean, canManage: boolean) {
     Promise.all([
       window.api.branches.getBranches().catch(() => []),
       hrClient.listDepartments({ activeOnly: false }).catch(() => []),
+      hrClient.listDesignations({ activeOnly: false }).catch(() => []),
       canManage ? hrClient.listUsersForLinking().catch(() => []) : Promise.resolve([]),
-    ]).then(([brs, depts, users]) => {
+    ]).then(([brs, depts, desigs, users]) => {
       if (cancelled) return
       setBranches(brs)
       setDepartments(depts)
+      setDesignations(desigs)
       setLinkableUsers(users)
     })
     return () => {
@@ -157,6 +163,21 @@ export function useHrWorkspace(canView: boolean, canManage: boolean) {
     setEditingDept(null)
   }, [])
 
+  const handleOpenCreateDesignation = useCallback(() => {
+    setEditingDesignation(null)
+    setDesignationModalOpen(true)
+  }, [])
+
+  const handleOpenEditDesignation = useCallback((desig: HrDesignationRecord) => {
+    setEditingDesignation(desig)
+    setDesignationModalOpen(true)
+  }, [])
+
+  const handleCloseDesignationModal = useCallback(() => {
+    setDesignationModalOpen(false)
+    setEditingDesignation(null)
+  }, [])
+
   const handleResetFilters = useCallback(() => {
     setBranchFilter("")
     setDepartmentFilter("")
@@ -198,6 +219,7 @@ export function useHrWorkspace(canView: boolean, canManage: boolean) {
     summary,
     branches,
     departments,
+    designations,
     linkableUsers,
     branchFilter,
     setBranchFilter,
@@ -229,6 +251,11 @@ export function useHrWorkspace(canView: boolean, canManage: boolean) {
     handleOpenCreateDept,
     handleOpenEditDept,
     handleCloseDeptModal,
+    isDesignationModalOpen,
+    editingDesignation,
+    handleOpenCreateDesignation,
+    handleOpenEditDesignation,
+    handleCloseDesignationModal,
     handleResetFilters,
     handleExportCsv,
   }

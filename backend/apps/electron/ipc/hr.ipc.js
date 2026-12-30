@@ -12,6 +12,11 @@ registerIpcHandler("hr:departments:list", { permission: "hr.view" }, (_event, op
 )
 registerServiceHandler("hr:departments:save", { permission: "hr.manage" }, hrEmployeeService, "saveDepartment")
 
+registerIpcHandler("hr:designations:list", { permission: "hr.view" }, (_event, options) =>
+  hrEmployeeService.listDesignations(options || {}),
+)
+registerServiceHandler("hr:designations:save", { permission: "hr.manage" }, hrEmployeeService, "saveDesignation")
+
 registerIpcHandler("hr:users:listForLinking", { permission: "hr.manage" }, () =>
   hrEmployeeService.listUsersForLinking(),
 )

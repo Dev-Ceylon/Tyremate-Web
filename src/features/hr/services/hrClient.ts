@@ -2,6 +2,7 @@ import type {
   HrAttendanceHistoryRow,
   HrDailyAttendanceRow,
   HrDepartmentRecord,
+  HrDesignationRecord,
   HrDocumentRecord,
   HrEmployeeEventRecord,
   HrEmployeeFilterParams,
@@ -25,6 +26,10 @@ export const hrClient = {
     window.api.hr.listDepartments(options),
   saveDepartment: (payload: Partial<HrDepartmentRecord>): Promise<HrDepartmentRecord> =>
     window.api.hr.saveDepartment(payload),
+  listDesignations: (options?: { activeOnly?: boolean }): Promise<HrDesignationRecord[]> =>
+    window.api.hr.listDesignations(options),
+  saveDesignation: (payload: Partial<HrDesignationRecord>): Promise<HrDesignationRecord> =>
+    window.api.hr.saveDesignation(payload),
   listUsersForLinking: (): Promise<HrLinkableUser[]> => window.api.hr.listUsersForLinking(),
 
   getEmployeesPaged: (filters?: HrEmployeeFilterParams): Promise<HrEmployeePagedResult> =>

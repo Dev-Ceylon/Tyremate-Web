@@ -138,5 +138,60 @@ describe.each([
     expect(planText("SELECT Id FROM HREmployee WHERE BranchId = 1 AND Status = 'ACTIVE'")).toMatch(/idx_hr_employee_branch_status/)
     expect(planText("SELECT Id FROM HRAttendance WHERE AttendanceDate = '2026-12-20' AND BranchId = 1")).toMatch(/idx_hr_attendance_date_branch/)
     expect(planText("SELECT Id FROM HRLeaveRequest WHERE Status = 'PENDING' ORDER BY FromDate DESC")).toMatch(/idx_hr_leave_req_status_dates/)
+
+    // 7. Designation Master: seeded with non-admin roles + Cashier (excluding Admin & Super Admin)
+    const seededDesignations = (await backend.invoke("hr:designations:list", { activeOnly: false })) as Array<{
+      Id: number
+      Code: string
+      Name: string
+      IsActive: number
+    }>
+    const seededNames = seededDesignations.map((d) => d.Name)
+    expect(seededNames).toContain("Manager")
+    expect(seededNames).toContain("Cashier")
+    expect(seededNames).toContain("SalesRep")
+    expect(seededNames).not.toContain("Admin")
+    expect(seededNames).not.toContain("Super Admin")
+
+    const createdDesig = (await backend.invoke("hr:designations:save", {
+      Code: "TECH",
+      Name: "Tyre Technician",
+      Description: "Bay technician",
+    })) as { Id: number; Code: string; Name: string }
+    expect(createdDesig.Code).toBe("TECH")
+
+    const empWithDesig = (await backend.invoke("hr:employees:create", {
+      FullName: "Kamal Perera",
+      DesignationId: createdDesig.Id,
+      JoinDate: "2026-12-01",
+    })) as { Id: number; DesignationId: number; Designation: string }
+    expect(empWithDesig.DesignationId).toBe(createdDesig.Id)
+    expect(empWithDesig.Designation).toBe("Tyre Technician")
+
+    // Renaming a designation updates linked employee display name
+    await backend.invoke("hr:designations:save", {
+      Id: createdDesig.Id,
+      Code: "TECH",
+      Name: "Senior Tyre Technician",
+      IsActive: 1,
+    })
+    const refreshedEmp = (await backend.invoke("hr:employees:getById", empWithDesig.Id)) as { Designation: string }
+    expect(refreshedEmp.Designation).toBe("Senior Tyre Technician")
+
+    // Newly created Cashier user auto-links to Cashier DesignationId
+    const cashierRole = backend.db.prepare("SELECT roleId FROM roles WHERE roleName = 'Cashier'").get() as { roleId: number }
+    const createdCashierUser = (await backend.invoke("admin:createUser", {
+      username: "hr_cashier_1",
+      password: "Password@123",
+      displayName: "Nimali Silva",
+      roleIds: [cashierRole.roleId],
+    })) as { id: number }
+    const cashierEmp = (await backend.invoke("hr:employees:getPaged", { search: "Nimali Silva" })) as {
+      items: Array<{ UserId: number; DesignationId: number | null; Designation: string | null }>
+    }
+    const cashierDesig = seededDesignations.find((d) => d.Name === "Cashier")!
+    expect(cashierEmp.items[0]?.UserId).toBe(createdCashierUser.id)
+    expect(cashierEmp.items[0]?.DesignationId).toBe(cashierDesig.Id)
+    expect(cashierEmp.items[0]?.Designation).toBe("Cashier")
   })
 })

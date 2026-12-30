@@ -17,6 +17,7 @@ const {
   MASTER_CONSUMABLE_LOCATION_SEED,
   MASTER_BATTERY_LOCATION_SEED,
   MASTER_BANK_DETAIL_SEED,
+  MASTER_HR_DESIGNATION_SEED,
 } = require("../constants/masterDataSeedConstants")
 const { STORAGE_SOURCE_CODES } = require("../constants/storageSourceConstants")
 const { PRODUCT_TYPE_CODES, TYRE_ATTRIBUTE_SCHEMA, BATTERY_ATTRIBUTE_SCHEMA } = require("../constants/productTypeConstants")
@@ -378,6 +379,7 @@ const createMasterDataStats = () => ({
   consumableLocations: 0,
   batteryLocations: 0,
   bankDetails: 0,
+  hrDesignations: 0,
 })
 
 const buildSeedSearchText = (parts) =>
@@ -529,6 +531,39 @@ const seedProducts = (txDb, stats) => {
   }
 }
 
+const seedHrDesignations = (txDb, stats) => {
+  const insertDesignation = txDb.prepare(`
+    INSERT OR IGNORE INTO HRDesignationM (Code, Name, Description, IsActive)
+    VALUES (?, ?, ?, 1)
+  `)
+  MASTER_HR_DESIGNATION_SEED.forEach((d) => {
+    const info = insertDesignation.run(d.code, d.name, d.description || null)
+    if (info.changes > 0) {
+      stats.hrDesignations += 1
+      console.log(`Seeded HR designation ${d.code} (${d.name})`)
+    }
+  })
+
+  const extraRoles = txDb
+    .prepare(`
+      SELECT roleName, description
+      FROM roles
+      WHERE roleId NOT IN (0, 1)
+        AND LOWER(TRIM(roleName)) NOT IN ('admin', 'super admin')
+        AND TRIM(roleName) <> ''
+    `)
+    .all()
+  extraRoles.forEach((role) => {
+    const name = String(role.roleName || "").trim()
+    const code = name.toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "DESIG"
+    const info = insertDesignation.run(code, name, role.description || null)
+    if (info.changes > 0) {
+      stats.hrDesignations += 1
+      console.log(`Seeded HR designation ${code} (${name})`)
+    }
+  })
+}
+
 const seedMasterDataRows = (txDb, stats) => {
   seedBranches(txDb, stats)
   seedParties(txDb, "SupplierM", "SupplierID", MASTER_SUPPLIER_SEED, stats, "suppliers")
@@ -541,6 +576,7 @@ const seedMasterDataRows = (txDb, stats) => {
   seedLocations(txDb, "ConsumableLocationM", "Id", MASTER_CONSUMABLE_LOCATION_SEED, stats, "consumableLocations")
   seedLocations(txDb, "BatteryLocationM", "Id", MASTER_BATTERY_LOCATION_SEED, stats, "batteryLocations")
   seedBankDetails(txDb, stats)
+  seedHrDesignations(txDb, stats)
 }
 
 const getValidSeedDot = (dot, tyre) => {

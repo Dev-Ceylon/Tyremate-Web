@@ -23,6 +23,15 @@ export interface HrDepartmentRecord {
   CreatedAt: string
 }
 
+export interface HrDesignationRecord {
+  Id: number
+  Code: string
+  Name: string
+  Description: string | null
+  IsActive: number
+  CreatedAt: string
+}
+
 export interface HrLinkableUser {
   Id: number
   Username: string
@@ -49,6 +58,7 @@ export interface HrEmployeeRecord {
   BranchName: string | null
   DepartmentId: number | null
   DepartmentName: string | null
+  DesignationId: number | null
   Designation: string | null
   EmploymentType: HrEmploymentType
   Status: HrEmployeeStatus
@@ -80,6 +90,7 @@ export interface HrEmployeePayload {
   EmergencyContactPhone?: string | null
   BranchId?: number | null
   DepartmentId?: number | null
+  DesignationId?: number | null
   Designation?: string | null
   EmploymentType?: HrEmploymentType
   Status?: HrEmployeeStatus

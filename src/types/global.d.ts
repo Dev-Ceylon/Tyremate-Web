@@ -1317,6 +1317,8 @@ declare global {
         getSummary: () => Promise<import("../features/hr/models/hr").HrSummary>
         listDepartments: (options?: { activeOnly?: boolean }) => Promise<import("../features/hr/models/hr").HrDepartmentRecord[]>
         saveDepartment: (payload: Partial<import("../features/hr/models/hr").HrDepartmentRecord>) => Promise<import("../features/hr/models/hr").HrDepartmentRecord>
+        listDesignations: (options?: { activeOnly?: boolean }) => Promise<import("../features/hr/models/hr").HrDesignationRecord[]>
+        saveDesignation: (payload: Partial<import("../features/hr/models/hr").HrDesignationRecord>) => Promise<import("../features/hr/models/hr").HrDesignationRecord>
         listUsersForLinking: () => Promise<import("../features/hr/models/hr").HrLinkableUser[]>
         getEmployeesPaged: (filters?: import("../features/hr/models/hr").HrEmployeeFilterParams) => Promise<import("../features/hr/models/hr").HrEmployeePagedResult>
         getEmployeeById: (id: number) => Promise<import("../features/hr/models/hr").HrEmployeeRecord>

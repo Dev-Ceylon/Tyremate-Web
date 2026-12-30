@@ -20,6 +20,9 @@ const EmployeeFormDialog = lazy(() =>
 const DepartmentSettingsDialog = lazy(() =>
   import("../components/DepartmentSettingsDialog").then((m) => ({ default: m.DepartmentSettingsDialog })),
 )
+const DesignationSettingsDialog = lazy(() =>
+  import("../components/DesignationSettingsDialog").then((m) => ({ default: m.DesignationSettingsDialog })),
+)
 const LeaveRequestDialog = lazy(() =>
   import("../components/LeaveRequestDialog").then((m) => ({ default: m.LeaveRequestDialog })),
 )
@@ -45,8 +48,9 @@ export default function HrWorkspacePage() {
       { key: "attendance", label: "Daily Attendance", badge: ws.summary.presentToday },
       { key: "leaves", label: "Leave Requests", badge: ws.summary.pendingLeaves },
       { key: "departments", label: "Departments", badge: ws.departments.length },
+      { key: "designations", label: "Designations", badge: ws.designations.length },
     ],
-    [ws.summary.activeStaff, ws.summary.presentToday, ws.summary.pendingLeaves, ws.departments.length],
+    [ws.summary.activeStaff, ws.summary.presentToday, ws.summary.pendingLeaves, ws.departments.length, ws.designations.length],
   )
 
   const handleTabChange = useCallback(
@@ -366,6 +370,59 @@ export default function HrWorkspacePage() {
             </div>
           </>
         )}
+
+        {ws.activeTab === "designations" && (
+          <>
+            <div className="opex-filter-bar">
+              {canManage && (
+                <button type="button" className="primary-action" onClick={ws.handleOpenCreateDesignation}>
+                  <Icons.Plus size={16} />
+                  <span>New Designation</span>
+                </button>
+              )}
+            </div>
+            <div className="table-scroll">
+              <table className="product-table">
+                <thead>
+                  <tr>
+                    <th>Code</th>
+                    <th>Name</th>
+                    <th>Description</th>
+                    <th>Status</th>
+                    {canManage && <th>Actions</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {ws.designations.map((d) => (
+                    <tr key={d.Id}>
+                      <td>
+                        <strong>{d.Code}</strong>
+                      </td>
+                      <td>{d.Name}</td>
+                      <td>{d.Description || "—"}</td>
+                      <td>
+                        <span className={Number(d.IsActive) === 1 ? "status-badge status-badge--ok" : "status-badge"}>
+                          {Number(d.IsActive) === 1 ? "ACTIVE" : "INACTIVE"}
+                        </span>
+                      </td>
+                      {canManage && (
+                        <td>
+                          <button
+                            type="button"
+                            className="secondary-action table-action"
+                            onClick={() => ws.handleOpenEditDesignation(d)}
+                          >
+                            Edit
+                          </button>
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
       </section>
 
       <Suspense fallback={null}>
@@ -375,6 +432,7 @@ export default function HrWorkspacePage() {
             employee={ws.editingEmployee}
             branches={ws.branches}
             departments={ws.departments}
+            designations={ws.designations}
             linkableUsers={ws.linkableUsers}
             onClose={ws.handleCloseEmployeeModal}
             onSaved={ws.triggerRefresh}
@@ -386,6 +444,15 @@ export default function HrWorkspacePage() {
             isOpen={ws.isDeptModalOpen}
             department={ws.editingDept}
             onClose={ws.handleCloseDeptModal}
+            onSaved={ws.triggerRefresh}
+          />
+        )}
+
+        {ws.isDesignationModalOpen && (
+          <DesignationSettingsDialog
+            isOpen={ws.isDesignationModalOpen}
+            designation={ws.editingDesignation}
+            onClose={ws.handleCloseDesignationModal}
             onSaved={ws.triggerRefresh}
           />
         )}

@@ -168,6 +168,7 @@ async function start({ startMonitors = true } = {}) {
   if (!isLocked) {
     seedResult = await seedDatabase()
     try {
+      hrEmployeeService.syncNonAdminRolesToDesignations()
       hrEmployeeService.syncNonAdminUsersToEmployees({ changedBy: "system" })
     } catch (error) {
       logError(error, { channel: "hrEmployeeSync:startup" })
