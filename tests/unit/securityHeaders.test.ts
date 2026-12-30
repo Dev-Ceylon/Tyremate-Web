@@ -7,6 +7,11 @@ describe("securityHeaders", () => {
     expect(META_CSP).toContain("'wasm-unsafe-eval'")
     expect(META_CSP).toContain("worker-src 'self' blob:")
     expect(META_CSP).toContain("object-src 'none'")
+    expect(META_CSP).toContain("https://res.cloudinary.com")
+    expect(META_CSP).toContain("https://api.cloudinary.com")
+    expect(META_CSP).toContain("https://*.turso.io")
+    expect(META_CSP).not.toContain("https: ")
+    expect(META_CSP).not.toContain(":*")
     expect(META_CSP).not.toContain("frame-ancestors")
   })
 
