@@ -3,6 +3,7 @@ import { ArrowUp, BookOpen, ChevronLeft, ChevronRight, Link2, Printer, Search, X
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { USER_MANUAL_MARKDOWN } from "../manual.generated"
 import { parseManual, type ManualChapter } from "../manualContent"
+import { mountSanitizedMermaidSvg, renderFallbackCodeBlock } from "../utils/mermaidSvg"
 
 /**
  * The TyreMate user manual (docs/USER_MANUAL.md) as an in-app reader:
@@ -82,29 +83,25 @@ async function renderDiagrams(root: HTMLElement) {
         actorBorder: "#93c5fd",
         noteBkgColor: "#fef9c3",
       },
-      flowchart: { htmlLabels: true, curve: "basis", padding: 12, nodeSpacing: 40, rankSpacing: 48 },
+      flowchart: { htmlLabels: false, curve: "basis", padding: 12, nodeSpacing: 40, rankSpacing: 48 },
       sequence: { useMaxWidth: true },
     })
     for (const [i, block] of blocks.entries()) {
       const source = block.dataset.mermaid ?? ""
       try {
         const { svg } = await mermaid.render(`tm-manual-diagram-${Date.now()}-${i}`, source)
-        block.innerHTML = svg
-        block.dataset.rendered = "true"
-        const title = block.closest("section")?.querySelector("h2, h3")?.textContent?.trim()
-        block.setAttribute("aria-label", title ? `Diagram: ${title}` : "Diagram")
+        if (mountSanitizedMermaidSvg(block, svg, source)) {
+          const title = block.closest("section")?.querySelector("h2, h3")?.textContent?.trim()
+          block.setAttribute("aria-label", title ? `Diagram: ${title}` : "Diagram")
+        }
       } catch {
-        block.innerHTML = `<pre class="tm-code"></pre>`
-        block.querySelector("pre")!.textContent = source
-        block.dataset.rendered = "failed"
+        renderFallbackCodeBlock(block, source)
       }
     }
   } catch {
     // Diagram library unavailable (offline): show the diagram source instead.
     for (const block of blocks) {
-      block.innerHTML = `<pre class="tm-code"></pre>`
-      block.querySelector("pre")!.textContent = block.dataset.mermaid ?? ""
-      block.dataset.rendered = "failed"
+      renderFallbackCodeBlock(block, block.dataset.mermaid ?? "")
     }
   }
 }

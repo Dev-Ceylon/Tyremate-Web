@@ -14,6 +14,7 @@ const nextConfig = {
   output: "export",
   basePath,
   trailingSlash: true,
+  poweredByHeader: false,
   images: { unoptimized: true },
   // The desktop renderer never ran under StrictMode; double-invoked effects
   // would duplicate backend calls (e.g. notification polling).

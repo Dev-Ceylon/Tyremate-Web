@@ -9,6 +9,7 @@
     "dev:webpack": "next dev --webpack",
     "prebuild": "node scripts/prepare.mjs",
     "build": "next build --webpack",
+    "postbuild": "node scripts/inject-csp-hashes.mjs",
     "start": "node tests/helpers/pagesServer.mjs out 3000",
     "typecheck": "node scripts/prepare.mjs && tsc --noEmit",
     "test": "vitest run",
