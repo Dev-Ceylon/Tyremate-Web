@@ -3,6 +3,7 @@ import { ArrowUp, BookOpen, ChevronLeft, ChevronRight, Link2, Printer, Search, X
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { USER_MANUAL_MARKDOWN } from "../manual.generated"
 import { parseManual, type ManualChapter } from "../manualContent"
+import { mountSanitizedMermaidSvg, renderFallbackCodeBlock } from "../utils/mermaidSvg"
 
 /**
  * The TyreMate user manual (docs/USER_MANUAL.md) as an in-app reader:
@@ -89,32 +90,18 @@ async function renderDiagrams(root: HTMLElement) {
       const source = block.dataset.mermaid ?? ""
       try {
         const { svg } = await mermaid.render(`tm-manual-diagram-${Date.now()}-${i}`, source)
-        const extractedCss: string[] = []
-        const cleanSvg = svg.replace(/<style\b[^>]*>([\s\S]*?)<\/style>/gi, (_m, css: string) => {
-          if (css.trim()) extractedCss.push(css)
-          return ""
-        })
-        if (extractedCss.length > 0 && typeof CSSStyleSheet !== "undefined" && "adoptedStyleSheets" in document) {
-          const sheet = new CSSStyleSheet()
-          sheet.replaceSync(extractedCss.join("\n"))
-          document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
+        if (mountSanitizedMermaidSvg(block, svg, source)) {
+          const title = block.closest("section")?.querySelector("h2, h3")?.textContent?.trim()
+          block.setAttribute("aria-label", title ? `Diagram: ${title}` : "Diagram")
         }
-        block.innerHTML = cleanSvg
-        block.dataset.rendered = "true"
-        const title = block.closest("section")?.querySelector("h2, h3")?.textContent?.trim()
-        block.setAttribute("aria-label", title ? `Diagram: ${title}` : "Diagram")
       } catch {
-        block.innerHTML = `<pre class="tm-code"></pre>`
-        block.querySelector("pre")!.textContent = source
-        block.dataset.rendered = "failed"
+        renderFallbackCodeBlock(block, source)
       }
     }
   } catch {
     // Diagram library unavailable (offline): show the diagram source instead.
     for (const block of blocks) {
-      block.innerHTML = `<pre class="tm-code"></pre>`
-      block.querySelector("pre")!.textContent = block.dataset.mermaid ?? ""
-      block.dataset.rendered = "failed"
+      renderFallbackCodeBlock(block, block.dataset.mermaid ?? "")
     }
   }
 }
