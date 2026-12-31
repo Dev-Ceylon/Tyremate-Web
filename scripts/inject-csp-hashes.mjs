@@ -11,7 +11,7 @@ import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 
 const OUT_DIR = process.argv[2] || "out"
-const SCRIPT_TAG_RE = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi
+const SCRIPT_TAG_RE = /<script\b([^>]*)>([\s\S]*?)<\/script\b[^>]*>/gi
 const META_CSP_RE = /(<meta\b[^>]*\bhttp-equiv=["']Content-Security-Policy["'][^>]*\bcontent=)(?:"([^"]+)"|'([^']+)')([^>]*>)/i
 
 function walkHtmlFiles(dir, out = []) {

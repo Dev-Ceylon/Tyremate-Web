@@ -31,9 +31,10 @@ describe("securityHeaders", () => {
 
   it("injects SHA-256 script hashes and strips unsafe-inline from script-src post-build", () => {
     const encodedMeta = META_CSP.replace(/'/g, "&#x27;")
-    const sampleHtml = `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${encodedMeta}"/></head><body><script>console.log(1)</script><script src="/app.js"></script></body></html>`
+    const sampleHtml = `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${encodedMeta}"/></head><body><script>console.log(1)</script><script>console.log(2)</script ><script src="/app.js"></script></body></html>`
     const hashed = injectCspHashesInHtml(sampleHtml)
     expect(hashed).toContain("script-src 'self' 'wasm-unsafe-eval' 'sha256-")
+    expect(hashed.match(/'sha256-[^']+'/g)?.length).toBe(2)
     expect(hashed).not.toContain("script-src 'self' 'unsafe-inline'")
     expect(hashed).not.toContain("&#x27;")
   })
