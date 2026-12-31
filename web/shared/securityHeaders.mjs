@@ -6,10 +6,10 @@
 export const BASE_CSP_DIRECTIVES = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
-  "style-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https://res.cloudinary.com",
   "font-src 'self' data:",
-  "connect-src 'self' https://*.turso.io https://api.cloudinary.com https://res.cloudinary.com",
+  "connect-src 'self' https://*.turso.io https://api.cloudinary.com https://res.cloudinary.com http://127.0.0.1:* http://localhost:*",
   "worker-src 'self' blob:",
   "frame-src 'self' data: blob:",
   "object-src 'none'",

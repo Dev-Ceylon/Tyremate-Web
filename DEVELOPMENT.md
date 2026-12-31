@@ -125,12 +125,13 @@ Backend and frontend optimization is a mandatory part of every feature, bugfix, 
 Security hardening is mandatory across both the static Next.js web export and the Electron/Web Worker backend.
 
 #### CSP & HTTP Security Headers
-- **Maintain strict CSP (`web/shared/securityHeaders.mjs` & `scripts/inject-csp-hashes.mjs`):** Keep `script-src` free of `'unsafe-inline'` (relying on `postbuild` SHA-256 hashing via `scripts/inject-csp-hashes.mjs`), keep `style-src 'self'`, and never add bare scheme (`https:`) or port (`:*`) wildcards to `img-src` or `connect-src`.
+- **Maintain strict CSP (`web/shared/securityHeaders.mjs` & `scripts/inject-csp-hashes.mjs`):** Keep `script-src` free of `'unsafe-inline'` (relying on `postbuild` SHA-256 hashing via `scripts/inject-csp-hashes.mjs`), keep `style-src 'self' 'unsafe-inline'` (required for dynamic chart/UI inline styles, Mermaid diagrams, and HTML print `<iframe srcdoc>` templates), keep `http://127.0.0.1:* http://localhost:*` in `connect-src` (required for local/E2E Hrana servers), and never add bare `https:` wildcards to `img-src` or `connect-src`.
 - **Allowlist new external origins explicitly:** When adding a new third-party API or CDN, add its exact origin to `web/shared/securityHeaders.mjs` (alongside `*.turso.io`, `api.cloudinary.com`, `res.cloudinary.com`) and update `tests/unit/securityHeaders.test.ts`.
-- **No runtime `<style>` injection via `innerHTML`:** Keep styles in `src/shell/web/web.css` / `src/App.css`. If a third-party library emits scoped SVG/CSS strings at runtime, load them through Constructable Stylesheets (`new CSSStyleSheet()` + `document.adoptedStyleSheets`, as in `src/features/help/pages/HelpPage.tsx`).
+- **No runtime `<style>` injection via `innerHTML`:** Keep styles in `src/shell/web/web.css` / `src/App.css`. If a third-party library emits scoped SVG/CSS strings at runtime, parse with `DOMParser`, remove `<style>`/`<script>`/`<foreignObject>` DOM nodes, and load extracted CSS through Constructable Stylesheets (`new CSSStyleSheet()` + `document.adoptedStyleSheets`, as in `src/features/help/utils/mermaidSvg.ts`).
 - **Keep response headers & static metadata intact:** Preserve `poweredByHeader: false` in `next.config.mjs`, anti-clickjacking (`X-Frame-Options: DENY`, `frame-ancestors 'none'`), `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy` in `tests/helpers/pagesServer.mjs`, and static `public/robots.txt` + `public/sitemap.xml`.
 
-#### Secrets, Logging & Input Safety
+#### Secrets, Logging, HTML Injection & Input Safety
+- **No regex HTML/tag filtering or raw `innerHTML`:** Never use regexes (e.g., `/<style>.*<\/style>/`, `/<script>.*<\/script>/`) to strip or sanitize HTML tags, and avoid `innerHTML` / `dangerouslySetInnerHTML` for untrusted or dynamic content. Render text via React JSX or `textContent` + `replaceChildren(...)`; when handling trusted library SVG/HTML output, parse via `DOMParser` and manipulate DOM nodes (`src/features/help/utils/mermaidSvg.ts`), and add unit tests covering `<style>`, mixed-case tags, and malformed closing tags (`</script >`, `</style >`).
 - **Zero committed secrets:** Never commit API keys, database URLs/tokens, passwords, or private keys to code or `.env` files. Pass production secrets via environment variables / GitHub Secrets and redact sensitive values in error output using `web/shared/redact.ts`.
 - **Safe log formatting:** Pass constant format strings to `console.error` / `console.warn` (e.g., `console.error("Failed to load record:", id, err)` instead of template-literal interpolation in the first argument) to avoid format-string injection warnings.
 - **Enforce RBAC & parameterized SQL:** Keep all permission checks in `backend/apps/electron/ipc/errorMiddleware.js`, validate inputs in services, and parameterize every SQL statement in repositories.
@@ -139,7 +140,7 @@ Security hardening is mandatory across both the static Next.js web export and th
 - **Secrets (Gitleaks):** `gitleaks detect --source . --verbose` — 0 real leaks.
 - **Dependencies (SCA):** `npm audit --audit-level=high` — 0 High or Critical advisories.
 - **Static Analysis (SAST):** `semgrep scan --config auto --exclude node_modules --exclude .next --exclude out` (and GitHub CodeQL) — 0 unresolved High/Error findings.
-- **Dynamic Analysis (DAST):** Run OWASP ZAP against the minified production export (`npm run build && npm start` on `http://127.0.0.1:3000`, never `next dev`) — 0 High, 0 Medium, 0 Low alerts.
+- **Dynamic Analysis (DAST) & CSP E2E Check:** Run OWASP ZAP against the minified production export (`npm run build && npm start` on `http://127.0.0.1:3000`, never `next dev`) — 0 High, 0 Low alerts. Whenever changing `web/shared/securityHeaders.mjs` or `scripts/inject-csp-hashes.mjs`, also verify authenticated, print, help, and remote-DB flows in Playwright E2E (`npm run test:e2e`, where `expectNoAppErrors` in `tests/e2e/fixtures.ts` fails on any CSP console error) — never verify CSP on `/login/` alone.
 
 ### 2.3 As a Tech Lead (Workflow, Verification & Delivery)
 

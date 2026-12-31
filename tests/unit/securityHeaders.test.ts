@@ -3,18 +3,17 @@ import { HTML_SECURITY_HEADERS, HTTP_CSP, HTTP_HTML_CSP, META_CSP, SECURITY_HEAD
 import { injectCspHashesInHtml } from "../../scripts/inject-csp-hashes.mjs"
 
 describe("securityHeaders", () => {
-  it("provides static-export <meta> CSP without frame-ancestors or scheme wildcards", () => {
+  it("provides static-export <meta> CSP without frame-ancestors or bare https: wildcard", () => {
     expect(META_CSP).toContain("default-src 'self'")
-    expect(META_CSP).toContain("style-src 'self'")
-    expect(META_CSP).not.toContain("style-src 'self' 'unsafe-inline'")
+    expect(META_CSP).toContain("style-src 'self' 'unsafe-inline'")
     expect(META_CSP).toContain("'wasm-unsafe-eval'")
     expect(META_CSP).toContain("worker-src 'self' blob:")
     expect(META_CSP).toContain("object-src 'none'")
     expect(META_CSP).toContain("https://res.cloudinary.com")
     expect(META_CSP).toContain("https://api.cloudinary.com")
     expect(META_CSP).toContain("https://*.turso.io")
+    expect(META_CSP).toContain("http://127.0.0.1:*")
     expect(META_CSP).not.toContain("https: ")
-    expect(META_CSP).not.toContain(":*")
     expect(META_CSP).not.toContain("frame-ancestors")
   })
 
