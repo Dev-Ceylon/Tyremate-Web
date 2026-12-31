@@ -82,14 +82,24 @@ async function renderDiagrams(root: HTMLElement) {
         actorBorder: "#93c5fd",
         noteBkgColor: "#fef9c3",
       },
-      flowchart: { htmlLabels: true, curve: "basis", padding: 12, nodeSpacing: 40, rankSpacing: 48 },
+      flowchart: { htmlLabels: false, curve: "basis", padding: 12, nodeSpacing: 40, rankSpacing: 48 },
       sequence: { useMaxWidth: true },
     })
     for (const [i, block] of blocks.entries()) {
       const source = block.dataset.mermaid ?? ""
       try {
         const { svg } = await mermaid.render(`tm-manual-diagram-${Date.now()}-${i}`, source)
-        block.innerHTML = svg
+        const extractedCss: string[] = []
+        const cleanSvg = svg.replace(/<style\b[^>]*>([\s\S]*?)<\/style>/gi, (_m, css: string) => {
+          if (css.trim()) extractedCss.push(css)
+          return ""
+        })
+        if (extractedCss.length > 0 && typeof CSSStyleSheet !== "undefined" && "adoptedStyleSheets" in document) {
+          const sheet = new CSSStyleSheet()
+          sheet.replaceSync(extractedCss.join("\n"))
+          document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
+        }
+        block.innerHTML = cleanSvg
         block.dataset.rendered = "true"
         const title = block.closest("section")?.querySelector("h2, h3")?.textContent?.trim()
         block.setAttribute("aria-label", title ? `Diagram: ${title}` : "Diagram")

@@ -5,6 +5,8 @@ import { injectCspHashesInHtml } from "../../scripts/inject-csp-hashes.mjs"
 describe("securityHeaders", () => {
   it("provides static-export <meta> CSP without frame-ancestors or scheme wildcards", () => {
     expect(META_CSP).toContain("default-src 'self'")
+    expect(META_CSP).toContain("style-src 'self'")
+    expect(META_CSP).not.toContain("style-src 'self' 'unsafe-inline'")
     expect(META_CSP).toContain("'wasm-unsafe-eval'")
     expect(META_CSP).toContain("worker-src 'self' blob:")
     expect(META_CSP).toContain("object-src 'none'")
