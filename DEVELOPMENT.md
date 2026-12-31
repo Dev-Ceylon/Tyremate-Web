@@ -120,6 +120,27 @@ Backend and frontend optimization is a mandatory part of every feature, bugfix, 
 - [ ] Frontend hooks avoid duplicate `window.api` calls, debounce searches (`200–300ms`), ignore stale responses, use narrow Zustand selectors, lazy-load heavy libs, and clean up timers/listeners/subscriptions.
 - [ ] Measured before/after (timing, Profiler, or build output) without relaxing RBAC, correctness, or Electron/Web Worker parity.
 
+### 2.5 Security-First Standards (Required for All Development)
+
+Security hardening is mandatory across both the static Next.js web export and the Electron/Web Worker backend.
+
+#### CSP & HTTP Security Headers
+- **Maintain strict CSP (`web/shared/securityHeaders.mjs` & `scripts/inject-csp-hashes.mjs`):** Keep `script-src` free of `'unsafe-inline'` (relying on `postbuild` SHA-256 hashing via `scripts/inject-csp-hashes.mjs`), keep `style-src 'self'`, and never add bare scheme (`https:`) or port (`:*`) wildcards to `img-src` or `connect-src`.
+- **Allowlist new external origins explicitly:** When adding a new third-party API or CDN, add its exact origin to `web/shared/securityHeaders.mjs` (alongside `*.turso.io`, `api.cloudinary.com`, `res.cloudinary.com`) and update `tests/unit/securityHeaders.test.ts`.
+- **No runtime `<style>` injection via `innerHTML`:** Keep styles in `src/shell/web/web.css` / `src/App.css`. If a third-party library emits scoped SVG/CSS strings at runtime, load them through Constructable Stylesheets (`new CSSStyleSheet()` + `document.adoptedStyleSheets`, as in `src/features/help/pages/HelpPage.tsx`).
+- **Keep response headers & static metadata intact:** Preserve `poweredByHeader: false` in `next.config.mjs`, anti-clickjacking (`X-Frame-Options: DENY`, `frame-ancestors 'none'`), `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy` in `tests/helpers/pagesServer.mjs`, and static `public/robots.txt` + `public/sitemap.xml`.
+
+#### Secrets, Logging & Input Safety
+- **Zero committed secrets:** Never commit API keys, database URLs/tokens, passwords, or private keys to code or `.env` files. Pass production secrets via environment variables / GitHub Secrets and redact sensitive values in error output using `web/shared/redact.ts`.
+- **Safe log formatting:** Pass constant format strings to `console.error` / `console.warn` (e.g., `console.error("Failed to load record:", id, err)` instead of template-literal interpolation in the first argument) to avoid format-string injection warnings.
+- **Enforce RBAC & parameterized SQL:** Keep all permission checks in `backend/apps/electron/ipc/errorMiddleware.js`, validate inputs in services, and parameterize every SQL statement in repositories.
+
+#### Security Verification (Before Releases & Dependency Changes)
+- **Secrets (Gitleaks):** `gitleaks detect --source . --verbose` — 0 real leaks.
+- **Dependencies (SCA):** `npm audit --audit-level=high` — 0 High or Critical advisories.
+- **Static Analysis (SAST):** `semgrep scan --config auto --exclude node_modules --exclude .next --exclude out` (and GitHub CodeQL) — 0 unresolved High/Error findings.
+- **Dynamic Analysis (DAST):** Run OWASP ZAP against the minified production export (`npm run build && npm start` on `http://127.0.0.1:3000`, never `next dev`) — 0 High, 0 Medium, 0 Low alerts.
+
 ### 2.3 As a Tech Lead (Workflow, Verification & Delivery)
 
 1. **Read before editing.** Inspect the real implementation, types, preload, worker, IPC, service, and repository before changing behavior. Match existing naming and feature structure under `src/features/<feature>/...`.
@@ -209,6 +230,7 @@ Before considering a change complete:
 - [ ] Kept SQL compatible with the project’s SQLite drivers and parameterized.
 - [ ] Bounded/paginated any `GET` endpoint that can return large or growing datasets (no unbounded list loads).
 - [ ] Reviewed touched backend, DB, and frontend code for N+1 queries, redundant round trips/re-fetches, missing indexes, unnecessary re-renders, and refactorable duplication.
+- [ ] Preserved strict CSP (`web/shared/securityHeaders.mjs`, `postbuild` SHA-256 hashes), security headers, RBAC checks, secret redaction, and `0` High/Critical `npm audit` advisories.
 - [ ] Did not break static export assumptions.
 - [ ] Ran `npm run typecheck`.
 - [ ] Ran targeted tests (and `npm run build` / E2E when appropriate).
