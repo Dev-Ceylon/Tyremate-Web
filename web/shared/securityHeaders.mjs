@@ -21,6 +21,14 @@ export const BASE_CSP_DIRECTIVES = [
 // `scripts/inject-csp-hashes.mjs` replaces `'unsafe-inline'` in `script-src` with `'sha256-...'` hashes post-build.
 export const META_CSP = BASE_CSP_DIRECTIVES.join("; ")
 
+// Next.js / React development mode requires `'unsafe-eval'` for callstack reconstruction and HMR.
+// Production static exports never include `'unsafe-eval'`.
+export const DEV_META_CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'",
+  ...BASE_CSP_DIRECTIVES.slice(2),
+].join("; ")
+
 // Non-HTML assets (including Web Worker scripts) do not need `'unsafe-inline'` in `script-src`.
 export const HTTP_CSP = [
   "default-src 'self'",
