@@ -167,3 +167,80 @@ exports.upsertLastCostPrice = (productId, supplierId, lastCostPrice) => {
     .run(pId, sId, cost)
   return exports.getById(Number(info.lastInsertRowid))
 }
+
+exports.listAllBySupplierId = (supplierId) => {
+  const rows = db
+    .prepare(`
+      SELECT
+        ps.Id,
+        ps.ProductId,
+        ps.SupplierId,
+        ps.SupplierSku,
+        ps.LastCostPrice,
+        ps.IsPreferred,
+        p.Code AS ProductCode,
+        p.Name AS ProductName,
+        p.ProductTypeId,
+        pt.Code AS ProductTypeCode,
+        pt.Name AS ProductTypeName
+      FROM ProductSupplier ps
+      INNER JOIN ProductM p ON p.Id = ps.ProductId
+      LEFT JOIN ProductTypeM pt ON pt.Id = p.ProductTypeId
+      WHERE ps.SupplierId = ?
+      ORDER BY ps.IsPreferred DESC, p.Name ASC
+      LIMIT 200
+    `)
+    .all(Number(supplierId))
+  return rows.map(mapProductSupplierRow)
+}
+
+exports.replaceForSupplier = (supplierId, items = []) => {
+  const sId = Number(supplierId)
+  const productIds = items.map((item) => Number(item.ProductId))
+
+  if (productIds.length === 0) {
+    db.prepare("DELETE FROM ProductSupplier WHERE SupplierId = ?").run(sId)
+    return []
+  }
+
+  // Delete removed mappings (chunked if ever > 200, though capped)
+  const placeholders = productIds.map(() => "?").join(", ")
+  db.prepare(`DELETE FROM ProductSupplier WHERE SupplierId = ? AND ProductId NOT IN (${placeholders})`).run(
+    sId,
+    ...productIds,
+  )
+
+  const selectExisting = db.prepare("SELECT Id FROM ProductSupplier WHERE ProductId = ? AND SupplierId = ?")
+  const updateStmt = db.prepare(`
+    UPDATE ProductSupplier
+    SET SupplierSku = ?, LastCostPrice = ?, IsPreferred = ?, UpdatedAt = datetime('now')
+    WHERE Id = ?
+  `)
+  const insertStmt = db.prepare(`
+    INSERT INTO ProductSupplier (ProductId, SupplierId, SupplierSku, LastCostPrice, IsPreferred)
+    VALUES (?, ?, ?, ?, ?)
+  `)
+  const clearOtherPreferred = db.prepare(`
+    UPDATE ProductSupplier
+    SET IsPreferred = 0, UpdatedAt = datetime('now')
+    WHERE ProductId = ? AND SupplierId <> ?
+  `)
+
+  for (const item of items) {
+    const pId = Number(item.ProductId)
+    const sku = item.SupplierSku ? String(item.SupplierSku).trim() : null
+    const cost = Number(item.LastCostPrice || 0)
+    const pref = item.IsPreferred ? 1 : 0
+    if (pref === 1) {
+      clearOtherPreferred.run(pId, sId)
+    }
+    const existing = selectExisting.get(pId, sId)
+    if (existing) {
+      updateStmt.run(sku, cost, pref, existing.Id)
+    } else {
+      insertStmt.run(pId, sId, sku, cost, pref)
+    }
+  }
+
+  return exports.listAllBySupplierId(sId)
+}

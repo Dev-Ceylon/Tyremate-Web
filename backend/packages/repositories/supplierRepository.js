@@ -27,15 +27,47 @@ exports.getAllSuppliers = () => {
         s.SupplierTypeID,
         st.TypeCode AS SupplierTypeCode,
         st.TypeName AS SupplierTypeName,
+        s.ProductTypeId,
+        pt.Code AS ProductTypeCode,
+        pt.Name AS ProductTypeName,
         (SELECT sc.PhoneNumber FROM SupplierContact sc WHERE sc.SupplierID = s.SupplierID ORDER BY sc.ID ASC LIMIT 1) AS Contact,
         (SELECT sa.AddressLine1 FROM SupplierAddress sa WHERE sa.SupplierID = s.SupplierID ORDER BY sa.ID ASC LIMIT 1) AS Address,
         ${SUPPLIER_AP_FIELDS}
       FROM SupplierM s
       LEFT JOIN SupplierTypeM st ON st.Id = s.SupplierTypeID
+      LEFT JOIN ProductTypeM pt ON pt.Id = s.ProductTypeId
       LEFT JOIN SupplierCreditProfile scp ON scp.SupplierID = s.SupplierID
       ORDER BY s.SupplierID DESC
     `)
     .all()
+}
+
+exports.getSuppliersByProductTypeId = (productTypeId) => {
+  return db
+    .prepare(`
+      SELECT
+        s.SupplierID,
+        s.SupplierCode,
+        s.Name,
+        s.TinNo,
+        s.VatNo,
+        s.SupplierTypeID,
+        st.TypeCode AS SupplierTypeCode,
+        st.TypeName AS SupplierTypeName,
+        s.ProductTypeId,
+        pt.Code AS ProductTypeCode,
+        pt.Name AS ProductTypeName,
+        (SELECT sc.PhoneNumber FROM SupplierContact sc WHERE sc.SupplierID = s.SupplierID ORDER BY sc.ID ASC LIMIT 1) AS Contact,
+        (SELECT sa.AddressLine1 FROM SupplierAddress sa WHERE sa.SupplierID = s.SupplierID ORDER BY sa.ID ASC LIMIT 1) AS Address,
+        ${SUPPLIER_AP_FIELDS}
+      FROM SupplierM s
+      LEFT JOIN SupplierTypeM st ON st.Id = s.SupplierTypeID
+      LEFT JOIN ProductTypeM pt ON pt.Id = s.ProductTypeId
+      LEFT JOIN SupplierCreditProfile scp ON scp.SupplierID = s.SupplierID
+      WHERE s.ProductTypeId = ?
+      ORDER BY s.Name ASC
+    `)
+    .all(Number(productTypeId))
 }
 
 exports.getBasicById = (supplierId) => {
@@ -56,9 +88,13 @@ exports.getSupplierById = (supplierId) => {
         s.SupplierTypeID,
         st.TypeCode AS SupplierTypeCode,
         st.TypeName AS SupplierTypeName,
+        s.ProductTypeId,
+        pt.Code AS ProductTypeCode,
+        pt.Name AS ProductTypeName,
         ${SUPPLIER_AP_FIELDS}
       FROM SupplierM s
       LEFT JOIN SupplierTypeM st ON st.Id = s.SupplierTypeID
+      LEFT JOIN ProductTypeM pt ON pt.Id = s.ProductTypeId
       LEFT JOIN SupplierCreditProfile scp ON scp.SupplierID = s.SupplierID
       WHERE s.SupplierID = ?
     `)
@@ -77,9 +113,13 @@ exports.getSupplierByCode = (supplierCode) => {
         s.SupplierTypeID,
         st.TypeCode AS SupplierTypeCode,
         st.TypeName AS SupplierTypeName,
+        s.ProductTypeId,
+        pt.Code AS ProductTypeCode,
+        pt.Name AS ProductTypeName,
         ${SUPPLIER_AP_FIELDS}
       FROM SupplierM s
       LEFT JOIN SupplierTypeM st ON st.Id = s.SupplierTypeID
+      LEFT JOIN ProductTypeM pt ON pt.Id = s.ProductTypeId
       LEFT JOIN SupplierCreditProfile scp ON scp.SupplierID = s.SupplierID
       WHERE s.SupplierCode = ?
     `)
@@ -94,16 +134,18 @@ exports.createSupplier = (supplier) => {
         Name,
         TinNo,
         VatNo,
-        SupplierTypeID
+        SupplierTypeID,
+        ProductTypeId
       )
-      VALUES (?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?)
     `)
     .run(
       supplier.SupplierCode,
       supplier.Name,
       supplier.TinNo,
       supplier.VatNo,
-      supplier.SupplierTypeID ?? null
+      supplier.SupplierTypeID ?? null,
+      supplier.ProductTypeId ?? null
     )
 
   return exports.getSupplierById(result.lastInsertRowid)
@@ -118,7 +160,8 @@ exports.updateSupplier = (supplierId, supplier) => {
         Name = ?,
         TinNo = ?,
         VatNo = ?,
-        SupplierTypeID = ?
+        SupplierTypeID = ?,
+        ProductTypeId = ?
       WHERE SupplierID = ?
     `)
     .run(
@@ -127,6 +170,7 @@ exports.updateSupplier = (supplierId, supplier) => {
       supplier.TinNo,
       supplier.VatNo,
       supplier.SupplierTypeID ?? null,
+      supplier.ProductTypeId ?? null,
       supplierId
     )
 

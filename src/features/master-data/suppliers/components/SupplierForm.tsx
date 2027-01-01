@@ -1,12 +1,14 @@
 import { useMemo, useState, type FormEvent } from "react"
 import type { TyreRecord } from "../../tyres/models/tyre"
 import type { BatteryRecord } from "../../batteries/models/battery"
+import type { ProductTypeRecord } from "../../../products/models/productTypes"
 import type { SupplierPayload, SupplierContact, SupplierEmail, SupplierAddress } from "../models/supplier"
 import { formatTyreLabel } from "../../../../shared/tyre/models/tyreDisplay"
 import { formatBatteryLabel } from "../../../../shared/battery/models/batteryDisplay"
 import { SUPPLIER_TYPE_CODES, SUPPLIER_TYPE_OPTIONS } from "../constants/supplierTypeConstants"
 import { SupplierTyrePickerModal } from "./SupplierTyrePickerModal"
 import { SupplierBatteryPickerModal } from "./SupplierBatteryPickerModal"
+import { SupplierProductPickerModal } from "./SupplierProductPickerModal"
 import { AddMobileDialog } from "./AddDataPopupModals/AddMobileDialog"
 import { AddEmailDialog } from "./AddDataPopupModals/AddEmailDialog"
 import { AddAddressDialog } from "./AddDataPopupModals/AddAddressDialog"
@@ -14,6 +16,7 @@ import { SuggestionInput } from "../../../../shared/ui/suggestion/SuggestionInpu
 
 type SupplierFormProps = {
   formData: SupplierPayload
+  productTypes?: ProductTypeRecord[]
   availableTyres: TyreRecord[]
   tyresLoading?: boolean
   tyresError?: string | null
@@ -28,6 +31,7 @@ type SupplierFormProps = {
     field: K,
     value: SupplierPayload[K],
   ) => void
+  onSelectTypeOption?: (optionValue: string) => void
   onSubmit: (event: FormEvent<HTMLFormElement>) => void
   onCancel?: () => void
   submitting?: boolean
@@ -37,6 +41,7 @@ type SupplierFormProps = {
 
 export function SupplierForm({
   formData,
+  productTypes = [],
   availableTyres,
   tyresLoading = false,
   tyresError = null,
@@ -48,6 +53,7 @@ export function SupplierForm({
   onOpenBatteryPicker,
   onBatteryCreated,
   onChange,
+  onSelectTypeOption,
   onSubmit,
   onCancel,
   submitting = false,
@@ -56,11 +62,20 @@ export function SupplierForm({
 }: SupplierFormProps) {
   const [isTyrePickerOpen, setTyrePickerOpen] = useState(false)
   const [isBatteryPickerOpen, setBatteryPickerOpen] = useState(false)
+  const [isProductPickerOpen, setProductPickerOpen] = useState(false)
   const [isAddMobileOpen, setIsAddMobileOpen] = useState(false)
   const [isAddEmailOpen, setIsAddEmailOpen] = useState(false)
   const [isAddAddressOpen, setIsAddAddressOpen] = useState(false)
 
   const supplierType = formData.SupplierTypeCode ?? SUPPLIER_TYPE_CODES.TYRES
+  const selectedProducts = useMemo(() => formData.Products ?? [], [formData.Products])
+  const selectedProductType = useMemo(
+    () => productTypes.find((pt) => pt.Id === formData.ProductTypeId) ?? null,
+    [productTypes, formData.ProductTypeId],
+  )
+  const selectedTypeSelectValue = formData.ProductTypeId
+    ? `pt:${formData.ProductTypeId}`
+    : `st:${supplierType}`
 
   const selectedTyres = useMemo(() => formData.Tyres ?? [], [formData.Tyres])
   const tyreLabelMap = useMemo(
@@ -194,14 +209,37 @@ export function SupplierForm({
           Supplier Type
           <select
             className="text-input"
-            value={formData.SupplierTypeCode ?? SUPPLIER_TYPE_CODES.TYRES}
-            onChange={(event) => onChange("SupplierTypeCode", event.target.value)}
+            value={selectedTypeSelectValue}
+            onChange={(event) => {
+              const val = event.target.value
+              if (onSelectTypeOption) {
+                onSelectTypeOption(val)
+              } else {
+                onChange("SupplierTypeCode", val.replace(/^st:/, ""))
+              }
+            }}
           >
-            {SUPPLIER_TYPE_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
+            {productTypes.length > 0 ? (
+              <optgroup label="Product Types">
+                {productTypes.map((pt) => (
+                  <option key={pt.Id} value={`pt:${pt.Id}`}>
+                    {pt.Name} ({pt.Code})
+                  </option>
+                ))}
+              </optgroup>
+            ) : null}
+            <optgroup label={productTypes.length > 0 ? "Other Categories" : "Supplier Types"}>
+              {(productTypes.length > 0
+                ? SUPPLIER_TYPE_OPTIONS.filter(
+                    (o) => o.value === SUPPLIER_TYPE_CODES.CONSUMABLES || o.value === SUPPLIER_TYPE_CODES.GENERAL,
+                  )
+                : SUPPLIER_TYPE_OPTIONS
+              ).map((option) => (
+                <option key={option.value} value={`st:${option.value}`}>
+                  {option.label}
+                </option>
+              ))}
+            </optgroup>
           </select>
         </label>
 
@@ -468,12 +506,45 @@ export function SupplierForm({
               </div>
             ) : null}
           </div>
+        ) : formData.ProductTypeId ? (
+          <div className="field-label contractor-tyre-field login-form-full-span">
+            <div className="contractor-tyre-field-header">
+              <span>Assign {selectedProductType?.Name || formData.ProductTypeName || "Products"}</span>
+              <button
+                type="button"
+                className="contractor-tyre-add-button"
+                onClick={() => setProductPickerOpen(true)}
+                aria-label="Open supplier product picker"
+                disabled={submitting}
+              >
+                <span aria-hidden>+</span>
+              </button>
+            </div>
+            <p className="hero-text contractor-tyre-summary">
+              {selectedProducts.length === 0
+                ? `No ${(selectedProductType?.Name || formData.ProductTypeName || "product").toLowerCase()} items selected`
+                : `${selectedProducts.length} product${selectedProducts.length === 1 ? "" : "s"} selected`}
+            </p>
+            {selectedProducts.length > 0 ? (
+              <div className="contractor-tyre-tags">
+                {selectedProducts.slice(0, 6).map((p) => (
+                  <span key={p.ProductId} className="contractor-tyre-tag">
+                    {p.ProductName || `Product #${p.ProductId}`}
+                    {p.ProductCode ? ` (${p.ProductCode})` : ""}
+                  </span>
+                ))}
+                {selectedProducts.length > 6 ? (
+                  <span className="contractor-tyre-tag">+{selectedProducts.length - 6} more</span>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
         ) : (
           <div className="field-label contractor-tyre-field login-form-full-span">
             <div className="contractor-tyre-field-header">
               <span>Product Assignment</span>
             </div>
-            <p className="hero-text contractor-tyre-summary" style={{ fontStyle: "italic" }}>
+            <p className="hero-text contractor-tyre-summary">
               {supplierType === SUPPLIER_TYPE_CODES.CONSUMABLES
                 ? "No catalog assignment needed for consumables suppliers. Items are managed directly in inventory."
                 : "No product catalog assignment needed for general suppliers."}
@@ -516,6 +587,17 @@ export function SupplierForm({
           onClose={() => setBatteryPickerOpen(false)}
           onApply={(batteries) => onChange("Batteries", batteries)}
           onBatteryCreated={onBatteryCreated}
+        />
+      ) : null}
+
+      {isProductPickerOpen && formData.ProductTypeId ? (
+        <SupplierProductPickerModal
+          isOpen={isProductPickerOpen}
+          productTypeId={formData.ProductTypeId}
+          productTypeName={selectedProductType?.Name || formData.ProductTypeName || "Product"}
+          selectedProducts={selectedProducts}
+          onSave={(products) => onChange("Products", products)}
+          onClose={() => setProductPickerOpen(false)}
         />
       ) : null}
     </>

@@ -34,6 +34,7 @@ export default function SupplierFormPage() {
 
   const {
     formData,
+    productTypes,
     availableTyres,
     tyresLoading,
     tyresError,
@@ -43,6 +44,7 @@ export default function SupplierFormPage() {
     submitting,
     initializing,
     updateField,
+    selectTypeOption,
     handleSubmit,
     loadTyresOnDemand,
     reloadTyres,
@@ -70,6 +72,7 @@ export default function SupplierFormPage() {
       {initializing ? <p className="hero-text">Loading supplier...</p> : null}
       <SupplierForm
         formData={formData}
+        productTypes={productTypes}
         availableTyres={availableTyres}
         tyresLoading={tyresLoading}
         tyresError={tyresError}
@@ -81,6 +84,7 @@ export default function SupplierFormPage() {
         onOpenBatteryPicker={loadBatteriesOnDemand}
         onBatteryCreated={reloadBatteries}
         onChange={updateField}
+        onSelectTypeOption={selectTypeOption}
         onSubmit={handleSubmit}
         onCancel={() => navigate("..")}
         submitting={submitting || initializing}

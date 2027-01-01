@@ -3,6 +3,7 @@ import type { TyreRecord } from "../../tyres/models/tyre"
 import { tyreService } from "../../tyres/services/tyreService"
 import type { BatteryRecord } from "../../batteries/models/battery"
 import { batteryService } from "../../batteries/services/batteryService"
+import type { ProductTypeRecord } from "../../../products/models/productTypes"
 import { SUPPLIER_TYPE_CODES } from "../constants/supplierTypeConstants"
 import type { SupplierPayload, SupplierRecord, SupplierTypeRecord } from "../models/supplier"
 import { supplierService } from "../services/supplierService"
@@ -15,6 +16,9 @@ const initialFormState: SupplierPayload = {
   SupplierTypeID: null,
   SupplierTypeCode: SUPPLIER_TYPE_CODES.TYRES,
   SupplierTypeName: "Tyres",
+  ProductTypeId: null,
+  ProductTypeCode: null,
+  ProductTypeName: null,
   CreditTermDays: 30,
   CreditLimit: null,
   OpeningBalance: 0,
@@ -25,6 +29,7 @@ const initialFormState: SupplierPayload = {
   Addresses: [],
   Tyres: [],
   Batteries: [],
+  Products: [],
 }
 
 type UseSupplierFormOptions = {
@@ -39,6 +44,7 @@ export function useSupplierForm(options?: UseSupplierFormOptions) {
   const onError = options?.onError
   const [formData, setFormData] = useState<SupplierPayload>(initialFormState)
   const [supplierTypes, setSupplierTypes] = useState<SupplierTypeRecord[]>([])
+  const [productTypes, setProductTypes] = useState<ProductTypeRecord[]>([])
   const [availableTyres, setAvailableTyres] = useState<TyreRecord[]>([])
   const [tyresLoading, setTyresLoading] = useState(false)
   const [tyresError, setTyresError] = useState<string | null>(null)
@@ -164,34 +170,94 @@ export function useSupplierForm(options?: UseSupplierFormOptions) {
 
   useEffect(() => {
     let active = true
-    supplierService
-      .getSupplierTypes()
-      .then((types) => {
-        if (active && Array.isArray(types)) {
-          setSupplierTypes(types)
-          setFormData((prev) => {
-            if (!prev.SupplierTypeID && prev.SupplierTypeCode) {
-              const matched = types.find((t) => t.TypeCode === prev.SupplierTypeCode)
-              if (matched) {
-                return {
-                  ...prev,
-                  SupplierTypeID: matched.Id,
-                  SupplierTypeName: matched.TypeName,
-                }
-              }
+    Promise.all([
+      supplierService.getSupplierTypes().catch(() => [] as SupplierTypeRecord[]),
+      window.api.productTypes.list({ activeOnly: true, limit: 100 }).then((r) => r.items).catch(() => [] as ProductTypeRecord[]),
+    ]).then(([types, ptItems]) => {
+      if (!active) return
+      setSupplierTypes(types)
+      setProductTypes(ptItems)
+      setFormData((prev) => {
+        let next = prev
+        if (!prev.SupplierTypeID && prev.SupplierTypeCode) {
+          const matched = types.find((t) => t.TypeCode === prev.SupplierTypeCode)
+          if (matched) {
+            next = {
+              ...next,
+              SupplierTypeID: matched.Id,
+              SupplierTypeName: matched.TypeName,
             }
-            return prev
-          })
+          }
         }
+        if (!next.ProductTypeId && ptItems.length > 0) {
+          const targetPtCode =
+            next.SupplierTypeCode === SUPPLIER_TYPE_CODES.TYRES
+              ? "TYRE"
+              : next.SupplierTypeCode === SUPPLIER_TYPE_CODES.BATTERIES
+                ? "BATTERY"
+                : null
+          const matchedPt = targetPtCode
+            ? ptItems.find((pt) => pt.Code.toUpperCase() === targetPtCode)
+            : null
+          if (matchedPt) {
+            next = {
+              ...next,
+              ProductTypeId: matchedPt.Id,
+              ProductTypeCode: matchedPt.Code,
+              ProductTypeName: matchedPt.Name,
+            }
+          }
+        }
+        return next
       })
-      .catch(() => {
-        // Fallback gracefully to constants if offline/loading
-      })
+    })
 
     return () => {
       active = false
     }
   }, [])
+
+  const selectTypeOption = useCallback(
+    (optionValue: string) => {
+      if (optionValue.startsWith("pt:")) {
+        const ptId = Number(optionValue.slice(3))
+        const pt = productTypes.find((item) => item.Id === ptId)
+        if (!pt) return
+        const ptCode = String(pt.Code || "").toUpperCase()
+        const stCode =
+          ptCode === "TYRE"
+            ? SUPPLIER_TYPE_CODES.TYRES
+            : ptCode === "BATTERY"
+              ? SUPPLIER_TYPE_CODES.BATTERIES
+              : SUPPLIER_TYPE_CODES.GENERAL
+        const matchedSt = supplierTypes.find((t) => t.TypeCode === stCode)
+        setFormData((prev) => ({
+          ...prev,
+          ProductTypeId: pt.Id,
+          ProductTypeCode: pt.Code,
+          ProductTypeName: pt.Name,
+          SupplierTypeCode: stCode,
+          SupplierTypeID: matchedSt ? matchedSt.Id : prev.SupplierTypeID,
+          SupplierTypeName: matchedSt ? matchedSt.TypeName : prev.SupplierTypeName,
+          Products: prev.ProductTypeId === pt.Id ? prev.Products : [],
+        }))
+        return
+      }
+      const stCode = optionValue.startsWith("st:") ? optionValue.slice(3) : optionValue
+      const matchedSt = supplierTypes.find((t) => t.TypeCode === stCode)
+      setFormData((prev) => ({
+        ...prev,
+        ProductTypeId: null,
+        ProductTypeCode: null,
+        ProductTypeName: null,
+        SupplierTypeCode: stCode,
+        SupplierTypeID: matchedSt ? matchedSt.Id : prev.SupplierTypeID,
+        SupplierTypeName: matchedSt ? matchedSt.TypeName : prev.SupplierTypeName,
+        Products: [],
+      }))
+    },
+    [productTypes, supplierTypes],
+  )
 
   function updateField<K extends keyof SupplierPayload>(
     field: K,
@@ -257,6 +323,7 @@ export function useSupplierForm(options?: UseSupplierFormOptions) {
       VatNo: formData.VatNo?.trim() || null,
       SupplierTypeID: formData.SupplierTypeID ?? null,
       SupplierTypeCode: formData.SupplierTypeCode ?? null,
+      ProductTypeId: formData.ProductTypeId ?? null,
       CreditTermDays:
         formData.CreditTermDays === undefined || formData.CreditTermDays === null
           ? 30
@@ -273,6 +340,12 @@ export function useSupplierForm(options?: UseSupplierFormOptions) {
       Addresses: formData.Addresses,
       Tyres: normalizedTyres,
       Batteries: normalizedBatteries,
+      Products: (formData.Products ?? []).map((p) => ({
+        ProductId: p.ProductId,
+        LastCostPrice: Number(p.LastCostPrice || 0),
+        SupplierSku: p.SupplierSku ?? null,
+        IsPreferred: Boolean(p.IsPreferred),
+      })),
     }
 
     try {
@@ -299,6 +372,7 @@ export function useSupplierForm(options?: UseSupplierFormOptions) {
   return {
     formData,
     supplierTypes,
+    productTypes,
     availableTyres,
     tyresLoading,
     tyresError,
@@ -309,6 +383,7 @@ export function useSupplierForm(options?: UseSupplierFormOptions) {
     initializing,
     error,
     updateField,
+    selectTypeOption,
     handleSubmit,
     loadTyresOnDemand,
     reloadTyres,
@@ -340,6 +415,9 @@ function toFormState(supplier: SupplierRecord): SupplierPayload {
     SupplierTypeID: supplier.SupplierTypeID ?? null,
     SupplierTypeCode: supplier.SupplierTypeCode ?? SUPPLIER_TYPE_CODES.TYRES,
     SupplierTypeName: supplier.SupplierTypeName ?? "Tyres",
+    ProductTypeId: supplier.ProductTypeId ?? null,
+    ProductTypeCode: supplier.ProductTypeCode ?? null,
+    ProductTypeName: supplier.ProductTypeName ?? null,
     CreditTermDays: supplier.CreditTermDays ?? 30,
     CreditLimit: supplier.CreditLimit ?? null,
     OpeningBalance: supplier.OpeningBalance ?? 0,
@@ -368,6 +446,17 @@ function toFormState(supplier: SupplierRecord): SupplierPayload {
       Technology: battery.Technology ?? null,
       Application: battery.Application ?? null,
       WarrantyMonths: battery.WarrantyMonths ?? null,
+    })),
+    Products: (supplier.Products ?? []).map((p) => ({
+      ProductId: p.ProductId,
+      LastCostPrice: Number(p.LastCostPrice || 0),
+      SupplierSku: p.SupplierSku ?? null,
+      IsPreferred: Boolean(p.IsPreferred),
+      ProductCode: p.ProductCode ?? null,
+      ProductName: p.ProductName ?? null,
+      ProductTypeId: p.ProductTypeId ?? null,
+      ProductTypeCode: p.ProductTypeCode ?? null,
+      ProductTypeName: p.ProductTypeName ?? null,
     })),
   }
 }

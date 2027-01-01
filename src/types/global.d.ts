@@ -368,6 +368,7 @@ declare global {
         getSuppliers: () => Promise<SupplierRecord[]>
         getSupplierById: (supplierId: number) => Promise<SupplierRecord>
         getSupplierTypes: () => Promise<SupplierTypeRecord[]>
+        getSuppliersByProductType: (productTypeId: number) => Promise<SupplierRecord[]>
         createSupplier: (data: SupplierPayload) => Promise<SupplierRecord>
         updateSupplier: (supplierId: number, data: SupplierPayload) => Promise<SupplierRecord>
         deleteSupplier: (supplierId: number) => Promise<{ success: true }>

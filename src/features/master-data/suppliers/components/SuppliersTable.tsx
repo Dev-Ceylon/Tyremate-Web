@@ -46,7 +46,7 @@ export function SuppliersTable({
                 <td>{supplier.Name}</td>
                 <td>
                   <span className={getSupplierTypeBadgeClass(supplier.SupplierTypeCode)}>
-                    {supplier.SupplierTypeName || getSupplierTypeName(supplier.SupplierTypeCode)}
+                    {supplier.ProductTypeName || supplier.SupplierTypeName || getSupplierTypeName(supplier.SupplierTypeCode)}
                   </span>
                 </td>
                 <td>{supplier.Contact || "-"}</td>

@@ -22,6 +22,18 @@ export type SupplierBatteryAssociation = {
   WarrantyMonths?: number | null
 }
 
+export type SupplierProductAssociation = {
+  ProductId: number
+  LastCostPrice: number
+  SupplierSku?: string | null
+  IsPreferred?: boolean
+  ProductCode?: string | null
+  ProductName?: string | null
+  ProductTypeId?: number | null
+  ProductTypeCode?: string | null
+  ProductTypeName?: string | null
+}
+
 export type SupplierContact = {
   PhoneNumber: string
   IsPrimary: boolean | number
@@ -59,6 +71,9 @@ export type SupplierPayload = {
   SupplierTypeID?: number | null
   SupplierTypeCode?: string | null
   SupplierTypeName?: string | null
+  ProductTypeId?: number | null
+  ProductTypeCode?: string | null
+  ProductTypeName?: string | null
   CreditTermDays?: number | null
   CreditLimit?: number | null
   OpeningBalance?: number | null
@@ -69,6 +84,7 @@ export type SupplierPayload = {
   Addresses?: SupplierAddress[]
   Tyres?: SupplierTyreAssociation[]
   Batteries?: SupplierBatteryAssociation[]
+  Products?: SupplierProductAssociation[]
 }
 
 export type SupplierRecord = SupplierPayload & {
