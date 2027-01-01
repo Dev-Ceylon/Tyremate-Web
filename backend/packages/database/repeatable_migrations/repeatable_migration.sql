@@ -29,3 +29,18 @@ SET DesignationId = (
 WHERE DesignationId IS NULL
   AND Designation IS NOT NULL
   AND TRIM(Designation) <> '';
+
+-- Backfill SupplierM.ProductTypeId for legacy tyre/battery suppliers
+UPDATE SupplierM
+SET ProductTypeId = (
+  SELECT pt.Id FROM ProductTypeM pt WHERE pt.Code = 'TYRE' LIMIT 1
+)
+WHERE ProductTypeId IS NULL
+  AND SupplierTypeID IN (SELECT st.Id FROM SupplierTypeM st WHERE st.TypeCode = 'tyr');
+
+UPDATE SupplierM
+SET ProductTypeId = (
+  SELECT pt.Id FROM ProductTypeM pt WHERE pt.Code = 'BATTERY' LIMIT 1
+)
+WHERE ProductTypeId IS NULL
+  AND SupplierTypeID IN (SELECT st.Id FROM SupplierTypeM st WHERE st.TypeCode = 'bat');

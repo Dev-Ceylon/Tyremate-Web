@@ -140,6 +140,7 @@ const api = {
     getSuppliers: () => ipcRenderer.invoke("suppliers:getAll"),
     getSupplierById: (supplierId) => ipcRenderer.invoke("suppliers:getById", supplierId),
     getSupplierTypes: () => ipcRenderer.invoke("suppliers:getTypes"),
+    getSuppliersByProductType: (productTypeId) => ipcRenderer.invoke("suppliers:getByProductType", productTypeId),
     createSupplier: (data) => ipcRenderer.invoke("suppliers:create", data),
     updateSupplier: (supplierId, data) => ipcRenderer.invoke("suppliers:update", supplierId, data),
     deleteSupplier: (supplierId) => ipcRenderer.invoke("suppliers:delete", supplierId)

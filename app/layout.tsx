@@ -7,7 +7,7 @@ import "../src/shell/web/web.css"
 import "../src/shell/web/help.css"
 import ClientRoot from "../src/shell/ClientRoot"
 import { brandAsset } from "../src/shell/web/assets"
-import { META_CSP } from "../web/shared/securityHeaders.mjs"
+import { DEV_META_CSP, META_CSP } from "../web/shared/securityHeaders.mjs"
 
 export const metadata: Metadata = {
   title: "TyreMate ERP",
@@ -24,7 +24,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <meta httpEquiv="Content-Security-Policy" content={META_CSP} />
+        <meta
+          httpEquiv="Content-Security-Policy"
+          content={process.env.NODE_ENV === "production" ? META_CSP : DEV_META_CSP}
+        />
       </head>
       <body suppressHydrationWarning>
         <ClientRoot>{children}</ClientRoot>

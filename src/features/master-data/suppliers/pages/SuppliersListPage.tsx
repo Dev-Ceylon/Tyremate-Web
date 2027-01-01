@@ -1,77 +1,53 @@
-import { useEffect, useMemo, useState } from "react"
-import { useNavigate } from "@/lib/router"
-import { useSuppliers } from "../hooks/useSuppliers"
+import { useCallback } from "react"
+import { useSuppliersListPage } from "../hooks/useSuppliersListPage"
 import { SuppliersTable } from "../components/SuppliersTable"
-import { useToast } from "../../../../shared/ui/toast/ToastProvider"
-import { useConfirm } from "../../../../shared/ui/confirm/ConfirmProvider"
 import { LoadingState } from "../../../../shared/ui/progress"
 import { PaginationBar } from "../../../../shared/ui/pagination/PaginationBar"
-import { useDebouncedValue } from "../../../../shared/hooks/useDebouncedValue"
 import type { SupplierRecord } from "../models/supplier"
 
 export default function SuppliersListPage() {
-  const navigate = useNavigate()
-  const { showToast } = useToast()
-  const confirm = useConfirm()
-  const { suppliers, loading, error, deletingSupplierId, refresh, removeSupplier } = useSuppliers({
-    onDeleteSuccess: (supplier) => {
-      showToast({
-        variant: "success",
-        title: "Supplier deleted",
-        message: `"${supplier.Name}" was removed successfully.`,
-      })
+  const {
+    loading,
+    error,
+    deletingSupplierId,
+    productTypes,
+    searchInput,
+    setSearchInput,
+    typeFilter,
+    setTypeFilter,
+    filteredCount,
+    pagedSuppliers,
+    page,
+    setPage,
+    limit,
+    setLimit,
+    totalPages,
+    refresh,
+    handleOpenStatement,
+    handleEditSupplier,
+    handleDeleteSupplier,
+  } = useSuppliersListPage()
+
+  const onTypeFilterChange = useCallback(
+    (e: React.ChangeEvent<HTMLSelectElement>) => {
+      setTypeFilter(e.target.value)
     },
-    onDeleteError: (message) => {
-      showToast({
-        variant: "error",
-        title: "Delete failed",
-        message,
-      })
-    },
-  })
-
-  const [searchInput, setSearchInput] = useState("")
-  const debouncedSearch = useDebouncedValue(searchInput.trim().toLowerCase(), 250)
-  const [page, setPage] = useState(1)
-  const [limit, setLimit] = useState(25)
-
-  useEffect(() => {
-    setPage(1)
-  }, [debouncedSearch])
-
-  const filteredSuppliers = useMemo(() => {
-    if (!debouncedSearch) return suppliers
-    return suppliers.filter((s) => {
-      const hay = [s.SupplierCode, s.Name, s.Contact ?? "", s.Address ?? "", s.TinNo ?? "", s.VatNo ?? ""]
-        .join(" ")
-        .toLowerCase()
-      return hay.includes(debouncedSearch)
-    })
-  }, [suppliers, debouncedSearch])
-
-  const totalPages = Math.max(1, Math.ceil(filteredSuppliers.length / limit))
-  const safePage = Math.min(page, totalPages)
-  const pagedSuppliers = useMemo(
-    () => filteredSuppliers.slice((safePage - 1) * limit, safePage * limit),
-    [filteredSuppliers, safePage, limit],
+    [setTypeFilter],
   )
 
-  async function handleDeleteSupplier(supplier: SupplierRecord) {
-    const confirmed = await confirm({
-      title: "Delete Supplier",
-      message: `Delete supplier "${supplier.Name}"?`,
-      confirmLabel: "Delete",
-      danger: true,
-    })
+  const onSearchInputChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      setSearchInput(e.target.value)
+    },
+    [setSearchInput],
+  )
 
-    if (!confirmed) {
-      return
-    }
-
-    try {
-      await removeSupplier(supplier)
-    } catch {}
-  }
+  const onDeleteClick = useCallback(
+    (supplier: SupplierRecord) => {
+      void handleDeleteSupplier(supplier)
+    },
+    [handleDeleteSupplier],
+  )
 
   return (
     <section className="table-panel panel panel-strong">
@@ -81,15 +57,30 @@ export default function SuppliersListPage() {
           <h2>Current supplier records</h2>
         </div>
         <div className="header-actions">
+          <select
+            className="text-input"
+            aria-label="Filter suppliers by product type"
+            value={typeFilter}
+            onChange={onTypeFilterChange}
+          >
+            <option value="ALL">All Types</option>
+            {productTypes.map((pt) => (
+              <option key={pt.Id} value={`pt:${pt.Id}`}>
+                {pt.Name}
+              </option>
+            ))}
+            <option value="st:cns">Consumables</option>
+            <option value="st:gen">General</option>
+          </select>
           <input
             type="text"
             className="text-input search-input"
             placeholder="Search suppliers..."
             value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
+            onChange={onSearchInputChange}
             aria-label="Search suppliers"
           />
-          <span className="table-count">{filteredSuppliers.length} items</span>
+          <span className="table-count">{filteredCount} items</span>
           <button className="secondary-action" onClick={refresh} type="button">
             Refresh
           </button>
@@ -104,19 +95,15 @@ export default function SuppliersListPage() {
             <SuppliersTable
               suppliers={pagedSuppliers}
               deletingSupplierId={deletingSupplierId}
-              onStatement={(supplier) =>
-                navigate(`/master-data/suppliers/${supplier.SupplierID}/statement`)
-              }
-              onEdit={(supplier) => navigate(`${supplier.SupplierID}/edit`)}
-              onDelete={(supplier) =>
-                void handleDeleteSupplier(supplier)
-              }
+              onStatement={handleOpenStatement}
+              onEdit={handleEditSupplier}
+              onDelete={onDeleteClick}
             />
           </div>
           <PaginationBar
             itemCount={pagedSuppliers.length}
-            totalCount={filteredSuppliers.length}
-            page={safePage}
+            totalCount={filteredCount}
+            page={page}
             limit={limit}
             totalPages={totalPages}
             itemLabel="suppliers"

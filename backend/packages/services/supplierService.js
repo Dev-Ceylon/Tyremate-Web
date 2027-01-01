@@ -5,9 +5,13 @@ const tyreRepo = require("../repositories/tyreRepository")
 const tyreSupplierRepo = require("../repositories/tyreSupplierRepository")
 const batteryRepo = require("../repositories/batteryRepository")
 const batterySupplierRepo = require("../repositories/batterySupplierRepository")
+const productTypeRepo = require("../repositories/productTypeRepository")
+const productRepo = require("../repositories/productRepository")
+const productSupplierRepo = require("../repositories/productSupplierRepository")
 const masterDataAuditLogService = require("./masterDataAuditLogService")
 const { AUDIT_ACTIONS } = require("../constants/auditActionConstants")
-const { getSupplierTypeIdByCode } = require("../constants/supplierTypeConstants")
+const { PRODUCT_TYPE_CODES } = require("../constants/productTypeConstants")
+const { SUPPLIER_TYPE_CODES, getSupplierTypeIdByCode } = require("../constants/supplierTypeConstants")
 const {
   normalizeText,
   normalizeRequiredText,
@@ -106,24 +110,74 @@ const normalizeCreditProfile = (payload = {}) => {
   }
 }
 
-const toSupplierPayload = (payload = {}) => {
+const resolveSupplierAndProductType = (payload = {}, existingSupplier = null) => {
   let supplierTypeId = null
-  if (payload.SupplierTypeCode) {
-    supplierTypeId = getSupplierTypeIdByCode(payload.SupplierTypeCode)
+  let productTypeId = null
+
+  const hasExplicitProductTypeId =
+    payload.ProductTypeId !== undefined &&
+    payload.ProductTypeId !== null &&
+    payload.ProductTypeId !== ""
+
+  const legacyTypeChanged =
+    existingSupplier &&
+    ((payload.SupplierTypeCode && payload.SupplierTypeCode !== existingSupplier.SupplierTypeCode) ||
+      (payload.SupplierTypeID !== undefined &&
+        payload.SupplierTypeID !== null &&
+        payload.SupplierTypeID !== "" &&
+        Number(payload.SupplierTypeID) !== existingSupplier.SupplierTypeID)) &&
+    (!hasExplicitProductTypeId || Number(payload.ProductTypeId) === existingSupplier.ProductTypeId)
+
+  if (hasExplicitProductTypeId && !legacyTypeChanged) {
+    const parsedPtId = Number(payload.ProductTypeId)
+    if (!Number.isInteger(parsedPtId) || parsedPtId <= 0) {
+      throw new Error("Valid ProductTypeId is required")
+    }
+    const productType = productTypeRepo.getById(parsedPtId)
+    if (!productType) {
+      throw new Error(`Product type not found with ID: ${parsedPtId}`)
+    }
+    productTypeId = productType.Id
+    const ptCode = String(productType.Code || "").toUpperCase()
+    if (ptCode === PRODUCT_TYPE_CODES.TYRE) {
+      supplierTypeId = getSupplierTypeIdByCode(SUPPLIER_TYPE_CODES.TYRES)
+    } else if (ptCode === PRODUCT_TYPE_CODES.BATTERY) {
+      supplierTypeId = getSupplierTypeIdByCode(SUPPLIER_TYPE_CODES.BATTERIES)
+    } else {
+      supplierTypeId = getSupplierTypeIdByCode(SUPPLIER_TYPE_CODES.GENERAL)
+    }
+  } else {
+    if (payload.SupplierTypeCode) {
+      supplierTypeId = getSupplierTypeIdByCode(payload.SupplierTypeCode)
+    }
+
+    if (
+      !supplierTypeId &&
+      payload.SupplierTypeID !== undefined &&
+      payload.SupplierTypeID !== null &&
+      payload.SupplierTypeID !== ""
+    ) {
+      const parsed = Number(payload.SupplierTypeID)
+      if (!Number.isInteger(parsed) || parsed <= 0) {
+        throw new Error("Valid SupplierTypeID is required")
+      }
+      supplierTypeId = parsed
+    }
+
+    const tyrId = getSupplierTypeIdByCode(SUPPLIER_TYPE_CODES.TYRES)
+    const batId = getSupplierTypeIdByCode(SUPPLIER_TYPE_CODES.BATTERIES)
+    if (supplierTypeId && supplierTypeId === tyrId) {
+      productTypeId = productTypeRepo.getByCode(PRODUCT_TYPE_CODES.TYRE)?.Id ?? null
+    } else if (supplierTypeId && supplierTypeId === batId) {
+      productTypeId = productTypeRepo.getByCode(PRODUCT_TYPE_CODES.BATTERY)?.Id ?? null
+    }
   }
 
-  if (
-    !supplierTypeId &&
-    payload.SupplierTypeID !== undefined &&
-    payload.SupplierTypeID !== null &&
-    payload.SupplierTypeID !== ""
-  ) {
-    const parsed = Number(payload.SupplierTypeID)
-    if (!Number.isInteger(parsed) || parsed <= 0) {
-      throw new Error("Valid SupplierTypeID is required")
-    }
-    supplierTypeId = parsed
-  }
+  return { supplierTypeId, productTypeId }
+}
+
+const toSupplierPayload = (payload = {}, existingSupplier = null) => {
+  const { supplierTypeId, productTypeId } = resolveSupplierAndProductType(payload, existingSupplier)
 
   return {
     SupplierCode: normalizeText(payload.SupplierCode),
@@ -131,6 +185,7 @@ const toSupplierPayload = (payload = {}) => {
     TinNo: normalizeText(payload.TinNo),
     VatNo: normalizeText(payload.VatNo),
     SupplierTypeID: supplierTypeId,
+    ProductTypeId: productTypeId,
     CreditProfile: normalizeCreditProfile(payload),
     Contacts: normalizeContacts(payload.Contacts),
     Emails: normalizeEmails(payload.Emails),
@@ -202,10 +257,59 @@ const normalizeSupplierId = (supplierId) => {
   return parsedId
 }
 
-const toSupplierWithAssociationsPayload = (payload = {}) => {
-  const supplier = toSupplierPayload(payload)
+const normalizeProductAssociations = (value, productTypeId) => {
+  if (!Array.isArray(value)) {
+    return []
+  }
+
+  const normalized = value.map((item, index) => {
+    const row = index + 1
+    const productId = Number(item?.ProductId ?? item?.productId)
+    const costRaw = item?.LastCostPrice ?? item?.lastCostPrice ?? item?.Price ?? 0
+    const lastCostPrice = costRaw === "" || costRaw === null || costRaw === undefined ? 0 : Number(costRaw)
+
+    if (!Number.isInteger(productId) || productId <= 0) {
+      throw new Error(`Valid ProductId is required on product line ${row}`)
+    }
+    if (!Number.isFinite(lastCostPrice) || lastCostPrice < 0) {
+      throw new Error(`Valid non-negative LastCostPrice is required on product line ${row}`)
+    }
+
+    return {
+      ProductId: productId,
+      LastCostPrice: Math.round(lastCostPrice * 100) / 100,
+      SupplierSku: normalizeText(item?.SupplierSku ?? item?.supplierSku),
+      IsPreferred: Boolean(item?.IsPreferred ?? item?.isPreferred),
+    }
+  })
+
+  if (normalized.length > 0) {
+    const uniqueIds = [...new Set(normalized.map((item) => item.ProductId))]
+    const foundProducts = []
+    for (let i = 0; i < uniqueIds.length; i += 200) {
+      foundProducts.push(...productRepo.getByIds(uniqueIds.slice(i, i + 200)))
+    }
+    const productMap = new Map(foundProducts.map((p) => [Number(p.Id), p]))
+    for (const item of normalized) {
+      const product = productMap.get(item.ProductId)
+      if (!product) {
+        throw new Error(`Product not found with ID: ${item.ProductId}`)
+      }
+      if (productTypeId && Number(product.ProductTypeId) !== Number(productTypeId)) {
+        throw new Error(`Product "${product.Name}" does not match supplier product type`)
+      }
+    }
+  }
+
+  return normalized
+}
+
+const toSupplierWithAssociationsPayload = (payload = {}, existingSupplier = null) => {
+  const supplier = toSupplierPayload(payload, existingSupplier)
   const tyres = normalizeTyreAssociations(payload.Tyres)
   const batteries = normalizeBatteryAssociations(payload.Batteries)
+  const hasProducts = payload.Products !== undefined
+  const products = hasProducts ? normalizeProductAssociations(payload.Products, supplier.ProductTypeId) : undefined
 
   tyres.forEach((t) => {
     const tyre = tyreRepo.getTyreById(t.TyreID)
@@ -221,7 +325,7 @@ const toSupplierWithAssociationsPayload = (payload = {}) => {
     }
   })
 
-  return { ...supplier, Tyres: tyres, Batteries: batteries }
+  return { ...supplier, Tyres: tyres, Batteries: batteries, Products: products }
 }
 
 const toSupplierWithTyresPayload = toSupplierWithAssociationsPayload
@@ -262,6 +366,7 @@ exports.createSupplier = (payload, ctx) => {
       TinNo: data.TinNo,
       VatNo: data.VatNo,
       SupplierTypeID: data.SupplierTypeID,
+      ProductTypeId: data.ProductTypeId,
     })
 
     data.Contacts.forEach(c => supplierRepo.createSupplierContact({ ...c, SupplierID: supplier.SupplierID }))
@@ -274,6 +379,9 @@ exports.createSupplier = (payload, ctx) => {
 
     tyreSupplierRepo.syncSupplierTyres(supplier.SupplierID, data.Tyres)
     batterySupplierRepo.syncSupplierBatteries(supplier.SupplierID, data.Batteries)
+    if (data.Products !== undefined) {
+      productSupplierRepo.replaceForSupplier(supplier.SupplierID, data.Products)
+    }
 
     return supplierRepo.getSupplierById(supplier.SupplierID)
   })
@@ -297,8 +405,8 @@ exports.createSupplier = (payload, ctx) => {
 
 exports.updateSupplier = (supplierId, payload, ctx) => {
   const normalizedId = normalizeSupplierId(supplierId)
-  const data = toSupplierWithTyresPayload(payload)
   const before = getSupplierSnapshot(normalizedId)
+  const data = toSupplierWithTyresPayload(payload, before)
   const existingSupplier = supplierRepo.getSupplierByCode(data.SupplierCode)
 
   if (
@@ -351,6 +459,9 @@ exports.updateSupplier = (supplierId, payload, ctx) => {
 
     tyreSupplierRepo.syncSupplierTyres(normalizedId, data.Tyres)
     batterySupplierRepo.syncSupplierBatteries(normalizedId, data.Batteries)
+    if (data.Products !== undefined) {
+      productSupplierRepo.replaceForSupplier(normalizedId, data.Products)
+    }
 
     return supplierRepo.getSupplierById(normalizedId)
   })
@@ -397,6 +508,14 @@ exports.getSupplierTypes = () => {
   return supplierRepo.getAllSupplierTypes()
 }
 
+exports.getSuppliersByProductType = (productTypeId) => {
+  const parsed = Number(productTypeId)
+  if (!Number.isInteger(parsed) || parsed <= 0) {
+    throw new Error("Valid ProductTypeId is required")
+  }
+  return supplierRepo.getSuppliersByProductTypeId(parsed)
+}
+
 const withSupplierDetails = (supplier, extras = {}) => ({
   ...supplier,
   Contacts: extras.Contacts ?? supplierRepo.getSupplierContactsBySupplierId(supplier.SupplierID),
@@ -404,4 +523,5 @@ const withSupplierDetails = (supplier, extras = {}) => ({
   Addresses: extras.Addresses ?? supplierRepo.getSupplierAddressesBySupplierId(supplier.SupplierID),
   Tyres: tyreSupplierRepo.getTyresBySupplierId(supplier.SupplierID),
   Batteries: batterySupplierRepo.getBatteriesBySupplierId(supplier.SupplierID),
+  Products: extras.Products ?? productSupplierRepo.listAllBySupplierId(supplier.SupplierID),
 })

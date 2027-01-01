@@ -149,6 +149,7 @@ Security hardening is mandatory across both the static Next.js web export and th
 3. **Minimum verification for code changes:** run `npm run typecheck`; run relevant Vitest suites (`npm test` or targeted `npx vitest run ...`); run `npm run build` for export safety; run E2E when affected (`npm run test:e2e` / targeted Playwright).
 4. **Handle generated artifacts carefully.** `scripts/prepare.mjs` generates migration/template/manual artifacts; run it when needed (most scripts do) and avoid manual edits to generated files.
 5. **Document operational constraints.** If a check cannot run (missing DB config, memory pressure, port conflict, environment limitation), report the exact blocker and what was verified instead.
+6. **Keep tests deterministic across calendar rollovers.** Never pair hardcoded fixture dates (e.g. `"2026-12-21"`) with relative date presets (`"this_month"`, `"today"`, `"this_year"`). Use explicit `preset: "custom"` (`fromDate`/`toDate`) bounds matching the fixture dates, or pin time with `vi.setSystemTime(...)`.
 
 ## 3. Repository Map (Actual)
 
@@ -234,5 +235,5 @@ Before considering a change complete:
 - [ ] Preserved strict CSP (`web/shared/securityHeaders.mjs`, `postbuild` SHA-256 hashes), security headers, RBAC checks, secret redaction, and `0` High/Critical `npm audit` advisories.
 - [ ] Did not break static export assumptions.
 - [ ] Ran `npm run typecheck`.
-- [ ] Ran targeted tests (and `npm run build` / E2E when appropriate).
+- [ ] Ran targeted tests (and `npm run build` / E2E when appropriate), with deterministic date ranges (no hardcoded dates paired with relative presets like `"this_month"`).
 - [ ] Reported any environment blockers with evidence.

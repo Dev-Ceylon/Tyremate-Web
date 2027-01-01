@@ -215,7 +215,9 @@ describe.each([
 
     // 4. Unified Reports with productTypeId filter
     const salesOverview = await backend.invoke("reports:getOverview", {
-      preset: "this_month",
+      preset: "custom",
+      fromDate: "2026-12-01",
+      toDate: "2026-12-31",
       productTypeId: nonDagType.Id,
     })
     expect(salesOverview.summary.channels.unified.netAmount).toBe(5000)
@@ -223,7 +225,9 @@ describe.each([
     expect(salesOverview.topProducts.products[0].productCode).toBe("WPR-01")
 
     const poOverview = await backend.invoke("reports:getPoOverview", {
-      preset: "this_month",
+      preset: "custom",
+      fromDate: "2026-12-01",
+      toDate: "2026-12-31",
       productTypeId: nonDagType.Id,
     })
     expect(poOverview.summary.netSpend).toBe(6000)

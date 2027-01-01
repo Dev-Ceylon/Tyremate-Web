@@ -100,6 +100,7 @@ describe("SupplierTypeM and Supplier Types", () => {
     expect(found).toBeDefined()
     expect(found.SupplierTypeCode).toBe("tyr")
     expect(found.SupplierTypeName).toBe("Tyres")
+    expect(found.ProductTypeCode).toBe("TYRE")
 
     // 6. Verify frontend constants helpers work correctly
     expect(getSupplierTypeName(SUPPLIER_TYPE_CODES.BATTERIES)).toBe("Batteries")
@@ -112,5 +113,45 @@ describe("SupplierTypeM and Supplier Types", () => {
     expect(formatted).toContain(sampleBattery.Brand)
     expect(formatted).toContain(sampleBattery.Model)
     expect(formatted).toContain(`[#${sampleBattery.Id}]`)
+
+    // 8. Verify custom Unified ProductTypeM + ProductSupplier assignment on supplier
+    const customPt = await backend.invoke("productTypes:create", {
+      Code: "LUBRICANT",
+      Name: "Lubricant",
+      Description: "Engine oils and lubricants",
+      DefaultUnit: "Ltr",
+    })
+    const customProduct = await backend.invoke("products:create", {
+      ProductTypeId: customPt.Id,
+      Code: "OIL-10W40",
+      Name: "Castrol 10W-40 4L",
+      Brand: "Castrol",
+      CostPrice: 6500,
+      SellingPrice: 8200,
+    })
+    const customSupplier = await backend.invoke("suppliers:create", {
+      Name: "Lanka Lube Distributors",
+      ProductTypeId: customPt.Id,
+      Products: [{ ProductId: customProduct.Id, LastCostPrice: 6400, IsPreferred: true }],
+    })
+    expect(customSupplier.ProductTypeId).toBe(customPt.Id)
+    expect(customSupplier.ProductTypeCode).toBe("LUBRICANT")
+    expect(customSupplier.ProductTypeName).toBe("Lubricant")
+    expect(customSupplier.Products).toHaveLength(1)
+    expect(customSupplier.Products[0].ProductId).toBe(customProduct.Id)
+    expect(customSupplier.Products[0].LastCostPrice).toBe(6400)
+    expect(customSupplier.Products[0].IsPreferred).toBe(true)
+
+    const byPt = await backend.invoke("suppliers:getByProductType", customPt.Id)
+    expect(byPt.map((s: any) => s.SupplierID)).toContain(customSupplier.SupplierID)
+
+    const planText = (
+      backend.db.prepare("EXPLAIN QUERY PLAN SELECT SupplierID FROM SupplierM WHERE ProductTypeId = ?").all(customPt.Id) as Array<{
+        detail?: string
+      }>
+    )
+      .map((r) => r.detail || "")
+      .join(" | ")
+    expect(planText).toMatch(/idx_supplier_product_type/)
   })
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { HTML_SECURITY_HEADERS, HTTP_CSP, HTTP_HTML_CSP, META_CSP, SECURITY_HEADERS } from "../../web/shared/securityHeaders.mjs"
+import { DEV_META_CSP, HTML_SECURITY_HEADERS, HTTP_CSP, HTTP_HTML_CSP, META_CSP, SECURITY_HEADERS } from "../../web/shared/securityHeaders.mjs"
 import { injectCspHashesInHtml } from "../../scripts/inject-csp-hashes.mjs"
 
 describe("securityHeaders", () => {
@@ -15,6 +15,8 @@ describe("securityHeaders", () => {
     expect(META_CSP).toContain("http://127.0.0.1:*")
     expect(META_CSP).not.toContain("https: ")
     expect(META_CSP).not.toContain("frame-ancestors")
+    expect(META_CSP).not.toContain("'unsafe-eval'")
+    expect(DEV_META_CSP).toContain("'unsafe-eval'")
   })
 
   it("provides full HTTP security headers without script-src unsafe-inline", () => {
