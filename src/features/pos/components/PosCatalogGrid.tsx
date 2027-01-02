@@ -15,6 +15,8 @@ interface PosCatalogGridProps {
   totalPages: number
   productTypes: ProductTypeRecord[]
   selectedTypeId: number | null
+  selectedLocationId: number | null
+  cartQtyByProductId: Record<number, number>
   favoritesOnly: boolean
   searchInput: string
   onSearchChange: (value: string) => void
@@ -38,6 +40,8 @@ export function PosCatalogGrid({
   totalPages,
   productTypes,
   selectedTypeId,
+  selectedLocationId,
+  cartQtyByProductId,
   favoritesOnly,
   searchInput,
   onSearchChange,
@@ -136,33 +140,59 @@ export function PosCatalogGrid({
       {!loading && products.length > 0 ? (
         <>
           <div className="pos-product-grid">
-            {products.map((product) => (
-              <div key={product.Id} className="pos-product-tile">
-                <button
-                  type="button"
-                  className={product.IsFavorite ? "pos-fav-btn is-favorite" : "pos-fav-btn"}
-                  onClick={() => onToggleFavorite(product)}
-                  aria-label={product.IsFavorite ? `Remove ${product.Name} from favorites` : `Mark ${product.Name} as favorite`}
-                  title="Toggle favorite"
-                >
-                  <Star size={14} fill={product.IsFavorite ? "currentColor" : "none"} />
-                </button>
-                <button
-                  type="button"
-                  className="pos-tile-main"
-                  onClick={() => onAddProduct(product)}
-                >
-                  <span className="pos-tile-code">{product.Barcode || product.Code}</span>
-                  <strong className="pos-tile-name">{product.Name}</strong>
-                  <span className="pos-tile-meta">
-                    {product.ProductTypeName} · Stock: {Number(product.AvailableQuantity || 0)}
-                  </span>
-                  <span className="pos-tile-price">
-                    LKR {Number(product.UnitPrice || 0).toFixed(2)}
-                  </span>
-                </button>
-              </div>
-            ))}
+            {products.map((product) => {
+              const inCart = cartQtyByProductId[product.Id] || 0
+              const available = Math.max(0, Number(product.AvailableQuantity || 0) - inCart)
+              const totalAvailable = Math.max(0, Number(product.TotalAvailableQuantity ?? product.AvailableQuantity ?? 0) - inCart)
+              const lowThreshold = Math.max(Number(product.ReorderLevel || 0), 3)
+              const stockClass = !product.TrackStock
+                ? "pos-stock-badge is-ok"
+                : available <= 0
+                  ? "pos-stock-badge is-out"
+                  : available <= lowThreshold
+                    ? "pos-stock-badge is-low"
+                    : "pos-stock-badge is-ok"
+
+              return (
+                <div key={product.Id} className="pos-product-tile">
+                  <button
+                    type="button"
+                    className={product.IsFavorite ? "pos-fav-btn is-favorite" : "pos-fav-btn"}
+                    onClick={() => onToggleFavorite(product)}
+                    aria-label={product.IsFavorite ? `Remove ${product.Name} from favorites` : `Mark ${product.Name} as favorite`}
+                    title="Toggle favorite"
+                  >
+                    <Star size={14} fill={product.IsFavorite ? "currentColor" : "none"} />
+                  </button>
+                  <button
+                    type="button"
+                    className="pos-tile-main"
+                    onClick={() => onAddProduct(product)}
+                  >
+                    <span className="pos-tile-code">{product.Barcode || product.Code}</span>
+                    <strong className="pos-tile-name">{product.Name}</strong>
+                    <span className="pos-tile-meta">{product.ProductTypeName}</span>
+                    <div className="pos-tile-stock-row">
+                      <span className={stockClass}>
+                        {product.TrackStock
+                          ? available > 0
+                            ? `${available} in stock`
+                            : "Out of stock"
+                          : "Service"}
+                      </span>
+                      {selectedLocationId !== null && product.TrackStock && totalAvailable > available ? (
+                        <span className="pos-stock-other-loc" title="Total across all locations">
+                          All: {totalAvailable}
+                        </span>
+                      ) : null}
+                    </div>
+                    <span className="pos-tile-price">
+                      LKR {Number(product.UnitPrice || 0).toFixed(2)}
+                    </span>
+                  </button>
+                </div>
+              )
+            })}
           </div>
 
           <PaginationBar

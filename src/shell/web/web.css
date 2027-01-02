@@ -2960,6 +2960,43 @@ td > .flex-column { display: flex; flex-direction: column; gap: 2px; }
   color: var(--text-muted, #64748b);
 }
 
+.pos-tile-stock-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.pos-stock-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.pos-stock-badge.is-ok {
+  background: rgba(16, 185, 129, 0.14);
+  color: #047857;
+}
+
+.pos-stock-badge.is-low {
+  background: rgba(245, 158, 11, 0.16);
+  color: #b45309;
+}
+
+.pos-stock-badge.is-out {
+  background: rgba(239, 68, 68, 0.14);
+  color: #b91c1c;
+}
+
+.pos-stock-other-loc {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--text-muted, #64748b);
+}
+
 .pos-tile-price {
   margin-top: auto;
   font-weight: 700;

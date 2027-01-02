@@ -12,7 +12,9 @@ describe.each([
     await backend.login()
     await backend.invoke("admin:seedSampleData", { includeStock: false })
 
-    const loc = (await backend.invoke("storageLocations:getAll"))[0]
+    const allLocs = await backend.invoke("storageLocations:getAll")
+    const loc = allLocs[0]
+    const loc2 = allLocs[1]
 
     const catType = await backend.invoke("productTypes:create", {
       code: "POS_ACC",
@@ -41,12 +43,28 @@ describe.each([
       quantity: 10,
       unitCost: 700,
     })
+    await backend.invoke("productStorage:stockIn", {
+      productId: prod.Id,
+      locationId: loc2.Id,
+      quantity: 5,
+      unitCost: 700,
+    })
 
-    // 1. Assign & lookup barcode + verify index usage
+    // 1. Assign & lookup barcode + verify index usage and multi-location stock
     await backend.invoke("pos:setBarcode", prod.Id, "8901234567890")
     const scanned = await backend.invoke("pos:lookupBarcode", "8901234567890", loc.Id)
     expect(scanned.Id).toBe(prod.Id)
     expect(scanned.AvailableQuantity).toBe(10)
+    expect(scanned.TotalAvailableQuantity).toBe(15)
+
+    const allLocCatalog = await backend.invoke("pos:getCatalog", {
+      search: "Air Freshener",
+      locationId: null,
+    })
+    const catalogProd = allLocCatalog.items.find((i: any) => i.Id === prod.Id)
+    expect(catalogProd.AvailableQuantity).toBe(15)
+    expect(catalogProd.OnHandQuantity).toBe(15)
+    expect(catalogProd.TotalAvailableQuantity).toBe(15)
 
     const planRows = backend.db
       .prepare("EXPLAIN QUERY PLAN SELECT Id FROM ProductM WHERE Barcode IS NOT NULL AND Barcode != '' AND Barcode = ?")

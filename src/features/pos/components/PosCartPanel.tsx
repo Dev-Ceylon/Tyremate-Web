@@ -78,6 +78,7 @@ export function PosCartPanel({
             value={selectedLocationId ?? ""}
             onChange={handleLocationSelect}
           >
+            <option value="">All Locations</option>
             {locations.map((loc) => (
               <option key={loc.Id} value={loc.Id}>
                 {loc.LocationName}

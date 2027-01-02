@@ -53,6 +53,8 @@ export default function PosRegisterPage() {
           totalPages={pos.totalPages}
           productTypes={pos.productTypes}
           selectedTypeId={pos.selectedTypeId}
+          selectedLocationId={pos.selectedLocationId}
+          cartQtyByProductId={pos.cartQtyByProductId}
           favoritesOnly={pos.favoritesOnly}
           searchInput={pos.searchInput}
           onSearchChange={pos.setSearchInput}

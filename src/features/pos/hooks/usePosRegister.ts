@@ -84,9 +84,6 @@ export function usePosRegister() {
         if (!active) return
         setProductTypes(ptRes.items || [])
         setLocations((locs || []) as PosLocationOption[])
-        if (locs && locs.length > 0) {
-          setSelectedLocationId(Number(locs[0].Id))
-        }
         setCustomers((custs?.items || []) as PosCustomerOption[])
         setReceiptTemplate(tpl)
         setHeldCarts(holds || [])
@@ -376,6 +373,14 @@ export function usePosRegister() {
     [cart, orderDiscountPercent],
   )
 
+  const cartQtyByProductId = useMemo(() => {
+    const map: Record<number, number> = {}
+    for (const item of cart) {
+      map[item.productId] = (map[item.productId] || 0) + Number(item.quantity || 0)
+    }
+    return map
+  }, [cart])
+
   // Keyboard shortcuts: F2 focus search, F4 open pay, F8 hold, F9 held carts, Esc close modal
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -426,6 +431,7 @@ export function usePosRegister() {
     favoritesOnly,
     setFavoritesOnly,
     cart,
+    cartQtyByProductId,
     orderDiscountPercent,
     setOrderDiscountPercent,
     totals,

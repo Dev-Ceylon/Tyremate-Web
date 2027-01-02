@@ -16,8 +16,12 @@ export interface PosCatalogProduct {
   UnitPrice: number
   CostPrice: number
   MaxDiscountPercent: number
+  ReorderLevel: number
   IsFavorite: boolean
+  OnHandQuantity: number
+  ReservedQuantity: number
   AvailableQuantity: number
+  TotalAvailableQuantity: number
 }
 
 export interface PosCatalogResponse {

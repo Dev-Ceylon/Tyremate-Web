@@ -1,5 +1,32 @@
 const db = require("../database/connection")
 
+function buildStockSelect(parsedLocationId) {
+  const locFilter = parsedLocationId ? " AND ps.LocationId = ?" : ""
+  const locParams = parsedLocationId ? [parsedLocationId, parsedLocationId, parsedLocationId] : []
+  const sql = `
+    COALESCE((SELECT SUM(ps.Quantity) FROM ProductStorage ps WHERE ps.ProductId = p.Id${locFilter}), 0) AS OnHandQuantity,
+    COALESCE((SELECT SUM(ps.ReservedQuantity) FROM ProductStorage ps WHERE ps.ProductId = p.Id${locFilter}), 0) AS ReservedQuantity,
+    MAX(0, COALESCE((SELECT SUM(ps.Quantity - ps.ReservedQuantity) FROM ProductStorage ps WHERE ps.ProductId = p.Id${locFilter}), 0)) AS AvailableQuantity,
+    MAX(0, COALESCE((SELECT SUM(ps.Quantity - ps.ReservedQuantity) FROM ProductStorage ps WHERE ps.ProductId = p.Id), 0)) AS TotalAvailableQuantity
+  `
+  return { sql, locParams }
+}
+
+function mapCatalogRow(row) {
+  if (!row) return null
+  return {
+    ...row,
+    IsFavorite: Number(row.IsFavorite) === 1,
+    TrackStock: Number(row.TrackStock) === 1,
+    TrackBatch: Number(row.TrackBatch) === 1,
+    OnHandQuantity: Number(row.OnHandQuantity || 0),
+    ReservedQuantity: Number(row.ReservedQuantity || 0),
+    AvailableQuantity: Number(row.AvailableQuantity || 0),
+    TotalAvailableQuantity: Number(row.TotalAvailableQuantity || 0),
+    ReorderLevel: Number(row.ReorderLevel || 0),
+  }
+}
+
 exports.getRegisterCatalog = ({
   page = 1,
   limit = 24,
@@ -41,11 +68,9 @@ exports.getRegisterCatalog = ({
     .get(...params)
 
   const parsedLocationId = locationId !== null && locationId !== undefined && locationId !== "" ? Number(locationId) : null
-  const stockSubquery = parsedLocationId
-    ? `COALESCE((SELECT SUM(ps.Quantity - ps.ReservedQuantity) FROM ProductStorage ps WHERE ps.ProductId = p.Id AND ps.LocationId = ?), 0)`
-    : `COALESCE((SELECT SUM(ps.Quantity - ps.ReservedQuantity) FROM ProductStorage ps WHERE ps.ProductId = p.Id), 0)`
+  const { sql: stockColumnsSql, locParams } = buildStockSelect(parsedLocationId)
 
-  const queryParams = parsedLocationId ? [parsedLocationId, ...params, safeLimit, offset] : [...params, safeLimit, offset]
+  const queryParams = [...locParams, ...params, safeLimit, offset]
 
   const rows = db
     .prepare(`
@@ -65,8 +90,9 @@ exports.getRegisterCatalog = ({
         p.UnitPrice,
         p.CostPrice,
         p.MaxDiscountPercent,
+        p.ReorderLevel,
         p.IsFavorite,
-        ${stockSubquery} AS AvailableQuantity
+        ${stockColumnsSql}
       FROM ProductM p
       INNER JOIN ProductTypeM pt ON pt.Id = p.ProductTypeId
       ${whereSql}
@@ -77,12 +103,7 @@ exports.getRegisterCatalog = ({
 
   const total = Number(countRow?.total || 0)
   return {
-    items: rows.map((row) => ({
-      ...row,
-      IsFavorite: Number(row.IsFavorite) === 1,
-      TrackStock: Number(row.TrackStock) === 1,
-      TrackBatch: Number(row.TrackBatch) === 1,
-    })),
+    items: rows.map(mapCatalogRow),
     total,
     page: safePage,
     limit: safeLimit,
@@ -95,9 +116,7 @@ exports.findByBarcode = (barcode, locationId = null) => {
   if (!normalized) return null
 
   const parsedLocationId = locationId !== null && locationId !== undefined && locationId !== "" ? Number(locationId) : null
-  const stockSubquery = parsedLocationId
-    ? `COALESCE((SELECT SUM(ps.Quantity - ps.ReservedQuantity) FROM ProductStorage ps WHERE ps.ProductId = p.Id AND ps.LocationId = ?), 0)`
-    : `COALESCE((SELECT SUM(ps.Quantity - ps.ReservedQuantity) FROM ProductStorage ps WHERE ps.ProductId = p.Id), 0)`
+  const { sql: stockColumnsSql, locParams } = buildStockSelect(parsedLocationId)
 
   const selectSql = (matchClause) => `
     SELECT
@@ -116,27 +135,21 @@ exports.findByBarcode = (barcode, locationId = null) => {
       p.UnitPrice,
       p.CostPrice,
       p.MaxDiscountPercent,
+      p.ReorderLevel,
       p.IsFavorite,
-      ${stockSubquery} AS AvailableQuantity
+      ${stockColumnsSql}
     FROM ProductM p
     INNER JOIN ProductTypeM pt ON pt.Id = p.ProductTypeId
     WHERE p.IsActive = 1 AND ${matchClause}
     LIMIT 1
   `
 
-  const byBarcodeParams = parsedLocationId ? [parsedLocationId, normalized] : [normalized]
+  const byBarcodeParams = [...locParams, normalized]
   let row = db.prepare(selectSql("p.Barcode IS NOT NULL AND p.Barcode != '' AND p.Barcode = ?")).get(...byBarcodeParams)
   if (!row) {
     row = db.prepare(selectSql("LOWER(p.Code) = LOWER(?)")).get(...byBarcodeParams)
   }
-  if (!row) return null
-
-  return {
-    ...row,
-    IsFavorite: Number(row.IsFavorite) === 1,
-    TrackStock: Number(row.TrackStock) === 1,
-    TrackBatch: Number(row.TrackBatch) === 1,
-  }
+  return mapCatalogRow(row)
 }
 
 exports.setProductFavorite = (productId, isFavorite) => {
