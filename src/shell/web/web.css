@@ -2702,3 +2702,449 @@ td > .flex-column { display: flex; flex-direction: column; gap: 2px; }
     grid-template-columns: 1fr;
   }
 }
+
+/* ==========================================================================
+   POS Register, Split Tenders, Thermal Receipt & Barcode Labels
+   ========================================================================== */
+
+.pos-register-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.pos-register-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding: 1rem 1.25rem;
+}
+
+.pos-register-toolbar h1 {
+  margin: 0;
+  font-size: 1.35rem;
+}
+
+.pos-register-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.pos-catalog-panel,
+.pos-cart-panel {
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.pos-search-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.pos-search-input-wrap {
+  flex: 1 1 220px;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  position: relative;
+}
+
+.pos-search-input-wrap svg {
+  position: absolute;
+  left: 0.7rem;
+  color: var(--text-muted, #64748b);
+  pointer-events: none;
+}
+
+.pos-search-input-wrap .text-input {
+  padding-left: 2rem;
+  width: 100%;
+}
+
+.pos-category-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.pos-product-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
+  gap: 0.65rem;
+}
+
+.pos-product-tile {
+  position: relative;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.85);
+  transition: border-color 0.15s ease, transform 0.12s ease;
+}
+
+.pos-product-tile:hover {
+  border-color: var(--accent, #2563eb);
+  transform: translateY(-1px);
+}
+
+.pos-tile-main {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  padding: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  cursor: pointer;
+  min-height: 98px;
+}
+
+.pos-fav-btn {
+  position: absolute;
+  top: 0.45rem;
+  right: 0.45rem;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted, #94a3b8);
+  cursor: pointer;
+  padding: 0.2rem;
+  border-radius: 6px;
+}
+
+.pos-fav-btn.is-favorite {
+  color: #eab308;
+}
+
+.pos-tile-code {
+  font-size: 0.72rem;
+  color: var(--text-muted, #64748b);
+  padding-right: 1.2rem;
+}
+
+.pos-tile-name {
+  font-size: 0.9rem;
+  line-height: 1.25;
+}
+
+.pos-tile-meta {
+  font-size: 0.75rem;
+  color: var(--text-muted, #64748b);
+}
+
+.pos-tile-price {
+  margin-top: auto;
+  font-weight: 700;
+  font-size: 0.92rem;
+  color: var(--accent, #2563eb);
+}
+
+.pos-cart-selectors {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+
+.pos-cart-items {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  max-height: 380px;
+  overflow-y: auto;
+}
+
+.pos-cart-row {
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 8px;
+  padding: 0.55rem 0.65rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.pos-cart-row-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.pos-cart-row-head strong {
+  display: block;
+  font-size: 0.88rem;
+}
+
+.pos-cart-row-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.pos-qty-stepper {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.pos-mini-input {
+  width: 64px;
+  min-height: 32px;
+  text-align: center;
+  padding: 0.25rem 0.35rem;
+}
+
+.pos-disc-field {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.78rem;
+}
+
+.pos-line-total {
+  margin-left: auto;
+  font-size: 0.9rem;
+}
+
+.pos-cart-summary {
+  border-top: 1px solid rgba(148, 163, 184, 0.3);
+  padding-top: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.pos-summary-row,
+.pos-summary-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.pos-summary-total {
+  font-size: 1.1rem;
+  padding-top: 0.25rem;
+}
+
+.pos-cart-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+}
+
+.pos-pay-btn {
+  flex: 1;
+  justify-content: center;
+}
+
+.pos-payment-form,
+.pos-held-list,
+.pos-print-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.pos-quick-cash {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.pos-tender-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.pos-tender-row {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1fr auto;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.pos-payment-totals {
+  border-top: 1px solid rgba(148, 163, 184, 0.3);
+  padding-top: 0.65rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.pos-held-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.65rem;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 8px;
+}
+
+.pos-held-row strong {
+  display: block;
+}
+
+.pos-camera-preview {
+  border-radius: 8px;
+  overflow: hidden;
+  background: #0f172a;
+}
+
+.pos-camera-video {
+  width: 100%;
+  max-height: 240px;
+  object-fit: cover;
+  display: block;
+}
+
+.pos-manual-barcode-form {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.pos-manual-barcode-form .text-input {
+  flex: 1;
+}
+
+.pos-receipt-editor-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  align-items: start;
+}
+
+.pos-receipt-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.pos-checkbox-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.45rem;
+}
+
+.pos-receipt-preview-wrap {
+  display: flex;
+  justify-content: center;
+  padding: 0.75rem;
+  background: rgba(148, 163, 184, 0.14);
+  border-radius: 10px;
+}
+
+.pos-receipt-preview {
+  background: #ffffff;
+  color: #111827;
+  padding: 0.75rem;
+  font-family: "Courier New", monospace;
+  font-size: 0.78rem;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+}
+
+.pos-receipt-preview.is-80mm {
+  width: 280px;
+}
+
+.pos-receipt-preview.is-58mm {
+  width: 210px;
+}
+
+.pos-receipt-center {
+  text-align: center;
+}
+
+.pos-receipt-divider {
+  border: 0;
+  border-top: 1px dashed #64748b;
+  margin: 0.45rem 0;
+}
+
+.pos-receipt-kv {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.pos-receipt-iframe {
+  width: 100%;
+  height: 360px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.pos-labels-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.pos-label-sheet {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 0.65rem;
+}
+
+.pos-label-card {
+  background: #ffffff;
+  color: #111827;
+  border: 1px dashed rgba(148, 163, 184, 0.6);
+  border-radius: 6px;
+  padding: 0.5rem 0.65rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.pos-label-name {
+  font-size: 0.8rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pos-barcode-svg {
+  width: 100%;
+  height: 36px;
+}
+
+.pos-label-footer {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.75rem;
+}
+
+@media (max-width: 1024px) {
+  .pos-register-grid,
+  .pos-receipt-editor-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 768px) {
+  .pos-cart-selectors,
+  .pos-tender-row,
+  .pos-checkbox-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}

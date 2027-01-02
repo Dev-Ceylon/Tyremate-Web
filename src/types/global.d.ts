@@ -1348,6 +1348,20 @@ declare global {
         openDocument: (id: number) => Promise<{ success: boolean; filePath: string }>
         deleteDocument: (id: number) => Promise<{ success: boolean }>
       }
+      pos: {
+        getCatalog: (options?: Record<string, unknown>) => Promise<import("../features/pos/models/pos").PosCatalogResponse>
+        lookupBarcode: (barcode: string, locationId?: number | null) => Promise<import("../features/pos/models/pos").PosCatalogProduct>
+        setFavorite: (productId: number, isFavorite: boolean) => Promise<{ Id: number; IsFavorite: number }>
+        setBarcode: (productId: number, barcode: string | null) => Promise<{ Id: number; Code: string; Barcode: string | null }>
+        generateMissingBarcodes: (productIds?: number[]) => Promise<{ updatedCount: number; items: Array<{ Id: number; Code: string; Barcode: string }> }>
+        listHeldCarts: (options?: Record<string, unknown>) => Promise<import("../features/pos/models/pos").PosHeldCartRecord[]>
+        saveHeldCart: (payload: Record<string, unknown>) => Promise<import("../features/pos/models/pos").PosHeldCartRecord>
+        deleteHeldCart: (id: number) => Promise<{ deleted: boolean }>
+        checkout: (payload: Record<string, unknown>) => Promise<import("../features/pos/models/pos").PosCheckoutResult>
+        getReceiptTemplate: () => Promise<import("../features/pos/models/pos").PosReceiptTemplate>
+        saveReceiptTemplate: (payload: Partial<import("../features/pos/models/pos").PosReceiptTemplate>) => Promise<import("../features/pos/models/pos").PosReceiptTemplate>
+        getSaleReceipt: (soId: number) => Promise<import("../features/pos/models/pos").PosCheckoutResult>
+      }
     }
   }
 }

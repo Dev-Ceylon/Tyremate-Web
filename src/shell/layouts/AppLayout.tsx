@@ -100,6 +100,7 @@ export default function AppLayout() {
             <NavDropdown
               label="Customer Sales"
               items={[
+                isEnabled("pos_register") && hasPermission("pos.access") && { label: "POS Register", to: "/register" },
                 hasPermission("customers.view") && { label: "Customer Master", to: "/master-data/customers" },
                 isEnabled("inquiries") && hasPermission("inquiry.view") && { label: "Inquiries", to: "/inquiries" },
                 isEnabled("pre_sales") && hasPermission("presale.view") && { label: "Pre Sales", to: "/pre-sales" },

@@ -73,6 +73,8 @@ const PERMISSIONS_SEED = [
   ['hr.leave.request',          'Submit and cancel own leave requests'],
   ['hr.leave.approve',          'Approve or reject employee leave requests'],
   ['hr.documents',              'Upload, view, and delete encrypted employee documents'],
+  ['pos.access',                'Operate Fast POS Register, hold/resume carts, and print receipts'],
+  ['pos.manage',                'Manage POS favorites, barcode labels, receipt templates, and price/discount overrides'],
   ['god',              'Super access - bypasses all permission checks'],
 ]
 
@@ -97,6 +99,7 @@ const ROLE_PERMISSIONS = {
     'products.view', 'products.manage',
     'expense.view', 'expense.create', 'expense.edit', 'expense.approve',
     'hr.view', 'hr.attendance', 'hr.leave.request', 'hr.leave.approve',
+    'pos.access', 'pos.manage',
   ],
   3: [
     'so.view', 'so.create',
@@ -108,6 +111,7 @@ const ROLE_PERMISSIONS = {
     'violations.view',
     'products.view',
     'hr.leave.request',
+    'pos.access',
   ],
   4: [
     'inquiry.view',

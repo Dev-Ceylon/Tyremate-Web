@@ -44,3 +44,18 @@ SET ProductTypeId = (
 )
 WHERE ProductTypeId IS NULL
   AND SupplierTypeID IN (SELECT st.Id FROM SupplierTypeM st WHERE st.TypeCode = 'bat');
+
+-- POS Register payment types & default 80mm thermal receipt template
+INSERT OR IGNORE INTO PaymentTypeM (PaymentTypeCode, PaymentTypeName)
+VALUES
+  ('card', 'Card'),
+  ('wlt', 'Wallet');
+
+INSERT OR IGNORE INTO PosReceiptTemplate (
+  Id, PaperWidthMm, HeaderTitle, SubHeader, FooterText,
+  ShowLogo, ShowTaxBreakdown, ShowBarcode, ShowCashier, ShowCustomer
+)
+VALUES (
+  1, 80, 'TyreMate', 'Thank you for your business!', 'Goods sold are subject to standard warranty terms.',
+  1, 1, 1, 1, 1
+);
