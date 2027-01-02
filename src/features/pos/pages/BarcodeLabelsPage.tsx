@@ -50,7 +50,7 @@ export default function BarcodeLabelsPage() {
   )
 
   return (
-    <div className="pos-labels-page">
+    <main className="app-shell pos-labels-page">
       <section className="panel panel-strong no-print">
         <div className="table-panel-header">
           <div>
@@ -153,6 +153,6 @@ export default function BarcodeLabelsPage() {
           </div>
         ))}
       </section>
-    </div>
+    </main>
   )
 }

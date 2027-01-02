@@ -1,7 +1,6 @@
-import { useCallback } from "react"
-import { Link } from "@/lib/router"
-import { Barcode, PauseCircle, Settings2 } from "lucide-react"
+import { useCallback, useMemo } from "react"
 import { usePosRegister } from "../hooks/usePosRegister"
+import { PosRegisterHeader } from "../components/PosRegisterHeader"
 import { PosCatalogGrid } from "../components/PosCatalogGrid"
 import { PosCartPanel } from "../components/PosCartPanel"
 import { PosPaymentModal } from "../components/PosPaymentModal"
@@ -27,28 +26,21 @@ export default function PosRegisterPage() {
     [pos],
   )
 
+  const activeLocationName = useMemo(() => {
+    const found = pos.locations.find((l) => Number(l.Id) === Number(pos.selectedLocationId))
+    return found?.LocationName || "All Locations"
+  }, [pos.locations, pos.selectedLocationId])
+
   return (
-    <div className="pos-register-shell">
-      <header className="pos-register-toolbar panel panel-strong">
-        <div>
-          <p className="section-label">Fast Counter Checkout</p>
-          <h1>POS Register</h1>
-        </div>
-        <div className="header-actions">
-          <button type="button" className="secondary-action" onClick={handleOpenHeld}>
-            <PauseCircle size={15} aria-hidden="true" />
-            <span>Held ({pos.heldCarts.length}) (F9)</span>
-          </button>
-          <Link className="secondary-action" to="/products/labels">
-            <Barcode size={15} aria-hidden="true" />
-            <span>Barcode Labels</span>
-          </Link>
-          <button type="button" className="secondary-action" onClick={handleOpenReceiptTpl}>
-            <Settings2 size={15} aria-hidden="true" />
-            <span>Receipt Template</span>
-          </button>
-        </div>
-      </header>
+    <main className="app-shell pos-register-shell">
+      <PosRegisterHeader
+        activeLocationName={activeLocationName}
+        heldCount={pos.heldCarts.length}
+        cartItemCount={pos.totals.itemCount}
+        cartNetTotal={pos.totals.netTotal}
+        onOpenHeld={handleOpenHeld}
+        onOpenReceiptTemplate={handleOpenReceiptTpl}
+      />
 
       <div className="pos-register-grid">
         <PosCatalogGrid
@@ -127,6 +119,6 @@ export default function PosRegisterPage() {
         result={pos.lastCheckout}
         onClose={handleClosePrintModal}
       />
-    </div>
+    </main>
   )
 }
