@@ -649,10 +649,13 @@ export function useUnifiedSalesOrderCreatePage() {
           }
         }
 
+        const autoPoId = created?.AutoPO?.ID ?? created?.AutoPO?.Id
         showToast({
           variant: "success",
           title: "Sales Order Created",
-          message: `Order #${created.SoID} saved with ${validLines.length} product line(s).`,
+          message: autoPoId
+            ? `Order #${created.SoID} saved with ${validLines.length} product line(s). Auto PO #${autoPoId} created for out-of-stock items.`
+            : `Order #${created.SoID} saved with ${validLines.length} product line(s).`,
         })
         navigate(`/sales-orders/${created.SoID}`)
       } catch (err) {
@@ -774,6 +777,20 @@ export function useUnifiedSalesOrderCreatePage() {
     netTotal,
     takingAmount,
     hasTakingNow,
+    shortfallSummary: lines.reduce(
+      (acc, l) => {
+        if (!l.product) return acc
+        const qty = Math.max(0, Math.floor(Number(l.quantity) || 0))
+        const avail = Number(stockByProductId[l.product.Id] ?? 0)
+        const short = Math.max(0, qty - avail)
+        if (short > 0) {
+          acc.lineCount += 1
+          acc.totalQty += short
+        }
+        return acc
+      },
+      { lineCount: 0, totalQty: 0 },
+    ),
     submitting,
     workflowStatusText,
     createdSoId,

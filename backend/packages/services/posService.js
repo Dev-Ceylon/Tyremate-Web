@@ -256,6 +256,7 @@ exports.checkout = (payload = {}, ctx = {}) => {
         CustomerID: customerId,
         BranchId: branchId,
         Notes: payload.notes ? String(payload.notes).trim() : "POS Counter Sale",
+        skipAutoPo: true,
         items: soItems,
       },
       ctx,
