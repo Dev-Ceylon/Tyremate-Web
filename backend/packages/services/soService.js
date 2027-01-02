@@ -10,6 +10,9 @@ const productRepo = require("../repositories/productRepository")
 const productStorageRepo = require("../repositories/productStorageRepository")
 const productStorageService = require("./productStorageService")
 const poRepo = require("../repositories/poRepository")
+const poItemsRepo = require("../repositories/poItemsRepository")
+const poAuditLogService = require("./poAuditLogService")
+const inquiryPoService = require("./inquiryPoService")
 const poService = require("./poService")
 const goodsReceiptRepo = require("../repositories/goodsReceiptRepository")
 const poTyresRepo = require("../repositories/poTyresRepository")
@@ -911,6 +914,8 @@ const createUnifiedSO = (payload, ctx) => {
       ProductTypeId: product.ProductTypeId,
       Quantity: quantity,
       UnitPrice: unitPrice,
+      CostPrice: Number(product.CostPrice || 0),
+      TrackStock: product.TrackStock === undefined ? true : Number(product.TrackStock) === 1,
       DiscountPercent: discountPercent,
       LineTotal: lineTotal,
       FulfillmentSource: fulfillmentSource,
@@ -974,9 +979,11 @@ const createUnifiedSO = (payload, ctx) => {
     const insertedIds = soItemsRepo.insertItems(created.SoID, resolvedLines)
     const policyRepo = require("../repositories/soPolicyViolationRepository")
     const { POLICY_VIOLATION_CODES } = require("../constants/policyViolationConstants")
+    const shortfallLines = []
 
     resolvedLines.forEach((line, idx) => {
       const soItemId = insertedIds[idx]
+      let allocatedQty = 0
 
       if (line.ExplicitAllocations !== null) {
         const locByStorageId = new Map(line.StockLocations.map((l) => [Number(l.Id), l]))
@@ -984,6 +991,7 @@ const createUnifiedSO = (payload, ctx) => {
         const selectedByBatchId = new Map()
 
         for (const alloc of line.ExplicitAllocations) {
+          allocatedQty += Number(alloc.AllocatedQty || 0)
           if (alloc.BatchId) {
             selectedByBatchId.set(alloc.BatchId, (selectedByBatchId.get(alloc.BatchId) || 0) + alloc.AllocatedQty)
           }
@@ -1061,8 +1069,14 @@ const createUnifiedSO = (payload, ctx) => {
             BatchId: null,
             AllocatedQty: take,
           })
+          allocatedQty += take
           remainingToAllocate -= take
         }
+      }
+
+      const shortfallQty = Math.max(0, line.Quantity - allocatedQty)
+      if (shortfallQty > 0 && line.TrackStock) {
+        shortfallLines.push({ ...line, ShortfallQty: shortfallQty })
       }
 
       if (line.DiscountPercent > line.MaxDiscountPercent) {
@@ -1090,6 +1104,53 @@ const createUnifiedSO = (payload, ctx) => {
       preSaleSoService.linkPreSalesToSo(preSaleIds, created.SoID, ctx)
     }
 
+    let autoPo = null
+    let autoPoItems = []
+    if (!payload.skipAutoPo && shortfallLines.length > 0) {
+      const poStatusId = getStatusId("PENDING")
+      autoPo = poRepo.createPO({
+        SoID: created.SoID,
+        Category: "unified",
+        StatusID: poStatusId,
+        IsAdminApproved: 0,
+        IsSupplierApproved: 0,
+        Date: soDate,
+      })
+
+      const sourceNoteParts = [`Auto-generated for SO #${created.SoID}`]
+      if (inquiryIds.length > 0) sourceNoteParts.push(`Inquiry #${inquiryIds.join(", #")}`)
+      if (preSaleIds.length > 0) sourceNoteParts.push(`Pre-Sale #${preSaleIds.join(", #")}`)
+      const autoPoNote = sourceNoteParts.join(" · ")
+
+      autoPoItems = shortfallLines.map((line) => {
+        const poUnitPrice = line.CostPrice > 0 ? line.CostPrice : line.UnitPrice
+        return poItemsRepo.create({
+          POId: autoPo.ID,
+          ProductId: line.ProductId,
+          ProductTypeId: line.ProductTypeId,
+          Qty: line.ShortfallQty,
+          UnitPrice: poUnitPrice,
+          DiscountPercent: 0,
+          LineTotal: roundMoney(line.ShortfallQty * poUnitPrice),
+          IsAdminApproved: 0,
+          StatusId: poStatusId,
+          Notes: autoPoNote,
+        })
+      })
+
+      if (inquiryIds.length > 0) {
+        inquiryPoService.linkPoToInquiries(autoPo.ID, inquiryIds, ctx)
+      }
+
+      poAuditLogService.recordPOAction({
+        action: AUDIT_ACTIONS.CREATE,
+        poId: autoPo.ID,
+        before: null,
+        after: { ...autoPo, items: autoPoItems },
+        ctx,
+      })
+    }
+
     if (normalizedPayment) {
       processSOPayment(created.SoID, normalizedPayment, 1)
     }
@@ -1112,7 +1173,11 @@ const createUnifiedSO = (payload, ctx) => {
       ctx,
     })
 
-    return snapshot
+    return {
+      ...snapshot,
+      AutoPO: autoPo,
+      AutoPOItems: autoPoItems,
+    }
   })
 
   return runTx()

@@ -17,6 +17,7 @@ export type FeatureKey =
   | "opex_capex"
   | "reports"
   | "hr"
+  | "pos_register"
 
 export interface FeatureDefinition {
   key: FeatureKey

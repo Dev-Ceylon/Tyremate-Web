@@ -38,6 +38,7 @@ export default function UnifiedSalesOrderCreatePage() {
     netTotal,
     takingAmount,
     hasTakingNow,
+    shortfallSummary,
     submitting,
     workflowStatusText,
     createdSoId,
@@ -190,6 +191,15 @@ export default function UnifiedSalesOrderCreatePage() {
               + Add Product Line
             </button>
           </div>
+
+          {shortfallSummary.totalQty > 0 && (
+            <div className="info-banner login-form-full-span">
+              <strong>Auto-PO Notice:</strong> Stock shortfall of{" "}
+              <strong>{shortfallSummary.totalQty}</strong> unit(s) across{" "}
+              <strong>{shortfallSummary.lineCount}</strong> line(s). An automated Pending Purchase Order
+              will be created and linked when this Sales Order is saved.
+            </div>
+          )}
 
           <div className="table-scroll table-scroll-wide so-order-lines-scroll login-form-full-span">
             <table className="product-table so-form-table so-order-lines-table">

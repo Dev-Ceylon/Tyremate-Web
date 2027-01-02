@@ -127,6 +127,8 @@ export const STATIC_PAGES = new Set<string>([
   "/my-performance",
   "/hr",
   "/hr/my-leave",
+  "/register",
+  "/products/labels",
 ])
 
 interface ParsedTo {

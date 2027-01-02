@@ -25,6 +25,14 @@ const FEATURE_DEFINITIONS = [
     ipcPrefixes: ["so:", "soTyres:", "soCustomer:"],
   },
   {
+    key: "pos_register",
+    label: "POS Register",
+    group: "Sales & CRM",
+    description: "Touch/scanner-first counter checkout, barcode labels, held carts, split tenders, and thermal receipts",
+    routes: ["/register", "/products/labels"],
+    ipcPrefixes: ["pos:"],
+  },
+  {
     key: "sales_returns",
     label: "Sales Returns",
     group: "Sales & CRM",

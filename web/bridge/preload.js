@@ -1068,6 +1068,21 @@ const api = {
     deleteDocument: (id) => ipcRenderer.invoke("hr:documents:delete", id),
   },
 
+  pos: {
+    getCatalog: (options) => ipcRenderer.invoke("pos:getCatalog", options ?? {}),
+    lookupBarcode: (barcode, locationId) => ipcRenderer.invoke("pos:lookupBarcode", barcode, locationId ?? null),
+    setFavorite: (productId, isFavorite) => ipcRenderer.invoke("pos:setFavorite", productId, isFavorite),
+    setBarcode: (productId, barcode) => ipcRenderer.invoke("pos:setBarcode", productId, barcode),
+    generateMissingBarcodes: (productIds) => ipcRenderer.invoke("pos:generateMissingBarcodes", productIds ?? []),
+    listHeldCarts: (options) => ipcRenderer.invoke("pos:listHeldCarts", options ?? {}),
+    saveHeldCart: (payload) => ipcRenderer.invoke("pos:saveHeldCart", payload),
+    deleteHeldCart: (id) => ipcRenderer.invoke("pos:deleteHeldCart", id),
+    checkout: (payload) => ipcRenderer.invoke("pos:checkout", payload),
+    getReceiptTemplate: () => ipcRenderer.invoke("pos:getReceiptTemplate"),
+    saveReceiptTemplate: (payload) => ipcRenderer.invoke("pos:saveReceiptTemplate", payload),
+    getSaleReceipt: (soId) => ipcRenderer.invoke("pos:getSaleReceipt", soId),
+  },
+
   onError: registerErrorListener
 }
 
